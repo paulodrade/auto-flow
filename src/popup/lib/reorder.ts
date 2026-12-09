@@ -14,3 +14,9 @@ export function moveItem<T>(list: T[], from: number, at: number): T[] {
     next.splice(at > from ? at - 1 : at, 0, moved)
     return next
 }
+
+// The slot an item dragged over item i (top and height on screen) points at, with the pointer at
+// y: before i in its top half, after it in its bottom half.
+export function slotAt(i: number, y: number, top: number, height: number): number {
+    return i + (y > top + height / 2 ? 1 : 0)
+}

@@ -1,4 +1,4 @@
-import {useEffect, useLayoutEffect, useRef, useState} from "react"
+import {useEffect, useRef, useState} from "react"
 import {
     ActionIcon, Box, Button, Collapse, Group, Loader, NativeSelect, NumberInput,
     PasswordInput, Stack, Switch, Text, TextInput, Tooltip,
@@ -11,10 +11,10 @@ import {normalize, applyEditor, deleteFlow, originOf, isSecret, urlMatches, upda
 import {settings} from "./lib/settings.ts"
 import {activeTab, playOnTab, startOnPage} from "./lib/tab.ts"
 import {useTimedMessage} from "./hooks/useTimedMessage.ts"
+import {useDragReorder} from "./hooks/useDragReorder.tsx"
 import SiteTitle from "./components/SiteTitle.tsx"
 import {useConfirm} from "./components/ConfirmDialog.tsx"
 import {toRow, readRow, missingFields, isComplete} from "./lib/steps.ts"
-import {dropIndex, moveItem} from "./lib/reorder.ts"
 import {plural} from "./lib/text.ts"
 import StatusLine from "./components/StatusLine.tsx"
 import EmptyState from "./components/EmptyState.tsx"
@@ -34,8 +34,6 @@ const AUTO_SAVE_DELAY = 500
 // fix = {index, field, message}: a step that failed when played; that field shows the message
 // as its error (until it is edited) and the card scrolls to it.
 // playing: this flow's Play is running on the tab; its Play buttons show it (the list disables the rest).
-// A dragged step's image: frame around it (room for the shadow) and its own padding; match .step-ghost.
-const GHOST = {frame: 24, x: 15, y: 10}
 
 export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen, isNew, showUrl, grip = null, onOpenChange,
                                    autoSave, unsaved, saveAllTick, onSaved, onDirtyChange, fix = null, playing = false}) {
@@ -63,12 +61,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
     // {kind, text}: kind as in StatusLine. Every message fades out on its own.
     const [feedback, setFeedback] = useTimedMessage(f => f.kind === "saved" ? 2000 : 5000)
     const [ask, confirmDialog] = useConfirm()
-    // Step drag-and-drop, like the flow cards: the dragged step fades in place, a placeholder marks
-    // where it lands ({id, at}, at = index into rows), and on drop the steps slide into the new order.
-    const [drag, setDrag] = useState(null)
     const stepsBox = useRef(null)
-    const before = useRef(null)
-    const [flip, setFlip] = useState(0)
     // A flow just added with New flow shows up at the end of the page: bring it into view.
     useEffect(() => {
         if (isNew) root.current.scrollIntoView({behavior: "smooth", block: "nearest"})
@@ -283,51 +276,12 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
         pending.current = null // nothing left to save
         if (await deleteRecords(fresh => deleteFlow(fresh, url, id), error)) onDeleted()
     }
-    // Drag-and-drop reorder within this flow; only the handle starts a drag.
-    const dragFrom = drag ? rows.findIndex(r => r.id === drag.id) : -1
-    const dropAt = drag ? dropIndex(drag.at, dragFrom) : null
-
-    function onStepDragOver(e, i) {
-        if (!drag) return
-        e.preventDefault()
-        e.dataTransfer.dropEffect = "move"
-        const box = e.currentTarget.getBoundingClientRect()
-        const at = i + (e.clientY > box.top + box.height / 2 ? 1 : 0)
-        if (at !== drag.at) setDrag({...drag, at})
-    }
-
-    function onStepDrop(e) {
-        e.preventDefault()
-        const at = dropAt
-        if (at === null) return setDrag(null)
-        before.current = Object.fromEntries([...stepsBox.current.querySelectorAll(".option")]
-            .map(el => [el.dataset.id, el.getBoundingClientRect().top]))
-        // The dropped step starts from the placeholder, where it was let go.
-        const slot = stepsBox.current.querySelector(".flow-drop")
-        if (slot) before.current[drag.id] = slot.getBoundingClientRect().top
-        setRows(moveItem(rows, dragFrom, at))
-        setDrag(null)
-        setFlip(n => n + 1)
+    // Drag-and-drop reorder within this flow; only the handle starts a drag. A move is an edit,
+    // saved at once with auto save.
+    const drag = useDragReorder({items: rows, keyOf: r => String(r.id), box: stepsBox, nested: true, onMove: next => {
+        setRows(next)
         touch(true)
-    }
-
-    useLayoutEffect(() => {
-        const tops = before.current
-        if (!tops || !stepsBox.current) return
-        before.current = null
-        for (const el of stepsBox.current.querySelectorAll(".option")) {
-            const dy = tops[el.dataset.id] - el.getBoundingClientRect().top
-            if (dy) el.animate([{transform: `translateY(${dy}px)`}, {transform: "none"}],
-                {duration: 300, easing: "cubic-bezier(.2, .8, .2, 1)"})
-        }
-        for (const arrow of stepsBox.current.querySelectorAll(".step-arrow")) {
-            arrow.animate([{opacity: 0}, {opacity: 1}], {duration: 150, delay: 200, fill: "backwards"})
-        }
-    }, [flip])
-
-    const stepPlaceholder = <div className="flow-drop" onDragOver={e => { e.preventDefault() }} onDrop={onStepDrop}>
-        Drop here
-    </div>
+    }})
 
     // The header area itself opens and closes the card; its controls keep their own clicks.
     function onHeaderClick(e) {
@@ -440,45 +394,17 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
                             const ValueInput = fill && isSecret(row.selector) ? PasswordInput : TextInput
                             return (
                                 <div key={row.id}>
-                                    {dropAt === i && stepPlaceholder}
-                                    {i > 0 && <div className="step-arrow"><IconArrowDown size={ICON.xl}/></div>}
-                                    <Group className={"option" + (drag?.id === row.id ? " dragging" : "")} data-id={row.id} data-step-row
-                                           gap={SPACE.cardP} align="flex-start" wrap="nowrap"
-                                           onDragStart={e => {
-                                               if (e.target !== e.currentTarget) return
-                                               // Stops here: the flow card around it has its own drag.
-                                               e.stopPropagation()
-                                               e.dataTransfer.effectAllowed = "move"
-                                               e.dataTransfer.setData("text/plain", "")
-                                               // The drag image: a copy of the step lifted like a card (padding, rounded
-                                               // corners, shadow). It sits in a transparent frame so the shadow isn't cut off.
-                                               const box = e.currentTarget.getBoundingClientRect()
-                                               const ghost = document.createElement("div")
-                                               ghost.className = "step-ghost"
-                                               const copy = e.currentTarget.cloneNode(true)
-                                               copy.style.width = `${box.width + 2 * GHOST.x}px`
-                                               ghost.append(copy)
-                                               document.body.append(ghost)
-                                               e.dataTransfer.setDragImage(ghost, e.clientX - box.left + GHOST.frame + GHOST.x,
-                                                   e.clientY - box.top + GHOST.frame + GHOST.y)
-                                               setTimeout(() => ghost.remove())
-                                               // Faded on the next render, after the browser took the drag image.
-                                               setDrag({id: row.id, at: null})
-                                           }}
-                                           onDragOver={e => onStepDragOver(e, i)}
-                                           onDrop={onStepDrop}
-                                           onDragEnd={e => {
-                                               e.currentTarget.draggable = false
-                                               setDrag(null)
-                                           }}>
+                                    {drag.placeholder(i)}
+                                    {i > 0 && <div className="step-arrow" {...drag.arrowProps}><IconArrowDown size={ICON.xl}/></div>}
+                                    <Group className={"option" + (drag.dragging === String(row.id) ? " dragging" : "")} data-step-row
+                                           {...drag.itemProps(i, String(row.id))} gap={SPACE.cardP} align="flex-start" wrap="nowrap">
                                         {/* Rows align at the top, so a field's error text grows it downwards;
                                             the handle and the delete button sit in a bottom-aligned group with the field next to them
                                             (Action and Delay never show an error), so they stay level with its input. */}
                                         <Group gap={SPACE.cardP} align="flex-end" wrap="nowrap">
                                             {steps > 1 &&
                                                 <div className="drag" title="Drag to reorder" aria-label="Drag to reorder"
-                                                     onMouseDown={e => { e.currentTarget.closest(".option").draggable = true }}
-                                                     onMouseUp={e => { e.currentTarget.closest(".option").draggable = false }}>
+                                                     {...drag.gripProps}>
                                                     <IconGripVertical size={ICON.lg}/>
                                                 </div>}
                                         <NativeSelect label="Action" w={90} value={row.action}
@@ -536,7 +462,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
                                 </div>
                             )
                         })}
-                        {dropAt === rows.length && stepPlaceholder}
+                        {drag.placeholder(rows.length)}
                     </Stack>
                     <Group className="flow-footer" gap="md" wrap="nowrap">
                         <Button variant="subtle" color="danger" leftSection={<IconTrash size={ICON.md}/>}

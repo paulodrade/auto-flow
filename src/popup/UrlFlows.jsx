@@ -1,4 +1,4 @@
-import {useEffect, useLayoutEffect, useRef, useState} from "react"
+import {useEffect, useRef, useState} from "react"
 import {Box, Button, Group, Loader, Paper, Stack, Text} from "@mantine/core"
 import {IconArrowDown, IconDeviceFloppy, IconEraser, IconGripVertical, IconPlayerPlayFilled, IconPlayerStopFilled, IconPlus} from "@tabler/icons-react"
 import FlowPanel from "./FlowPanel.jsx"
@@ -9,7 +9,7 @@ import {playOnTab} from "./lib/tab.ts"
 import {useAutoSave} from "./hooks/useChromeStorage.ts"
 import {useRecords} from "./hooks/useRecords.ts"
 import {useTimedMessage} from "./hooks/useTimedMessage.ts"
-import {dropIndex, moveItem} from "./lib/reorder.ts"
+import {useDragReorder} from "./hooks/useDragReorder.tsx"
 import {plural} from "./lib/text.ts"
 import StatusLine from "./components/StatusLine.tsx"
 import EmptyState from "./components/EmptyState.tsx"
@@ -65,13 +65,6 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
     const {records, setRecords, load, loads: loadCount, remove} = useRecords(() => setDrafts([]))
     const [error, setError] = useTimedMessage(5000)
     const [ask, confirmDialog] = useConfirm()
-    // While a card is dragged it stays in place, faded, and a placeholder marks where it would
-    // land: {key, at}, at = index into shown (0 = before the first card).
-    const [drag, setDrag] = useState(null)
-    // Where each card was (key -> top) just before a drop; once the new order renders, every card
-    // slides from there to its new place instead of jumping (FLIP).
-    const before = useRef(null)
-    const [flip, setFlip] = useState(0)
     // Each card's open state by key. Cards remount after every reload (a reorder, Clear all…);
     // this keeps an open card open and a closed one closed, wherever it ends up.
     const openCards = useRef({})
@@ -101,33 +94,10 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
         setRecords(r => ({...r, data: {...r.data, ...deleteFlow(r.data, flow.url, flow.id)}}))
     }
 
-    // Drag-and-drop of whole flows; only the grip starts a drag. The order is saved on drop and
-    // the cards reload, so unsaved edits in other cards are lost: save them first.
-    const dragFrom = drag ? shown.findIndex(f => keyOf(f) === drag.key) : -1
-    const dropAt = drag ? dropIndex(drag.at, dragFrom) : null
-
-    function onDragOver(e, i) {
-        if (!drag) return
-        e.preventDefault()
-        e.dataTransfer.dropEffect = "move"
-        const box = e.currentTarget.getBoundingClientRect()
-        const at = i + (e.clientY > box.top + box.height / 2 ? 1 : 0)
-        if (at !== drag.at) setDrag({...drag, at})
-    }
-
-    // The new order shows in the same frame as the drop (no reload in between, which flashed the
-    // old order), the cards slide into it, and it is saved in the background. Cards don't remount,
-    // so open/closed state and unsaved edits stay.
-    function onDrop(e) {
-        e.preventDefault()
-        const at = dropAt
-        if (at === null) return setDrag(null)
-        before.current = Object.fromEntries([...flowsBox.current.querySelectorAll(".flow-row")]
-            .map(row => [row.dataset.key, row.getBoundingClientRect().top]))
-        // The dropped card starts from the placeholder, where it was let go, not from its old slot.
-        const slot = flowsBox.current.querySelector(".flow-drop")
-        if (slot) before.current[drag.key] = slot.getBoundingClientRect().top
-        const order = moveItem(shown, dragFrom, at)
+    // Drag-and-drop of whole flows; only the card's grip starts it. The new order shows in the same
+    // frame as the drop (no reload in between, which flashed the old order), the cards slide into it,
+    // and it is saved in the background. Cards don't remount, so open/closed state and unsaved edits stay.
+    const drag = useDragReorder({items: shown, keyOf, box: flowsBox, onMove: order => {
         // New flows get saved (empty) too, so they can hold their place.
         const reorder = records => {
             let next = records
@@ -138,33 +108,11 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
         }
         setRecords(r => ({...r, data: reorder(r.data)}))
         setDrafts([])
-        setDrag(null)
-        setFlip(n => n + 1)
         updateRecords(reorder).catch(err => {
             setError("Couldn't save the new order: " + err.message)
             load()
         })
-    }
-
-    useLayoutEffect(() => {
-        const tops = before.current
-        if (!tops || !flowsBox.current) return
-        before.current = null
-        for (const row of flowsBox.current.querySelectorAll(".flow-row")) {
-            const dy = tops[row.dataset.key] - row.getBoundingClientRect().top
-            if (dy) row.animate([{transform: `translateY(${dy}px)`}, {transform: "none"}],
-                {duration: 300, easing: "cubic-bezier(.2, .8, .2, 1)"})
-        }
-        // The arrows can't slide with "their" card (they belong to positions, not cards): they
-        // fade back in once the cards have mostly settled.
-        for (const arrow of flowsBox.current.querySelectorAll(".flow-arrow")) {
-            arrow.animate([{opacity: 0}, {opacity: 1}], {duration: 150, delay: 200, fill: "backwards"})
-        }
-    }, [flip])
-
-    const placeholder = <div key="drop-here" className="flow-drop" onDragOver={e => { e.preventDefault() }} onDrop={onDrop}>
-        Drop here
-    </div>
+    }})
 
     const clearUrl = () => remove(fresh => deleteUrl(fresh, url), setError)
 
@@ -233,23 +181,10 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                     <EmptyState title="No flows for this page">Click <strong>Add auto flow</strong> to create one.</EmptyState>}
                 {/* The flows run one after another, top to bottom: an arrow between each two. */}
                 {data && shown.map((flow, i) => [
-                    dropAt === i && placeholder,
-                    i > 0 && <div key={`arrow:${keyOf(flow)}`} className="flow-arrow"><IconArrowDown size={ICON.xl}/></div>,
-                    <Group key={`${loadCount}:${keyOf(flow)}`} data-key={keyOf(flow)} gap={8} align="flex-start" wrap="nowrap"
-                           className={"flow-row" + (drag?.key === keyOf(flow) ? " dragging" : "")}
-                           onDragStart={e => {
-                               // Steps inside the card drag on their own; only the card's grip starts a flow drag.
-                               if (e.target !== e.currentTarget) return
-                               e.dataTransfer.effectAllowed = "move"
-                               e.dataTransfer.setData("text/plain", keyOf(flow))
-                               setDrag({key: keyOf(flow), at: null})
-                           }}
-                           onDragOver={e => onDragOver(e, i)}
-                           onDrop={onDrop}
-                           onDragEnd={e => {
-                               e.currentTarget.draggable = false
-                               setDrag(null)
-                           }}>
+                    drag.placeholder(i),
+                    i > 0 && <div key={`arrow:${keyOf(flow)}`} className="flow-arrow" {...drag.arrowProps}><IconArrowDown size={ICON.xl}/></div>,
+                    <Group key={`${loadCount}:${keyOf(flow)}`} {...drag.itemProps(i, keyOf(flow))} gap={8} align="flex-start" wrap="nowrap"
+                           className={"flow-row" + (drag.dragging === keyOf(flow) ? " dragging" : "")}>
                         <Paper withBorder radius="md" p={SPACE.cardP} bg="white" flex={1} miw={0}>
                             <FlowPanel flow={flow} data={data} tabUrl={tabUrl} isNew={drafts.includes(flow)} showUrl={flow.url !== url}
                                        playing={playing === keyOf(flow)}
@@ -260,9 +195,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                                        grip={canDrag &&
                                            // Inside the card's header, left of the chevron; it makes the whole row draggable.
                                            <Box className="flow-grip" title="Drag to change the run order"
-                                                data-no-toggle
-                                                onMouseDown={e => { e.currentTarget.closest(".flow-row").draggable = true }}
-                                                onMouseUp={e => { e.currentTarget.closest(".flow-row").draggable = false }}>
+                                                data-no-toggle {...drag.gripProps}>
                                                <IconGripVertical size={ICON.lg}/>
                                            </Box>}
                                        initiallyOpen={openCards.current[keyOf(flow)] ??
@@ -272,7 +205,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                         </Paper>
                     </Group>,
                 ])}
-                {dropAt === shown.length && placeholder}
+                {drag.placeholder(shown.length)}
             </Stack>
 
             {/* Auto save off: Save all, for every card with changes (new flows included). */}

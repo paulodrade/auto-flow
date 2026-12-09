@@ -92,7 +92,7 @@ body:not(.popup) .app-header { position: sticky; top: 0; z-index: 3; }
 .paused-notice { flex: none; border-bottom: 1px solid var(--mantine-color-yellow-3); }
 .playing-notice { flex: none; border-bottom: 1px solid var(--mantine-color-blue-2); }
 /* The drag image of a step (built on drag start, off screen): lifted like a card. Its frame is
-   transparent room for the shadow; sizes match GHOST in FlowPanel.jsx. */
-.step-ghost { position: fixed; top: -2000px; left: -2000px; padding: 24px; pointer-events: none; }
-.step-ghost > .option { padding: 10px 15px; border-radius: var(--mantine-radius-md); background: var(--mantine-color-white);
-                        box-shadow: 0 6px 20px rgba(0, 0, 0, .18); opacity: 1; }
+   transparent room for the shadow; the frame and the copy's padding come from GHOST (useDragReorder). */
+.drag-ghost { position: fixed; top: -2000px; left: -2000px; pointer-events: none; }
+.drag-ghost > * { border-radius: var(--mantine-radius-md); background: var(--mantine-color-white);
+                  box-shadow: 0 6px 20px rgba(0, 0, 0, .18); opacity: 1; }

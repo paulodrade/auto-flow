@@ -6,7 +6,7 @@ import fs from "node:fs"
 import vm from "node:vm"
 import assert from "node:assert/strict"
 import {toRow, readRow, missingFields, isComplete} from "../src/popup/lib/steps.ts"
-import {dropIndex, moveItem} from "../src/popup/lib/reorder.ts"
+import {dropIndex, moveItem, slotAt} from "../src/popup/lib/reorder.ts"
 import {plural} from "../src/popup/lib/text.ts"
 
 const step = (action, selector, value = "", delay = 0) => ({action, selector, value, delay})
@@ -43,6 +43,13 @@ test("dropIndex: no slot right before or right after the dragged item", () => {
     assert.equal(dropIndex(3, 2), null)
     assert.equal(dropIndex(0, 2), 0)
     assert.equal(dropIndex(4, 2), 4)
+})
+
+test("slotAt: the top half of an item is the slot before it, the bottom half the one after", () => {
+    assert.equal(slotAt(2, 110, 100, 40), 2)
+    assert.equal(slotAt(2, 120, 100, 40), 2) // the middle still counts as the top half
+    assert.equal(slotAt(2, 121, 100, 40), 3)
+    assert.equal(slotAt(0, 139, 100, 40), 1)
 })
 
 test("moveItem: forward and backward, without changing the list it got", () => {
