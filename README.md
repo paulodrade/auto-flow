@@ -89,9 +89,9 @@ Taken from `native/install.sh` and `native/host.sh`:
 1. Get the code:
 
    ```sh
-   git clone <REPO_URL>   # TODO: real repository URL
+   git clone https://github.com/paulodrade/auto-flow.git
    # or
-   gh repo clone <OWNER/REPO>
+   gh repo clone paulodrade/auto-flow
    cd auto-flow
    ```
 

@@ -131,8 +131,8 @@ export async function saveSettings(values) {
     await chrome.storage.local.set({settings: {...settings}})
 }
 
-// TODO: replace with the real repository of the local app (native/) once it is published.
-export const HOST_REPO_URL = "https://github.com"
+// Where the install steps of the local app (native/) live: the README of the public repository.
+export const HOST_REPO_URL = "https://github.com/paulodrade/auto-flow#share-flows-between-chrome-profiles-optional-local-app"
 
 // The local app (native host) behind "Share flows between profiles":
 // "denied" (the optional nativeMessaging permission is off), "ok" or "missing".
