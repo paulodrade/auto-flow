@@ -66,15 +66,11 @@ function PhraseForm({mode, required, onDone}: {mode: Mode, required: boolean, on
     }
     return (
         <Stack gap="md">
-            {required && <Text size="sm" fw={700}>
-                Required before using Auto Flow. Flows can fill any field, passwords included, so every value
-                they fill is stored encrypted with this phrase.
-            </Text>}
             <Text size="sm">
                 {mode === "change"
-                    ? "Every value is encrypted again with the new phrase. Your other Chrome profiles and computers ask for it once."
-                    : "Fill values are encrypted with this phrase. It is needed once on each Chrome profile or computer that has your flows."}
-                {" "}It can't be recovered: without it, the values can't be read.
+                    ? "Every value is encrypted again with the new phrase."
+                    : "Required: values your flows fill, passwords included, are stored encrypted."}
+                {" "}Asked once per Chrome profile. It can't be recovered.
             </Text>
             <PasswordInput label={mode === "change" ? "New unlock phrase" : "Unlock phrase"} value={phrase} data-autofocus
                            onChange={e => setPhrase(e.currentTarget.value)}/>
