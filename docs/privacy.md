@@ -14,18 +14,21 @@ Auto Flow stores only what you create in it:
   steps' CSS selectors and delays, and the values for fill steps.
 - **Settings and state**: your settings (default delay, max attempts, step timeout), whether
   auto-runs are paused, and small interface state.
-- **Encryption key**: a random 8-character key Auto Flow makes for you, and the key derived from it,
-  used to encrypt and decrypt fill values.
+- **Encryption key**: a random 8-character key Auto Flow makes for each Chrome profile when it is
+  installed, and the key derived from it, used to encrypt and decrypt fill values. A key entered from
+  another profile replaces it; the previous one is kept, only to read values still encrypted with it.
 
 ## Where it is stored
 
 - **In this Chrome profile.** Flows are kept in Chrome's extension sync storage; settings and state
   in the profile's local storage. Fill values are encrypted before they are stored. The encryption key
-  is made the first time a value is saved and kept only in this profile's local storage, never synced.
+  is made when Auto Flow is installed and kept only in this profile's local storage, never synced. The
+  stored flows hold, for each key in use, a verifier (a random salt and a check value) that lets a
+  profile tell whether a key typed into it is the right one; it does not reveal the key.
 - **In your Google account, if Chrome sync is on.** Chrome itself syncs the extension's sync storage
   to your other devices signed in to the same account. This is handled by Chrome under your sync
-  settings; Auto Flow does not run or control it. Synced fill values stay encrypted and need the
-  encryption key (shown in Settings) once on each device.
+  settings; Auto Flow does not run or control it. Synced fill values stay encrypted: on another device
+  they stay locked until the key they were encrypted with (shown in Settings) is entered there.
 - **In a file on your computer, only if you use the optional local app.** When "Share flows between
   profiles" is on, flows are kept in one file on your computer (`~/.config/auto-flow/rules.json` on
   Linux) so every Chrome profile there can use them. The local app makes no network connections.

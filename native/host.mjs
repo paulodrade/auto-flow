@@ -4,7 +4,7 @@
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import "../src/records-data.js" // mergeRecords(), shared with the extension
+import "../src/records-data.js" // mergeRecords(), upgradeKeys(), resolveKeys(): shared with the extension
 
 const dir = path.join(os.homedir(), ".config", "auto-flow")
 const file = path.join(dir, "rules.json")
@@ -18,7 +18,9 @@ function read() {
     }
 }
 
-const VAULT_MISMATCH = "This profile's key doesn't match the shared flows' key"
+// A write from an extension older than the keys model (1.5.62) carries a vault: refused, so it can
+// neither bring back a single vault nor seal values it takes for plain (it can't read "enc:v2:").
+const OUTDATED = "Update Auto Flow in every profile: an older version tried to change the shared flows"
 
 const isObject = v => v !== null && typeof v === "object" && !Array.isArray(v)
 
@@ -36,16 +38,17 @@ function handle(msg) {
     if (msg?.op === "get") return {ok: true, ...read()}
     if (msg?.op === "set" || msg?.op === "merge") {
         if (!isObject(msg.data)) throw new Error(msg.op + " needs an object in data")
-        const current = read().data
-        // The file keeps one encryption key: a write carrying another vault than the file's would leave
-        // every value sealed with the old key unreadable (or the new ones, to the other profiles). Only
-        // "Generate a new key" replaces it (replaceVault, on set; it re-encrypts every value first).
-        // A merge never brings a vault into a file that has one.
-        const otherVault = "vault" in msg.data && isObject(current.vault) && msg.data.vault?.salt !== current.vault.salt
-        if (otherVault && !(msg.op === "set" && msg.replaceVault === true)) throw new Error(VAULT_MISMATCH)
-        if (msg.op === "set") return save({...current, ...msg.data})
-        const {vault, ...extra} = msg.data
-        return save(globalThis.mergeRecords(current, isObject(current.vault) ? extra : msg.data))
+        if (isObject(msg.data.vault)) throw new Error(OUTDATED)
+        // The file in the keys shape (a legacy vault and its "enc:v1:" values relabeled, nothing
+        // decrypted), so the first write after the update moves it over losslessly.
+        const {keys: fileKeys, vault, ...current} = globalThis.upgradeKeys(read().data)
+        const {keys: newKeys, vault: _, ...data} = msg.data
+        const next = msg.op === "set" ? {...current, ...data} : globalThis.mergeRecords(current, data)
+        // A verifier for every key a value uses, the file's first: one a value uses is never dropped,
+        // one no value uses is, and a write can't swap the verifier of a key for another (resolveKeys
+        // throws). A merge brings in only the verifiers its values use.
+        const keys = globalThis.resolveKeys(next, [fileKeys, newKeys])
+        return save(Object.keys(keys).length || fileKeys ? {...next, keys} : next)
     }
     throw new Error("unknown op: " + msg?.op)
 }

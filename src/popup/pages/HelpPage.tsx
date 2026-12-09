@@ -53,10 +53,12 @@ export default function HelpPage({onBack}: {onBack: () => void}) {
             </Section>
             <Section title="Encryption key">
                 <Text size="sm">
-                    Fill values are stored encrypted. The key is made for you the first time a flow saves a value.<br/>
+                    Fill values are stored encrypted. Each Chrome profile gets its own key when Auto Flow is installed.<br/>
                     Settings shows it: keep a copy somewhere safe, it can't be recovered.<br/>
-                    Another Chrome profile or computer asks for it once. Until then its flows that fill values are locked:
-                    they can't run, be edited or be removed there (flows that only click work as usual).<br/>
+                    Flows encrypted on another profile show a lock: they can't run, be edited or auto-run here, only be
+                    deleted. Enter that profile's key to unlock them: this profile then uses that key too, so your
+                    profiles end up on one key.<br/>
+                    Turning on "Share flows between profiles" asks for the shared flows' key when they use another one.<br/>
                     Settings can also generate a new key or lock this profile again.
                 </Text>
             </Section>

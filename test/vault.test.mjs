@@ -1,6 +1,7 @@
-// The encrypted fill values (src/vault.js): the generated key, value round trips, the write guard
-// (key made on the first value, locked flows untouchable), what auto-run gets while locked, two
-// profiles sharing one synced vault, a new key, and export/import with a vault. Each "profile" is a vm context with its own chrome.storage.local over shared records.
+// The encrypted fill values (src/vault.js): the generated key, the "enc:v2:<keyId>:" format, the
+// write guard, per-flow locks with mixed keys, adopting another profile's key, a new key, the move
+// from the pre-1.5.62 single vault ("enc:v1:"), first sharing, export/import, and the lost-key delete.
+// Each "profile" is a vm context with its own chrome.storage.local over records passed in.
 // Usage: node --test test/vault.test.mjs
 import {test} from "node:test"
 import fs from "node:fs"
@@ -12,40 +13,50 @@ const src = name => fs.readFileSync(new URL(`../src/${name}`, import.meta.url), 
 const plain = v => JSON.parse(JSON.stringify(v ?? null)) // vm objects come from another realm
 const FAST = 1000 // the real 600000 would make every case slow
 
-// One Chrome profile: its own local storage (where the key lives), the shared records passed in.
+// One Chrome profile: its own local storage (where its keys live), the records passed in.
 function profile() {
     const local = {}
+    const pick = keys => Object.fromEntries([].concat(keys).filter(k => k in local).map(k => [k, local[k]]))
     const chrome = {storage: {local: {
-        get: async key => key in local ? {[key]: local[key]} : {},
+        get: async keys => keys == null ? {...local} : pick(keys),
         set: async o => { Object.assign(local, o) },
-        remove: async key => { delete local[key] },
+        remove: async keys => { for (const k of [].concat(keys)) delete local[k] },
     }}}
     const ctx = vm.createContext({URL, crypto, TextEncoder, TextDecoder, btoa, atob, chrome})
     for (const file of ["match.js", "records-data.js", "vault.js"]) vm.runInContext(src(file), ctx)
-    // A vault made the way the first saved value makes it, minus the slow KDF.
-    ctx.setUp = async records => {
-        const code = ctx.generateKey()
-        const {vault, raw} = await ctx.createVault(code, FAST)
-        Object.assign(records, await ctx.sealRecords(records, await ctx.aesKey(raw)), {vault})
-        local.vaultKey = ctx.keyEntry(vault, raw, code)
-        return code
+    // The key the service worker makes on install, minus the slow KDF.
+    ctx.makeKey = async () => {
+        const entry = await ctx.createKey(ctx.generateKey(), FAST)
+        await ctx.holdKey(entry)
+        return entry
     }
-    // What lib/vault.ts unlock does, minus the UI.
-    ctx.unlock = async (records, input) => {
-        const {code, raw} = await ctx.unlockVault(records.vault, input)
-        local.vaultKey = ctx.keyEntry(records.vault, raw, code)
+    // store.js write: the guard, then the patch written over the records (vault: null kept as null).
+    ctx.write = async (records, patch, read = async () => structuredClone(records)) =>
+        Object.assign(records, plain(await ctx.sealForWrite(patch, read)))
+    // The values this profile can read.
+    ctx.open = async records => plain(await ctx.openRecords(ctx.upgradeKeys(records), (await ctx.readKeyring()).keys))
+    ctx.held = async () => (await ctx.readKeyring()).keys
+    ctx.locked = async records => plain(ctx.listFlows(ctx.upgradeKeys(records))).filter(f => ctx.isLockedFlow(f, heldOf(ctx))).map(f => f.id)
+    // lib/vault.ts adoptKey and newKey, minus the UI.
+    ctx.adopt = async (records, input) => {
+        const data = ctx.upgradeKeys(structuredClone(records))
+        const {current} = await ctx.readKeyring()
+        await ctx.switchKey(await ctx.matchKey(data.keys, input, current?.id), data, p => ctx.write(records, p))
     }
-    // store.js write: the guard, then the patch written over the shared records.
-    // replaceVault: "Generate a new key" (lib/vault.ts newKey).
-    ctx.write = async (records, patch, read = async () => ({...records}), replaceVault = false) =>
-        Object.assign(records, await ctx.sealForWrite(patch, read, async p => { Object.assign(records, p) }, replaceVault))
+    ctx.newKey = async records => {
+        const entry = await ctx.createKey(ctx.generateKey(), FAST)
+        await ctx.switchKey(entry, ctx.upgradeKeys(structuredClone(records)), p => ctx.write(records, p))
+        return entry
+    }
     ctx.local = local
     return ctx
 }
+// The ids a profile holds, read synchronously from its storage (for isLockedFlow).
+const heldOf = p => new Set([...(p.local.vaultKey ? [p.local.vaultKey.id] : []), ...Object.keys(p.local.oldKeys || {})])
 
 const click = (selector, delay = 0) => ({action: "click", selector, value: "", delay})
 const fill = (selector, value, delay = 0) => ({action: "fill", selector, value, delay})
-// Plain values as saved before this feature: a fill flow, a click-only flow, and a pre-1.3 page.
+// Plain values as saved before encryption: a fill flow, a click-only flow, and a pre-1.3 page.
 const legacy = () => ({
     flows: {"https://a.com/form": {
         f: {name: "Fill", created: 1, steps: [fill("#name", "Ana"), click("#go")]},
@@ -55,7 +66,6 @@ const legacy = () => ({
     maxAttempts: {"https://a.com": 2},
 })
 const fillValues = records => JSON.stringify(records).match(/"value":"[^"]+"/g)
-
 const KEY_RE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/
 
 test("generated keys: 8 symbols of the 32-symbol alphabet, about evenly spread", () => {
@@ -80,201 +90,248 @@ test("keys are read with or without the dash, any case, spaces around; look-alik
     assert.equal(p.formatKey("ABCDEFGH"), "ABCD-EFGH")
 })
 
-test("values round-trip, each with its own IV, and nothing plain is left", async () => {
+test("v2 format: every value names its key id; the records keep that key's verifier; nothing plain is left", async () => {
     const p = profile()
-    const records = legacy()
-    await p.setUp(records)
-    assert.equal(records.vault.v, 1)
-    assert.equal(records.vault.iterations, FAST)
-    for (const v of fillValues(records)) assert.match(v, /"value":"enc:v1:[^:]+:[^:]+"/)
+    const key = await p.makeKey()
+    assert.equal(key.id, p.keyIdOf(key.salt))
+    assert.match(key.id, /^[A-Za-z0-9_-]{8}$/)
+    const records = {}
+    await p.write(records, legacy())
+    for (const v of fillValues(records)) assert.match(v, new RegExp(`"value":"enc:v2:${key.id}:[^:]+:[^:]+"`))
+    assert.deepEqual(records.keys, {[key.id]: {salt: key.salt, iterations: FAST, check: key.check}})
     assert.ok(!JSON.stringify(records).includes("Ana") && !JSON.stringify(records).includes("old"))
+    assert.ok(!JSON.stringify(records).includes(key.code) && !JSON.stringify(records).includes(key.key), "the key itself is never stored there")
     assert.equal(p.hasPlainValues(records), false)
-    const key = await p.vaultKeyFor(records.vault)
-    assert.deepEqual(plain(await p.openRecords(records, key)), {...legacy(), vault: plain(records.vault)})
+    const opened = await p.open(records)
+    assert.deepEqual([opened.flows, opened.autos], [legacy().flows, legacy().autos])
     // The same text twice gives two different ciphertexts.
-    const twice = await p.sealRecords({flows: {u: {x: {steps: [fill("#a", "same"), fill("#b", "same")]}}}}, key)
+    const twice = await p.sealRecords({flows: {u: {x: {steps: [fill("#a", "same"), fill("#b", "same")]}}}}, key.id, (await p.held()).get(key.id))
     const [one, two] = twice.flows.u.x.steps.map(s => s.value)
     assert.notEqual(one, two)
 })
 
-test("the default is 600000 PBKDF2 rounds", async () => {
-    const {vault} = await profile().createVault("ABCDEFGH")
-    assert.equal(vault.iterations, 600000)
-})
-
-test("a wrong or malformed key is refused", async () => {
+test("the default is 600000 PBKDF2 rounds; a wrong or malformed key is refused", async () => {
     const p = profile()
-    const records = legacy()
-    const code = await p.setUp(records)
-    const other = code.startsWith("A") ? "B" + code.slice(1) : "A" + code.slice(1)
-    await assert.rejects(p.unlockVault(records.vault, other), {message: "That key doesn't match"})
-    await assert.rejects(p.unlockVault(records.vault, "nope"), {message: "That key doesn't match"})
-    assert.equal(plain(await p.unlockVault(records.vault, p.formatKey(code).toLowerCase())).code, code)
+    const key = await p.createKey("ABCDEFGH")
+    assert.equal(key.iterations, 600000)
+    const fast = await p.createKey("ABCDEFGH", FAST)
+    await assert.rejects(p.unlockVerifier(fast, "ABCD-EFGJ"), {message: "That key doesn't match"})
+    await assert.rejects(p.unlockVerifier(fast, "nope"), {message: "That key doesn't match"})
+    assert.equal(plain(await p.unlockVerifier(fast, "abcd-efgh")).key, fast.key)
 })
 
-test("the first saved value makes the key silently: stored in this profile, values encrypted", async () => {
-    const p = profile()
-    const records = {flows: {"https://c.com": {c: {steps: [click("#c")]}}}}
-    await p.write(records, {flows: {...records.flows}}) // clicks only: no key needed
-    assert.equal(records.vault, undefined)
-    await p.write(records, legacy())
-    assert.equal(records.vault.iterations, 600000)
-    assert.match(p.local.vaultKey.code, KEY_RE)
-    assert.equal(p.local.vaultKey.salt, records.vault.salt)
-    assert.equal(p.hasPlainValues(records), false)
-    assert.deepEqual(plain(await p.openRecords(records, await p.vaultKeyFor(records.vault))).flows, legacy().flows)
-    // The code shown in Settings opens the vault.
-    assert.equal(plain(await p.unlockVault(records.vault, p.formatKey(p.local.vaultKey.code))).code, p.local.vaultKey.code)
+test("install makes the key whatever the records hold; an update or a start only when they use no key", async () => {
+    const other = profile()
+    await other.makeKey()
+    const theirs = {}
+    await other.write(theirs, legacy())
+    const read = records => async () => structuredClone(records)
+    // Install: made even though the records (synced in) use another profile's key.
+    const fresh = profile()
+    const made = await fresh.ensureOwnKey(read(theirs), true, FAST)
+    assert.match(fresh.local.vaultKey.code, KEY_RE)
+    assert.equal(made.id, fresh.local.vaultKey.id)
+    assert.equal(plain(await fresh.ensureOwnKey(read(theirs), true, FAST)).id, made.id, "never a second one")
+    // Update: no key while the records use one this profile can't open (it waits to adopt it)…
+    const updated = profile()
+    assert.equal(await updated.ensureOwnKey(read(theirs), false, FAST), null)
+    assert.equal(updated.local.vaultKey, undefined)
+    // …and one made when they use none (clicks only, or nothing).
+    assert.ok(await updated.ensureOwnKey(read({flows: {u: {c: {steps: [click("#c")]}}}}), false, FAST))
+    assert.match(updated.local.vaultKey.code, KEY_RE)
 })
 
-test("a vault that arrives through sync before the key is made is used, not a second one", async () => {
-    const synced = {flows: {}}
+test("mixed keys: only the flows sealed with another profile's key are locked; auto-run skips only those", async () => {
+    const synced = {} // Chrome sync: the same records for both profiles, each with its own key
     const a = profile(), b = profile()
-    await a.setUp(synced)
-    const vault = synced.vault
-    // B's first read still has no vault; the read again under the lock sees A's.
-    let reads = 0
-    const read = async () => reads++ === 0 ? {flows: {}} : {...synced}
-    await assert.rejects(b.write(synced, {flows: {"https://n.com": {n: {steps: [fill("#n", "B's")]}}}}, read), /locked/)
-    assert.equal(synced.vault, vault, "A's vault kept")
-    assert.equal(b.local.vaultKey, undefined, "B made no key")
-    assert.equal(JSON.stringify(synced).includes("B's"), false)
+    await a.makeKey()
+    await b.makeKey()
+    await a.write(synced, {flows: {"https://a.com/form": {fa: {created: 1, steps: [fill("#a", "from A")]}, c: {created: 2, steps: [click("#ok")]}}}})
+    await b.write(synced, {flows: {...synced.flows, "https://a.com/form": {...synced.flows["https://a.com/form"], fb: {created: 3, steps: [fill("#b", "from B")]}}}})
+    assert.deepEqual(Object.keys(synced.keys).sort(), [a.local.vaultKey.id, b.local.vaultKey.id].sort(), "both verifiers kept")
+    assert.deepEqual(await a.locked(synced), ["fb"])
+    assert.deepEqual(await b.locked(synced), ["fa"])
+    assert.deepEqual(plain(await a.openRunSteps(synced, "https://a.com/form")).map(s => [s.selector, s.value]), [["#a", "from A"], ["#ok", ""]])
+    assert.deepEqual(plain(await b.openRunSteps(synced, "https://a.com/form")).map(s => [s.selector, s.value]), [["#ok", ""], ["#b", "from B"]])
+    // A value that doesn't decrypt (damaged) skips its flow too.
+    const damaged = structuredClone(synced)
+    damaged.flows["https://a.com/form"].fa.steps[0].value = `enc:v2:${a.local.vaultKey.id}:AAAAAAAAAAAAAAAA:AAAA`
+    assert.deepEqual(plain(await a.openRunSteps(damaged, "https://a.com/form")).map(s => s.selector), ["#ok"])
 })
 
-test("the write guard: plain values are encrypted once a vault exists, refused while locked", async () => {
-    const p = profile()
-    const records = legacy()
-    await p.setUp(records)
-    const edit = {flows: {...records.flows, "https://c.com": {n: {name: "New", created: 3, steps: [fill("#x", "typed")]}}}}
-    const sealed = await p.sealForWrite(edit, async () => records)
-    assert.equal(p.hasPlainValues(sealed), false)
-    assert.equal(sealed.flows["https://a.com/form"].f.steps[0].value, records.flows["https://a.com/form"].f.steps[0].value, "sealed values are kept as they are")
-    const key = await p.vaultKeyFor(records.vault)
-    assert.equal((await p.openRecords(sealed, key)).flows["https://c.com"].n.steps[0].value, "typed")
-    // Nothing about flows: no read at all.
-    assert.deepEqual(plain(await p.sealForWrite({maxAttempts: {x: 1}}, async () => { throw new Error("not read") })), {maxAttempts: {x: 1}})
-    // Locked (no key here, or a key from an older vault): a plain value is never written.
-    delete p.local.vaultKey
-    await assert.rejects(p.sealForWrite(edit, async () => records), {message: "This profile is locked: enter the encryption key to save values"})
-    p.local.vaultKey = {salt: "c3RhbGU=", key: "AAAA", code: "AAAAAAAA"}
-    await assert.rejects(p.sealForWrite(edit, async () => records), /locked/)
-})
-
-test("locked: flows that fill values can't be deleted, cleared, edited, reordered or replaced", async () => {
-    const p = profile()
-    const records = legacy()
-    await p.setUp(records)
-    const entry = p.local.vaultKey
-    delete p.local.vaultKey
-    const before = JSON.stringify(records)
-    const fillFlow = records.flows["https://a.com/form"].f
-    const refused = /flows that fill values can't be changed or removed/
+test("locked flows can't be edited, renamed, reordered or replaced; deleting one is allowed (lost key)", async () => {
+    const synced = {}
+    const a = profile(), b = profile()
+    await a.makeKey()
+    await a.write(synced, legacy())
+    await b.makeKey()
+    const before = JSON.stringify(synced)
+    const fillFlow = synced.flows["https://a.com/form"].f
+    const page = synced.flows["https://a.com/form"]
     const tries = {
-        "delete flow": p.deleteFlow(records, "https://a.com/form", "f"),
-        "clear URL": p.deleteUrl(records, "https://a.com/form"),
-        "delete the pre-1.3 page": p.deleteUrl(records, "https://b.com"),
-        "delete all": {flows: {}, autos: {}},
-        "edit a step": {flows: {...records.flows, "https://a.com/form": {...records.flows["https://a.com/form"], f: {...fillFlow, steps: [fillFlow.steps[0]]}}}},
-        "rename": {flows: {...records.flows, "https://a.com/form": {...records.flows["https://a.com/form"], f: {...fillFlow, name: "x"}}}},
-        "reorder": {flows: {...records.flows, "https://a.com/form": {...records.flows["https://a.com/form"], f: {...fillFlow, created: 9}}}},
-        "new vault": {vault: {...records.vault, salt: "bmV3"}},
+        "edit a step": {flows: {...synced.flows, "https://a.com/form": {...page, f: {...fillFlow, steps: [fillFlow.steps[0]]}}}},
+        "rename": {flows: {...synced.flows, "https://a.com/form": {...page, f: {...fillFlow, name: "x"}}}},
+        "reorder": {flows: {...synced.flows, "https://a.com/form": {...page, f: {...fillFlow, created: 9}}}},
+        "replace its value": {flows: {...synced.flows, "https://a.com/form": {...page, f: {...fillFlow, steps: [fill("#name", "mine")]}}}},
     }
-    for (const [what, patch] of Object.entries(tries)) await assert.rejects(p.write(records, plain(patch)), refused, what)
-    assert.equal(JSON.stringify(records), before, "nothing written")
-    // The click-only flow and new click-only flows still change; an import keeps the locked ones.
-    await p.write(records, p.deleteFlow(records, "https://a.com/form", "c"))
-    assert.equal(records.flows["https://a.com/form"].c, undefined)
-    await p.write(records, p.importRecords(records, {flows: {"https://a.com/form": {f: {name: "Other", created: 1, steps: [click("#z")]}}, "https://z.com": {z: {steps: [click("#z")]}}}}))
-    assert.deepEqual(records.flows["https://a.com/form"].f, fillFlow)
-    assert.ok(records.flows["https://z.com"])
-    // With the key again, everything can change.
-    p.local.vaultKey = entry
-    await p.write(records, p.deleteFlow(records, "https://a.com/form", "f"))
-    assert.equal(records.flows["https://a.com/form"]?.f, undefined)
+    for (const [what, patch] of Object.entries(tries)) await assert.rejects(b.write(synced, plain(patch)), /Locked flows can't be changed/, what)
+    assert.equal(JSON.stringify(synced), before, "nothing written")
+    // New flows of its own and an import (which keeps saved flows) still work.
+    await b.write(synced, b.importRecords(synced, {flows: {"https://a.com/form": {f: {name: "Other", created: 1, steps: [click("#z")]}}, "https://z.com": {z: {steps: [fill("#z", "mine")]}}}}))
+    assert.deepEqual(synced.flows["https://a.com/form"].f, fillFlow)
+    assert.equal((await b.open(synced)).flows["https://z.com"].z.steps[0].value, "mine")
+    // Delete (after the "No profile you can reach has this key" confirmation): allowed, and the verifier
+    // of a key no value uses anymore goes with it.
+    await b.write(synced, b.deleteFlow(synced, "https://a.com/form", "f"))
+    await b.write(synced, b.deleteUrl(synced, "https://b.com"))
+    assert.equal(synced.flows["https://a.com/form"].f, undefined)
+    assert.deepEqual(Object.keys(synced.keys), [b.local.vaultKey.id])
 })
 
-test("auto-run while locked runs the click-only flows and skips the fill flows whole", async () => {
+test("adopting another profile's key: every value it can open is sealed with it, one key left, old verifiers dropped", async () => {
+    const synced = {}
+    const a = profile(), b = profile()
+    const keyA = await a.makeKey()
+    const keyB = await b.makeKey()
+    await a.write(synced, {flows: {"https://a.com": {fa: {created: 1, steps: [fill("#a", "from A")]}}}})
+    await b.write(synced, {flows: {...synced.flows, "https://b.com": {fb: {created: 2, steps: [fill("#b", "from B")]}}}})
+    await assert.rejects(b.adopt(synced, "AAAA-AAAA"), {message: "That key doesn't match"})
+    await assert.rejects(b.adopt(synced, keyB.code), {message: "That key doesn't match"}, "its own key isn't another one")
+    const faBefore = synced.flows["https://a.com"].fa.steps[0].value
+    await b.adopt(synced, " " + b.formatKey(keyA.code).toLowerCase() + " ")
+    assert.equal(synced.flows["https://a.com"].fa.steps[0].value, faBefore, "a value already on that key keeps its ciphertext")
+    assert.equal(b.local.vaultKey.id, keyA.id, "A's key is B's key now")
+    assert.equal(b.local.vaultKey.code, keyA.code, "and Settings shows it")
+    assert.equal(b.local.oldKeys[keyB.id], keyB.key, "B's old key kept, only to open what still uses it")
+    assert.deepEqual(Object.keys(synced.keys), [keyA.id], "one key, B's verifier dropped")
+    for (const v of fillValues(synced)) assert.match(v, new RegExp(`enc:v2:${keyA.id}:`))
+    assert.deepEqual(await a.locked(synced), [])
+    assert.deepEqual(await b.locked(synced), [])
+    assert.equal((await a.open(synced)).flows["https://b.com"].fb.steps[0].value, "from B")
+    assert.equal((await b.open(synced)).flows["https://a.com"].fa.steps[0].value, "from A")
+})
+
+test("Generate a new key: what this profile can open moves to it; others see it locked until they adopt it", async () => {
+    const synced = {}
+    const a = profile(), b = profile(), c = profile()
+    const keyA = await a.makeKey()
+    await c.makeKey()
+    await a.write(synced, legacy())
+    await c.write(synced, {flows: {...synced.flows, "https://c.com": {fc: {created: 5, steps: [fill("#c", "from C")]}}}})
+    await b.adopt(synced, keyA.code) // B shares A's key
+    const next = await a.newKey(synced)
+    assert.notEqual(next.id, keyA.id)
+    assert.deepEqual(Object.keys(synced.keys).sort(), [next.id, c.local.vaultKey.id].sort(), "A's old verifier dropped; C's flow untouched")
+    assert.deepEqual((await a.locked(synced)).sort(), ["fc"])
+    assert.deepEqual((await b.locked(synced)).sort(), ["0", "f", "fc"], "B: locked until it enters the new key")
+    await b.adopt(synced, next.code)
+    assert.deepEqual(await b.locked(synced), ["fc"])
+    assert.equal((await b.open(synced)).flows["https://a.com/form"].f.steps[0].value, "Ana")
+})
+
+test("legacy vault + enc:v1 values move to keys losslessly, with or without the key", async () => {
+    // The shape before 1.5.62 (the user's shared file): one vault, values "enc:v1:<iv>:<data>".
     const p = profile()
-    const records = legacy()
-    const code = await p.setUp(records)
-    const unlocked = plain(await p.openRunSteps(records, "https://a.com/form"))
-    assert.deepEqual(unlocked.map(s => [s.selector, s.value]), [["#name", "Ana"], ["#go", ""], ["#ok", ""]], "decrypted right before running")
-    delete p.local.vaultKey
-    const locked = plain(await p.openRunSteps(records, "https://a.com/form"))
-    assert.deepEqual(locked.map(s => s.selector), ["#ok"])
-    // A value this key can't open (from another vault, or damaged) skips its flow too.
-    await p.unlock(records, code)
-    records.flows["https://a.com/form"].f.steps[0].value = "enc:v1:AAAAAAAAAAAAAAAA:AAAA"
-    assert.deepEqual(plain(await p.openRunSteps(records, "https://a.com/form")).map(s => s.selector), ["#ok"])
-    assert.equal(p.isLockedFlow(plain(p.listFlows(records))[0], false), true, "and its card shows locked")
+    const key = await p.createKey("ABCDEFGH", FAST)
+    const raw = await p.aesKey(Uint8Array.from(atob(key.key), c => c.charCodeAt(0)))
+    const v1 = s => s.replace(/^enc:v2:[^:]+:/, "enc:v1:")
+    const sealed = await p.sealRecords(legacy(), key.id, raw)
+    const file = plain({...legacy(), ...p.mapFills(sealed, v1), vault: {v: 1, salt: key.salt, iterations: FAST, check: v1(key.check)}})
+    for (const v of fillValues(file)) assert.match(v, /"value":"enc:v1:/)
+    const original = JSON.stringify(file)
+    // Read: relabeled, the same ciphertext, nothing decrypted.
+    const up = plain(p.upgradeKeys(file))
+    assert.deepEqual(Object.keys(up.keys), [key.id])
+    assert.equal(up.flows["https://a.com/form"].f.steps[0].value, "enc:v2:" + key.id + ":" + file.flows["https://a.com/form"].f.steps[0].value.slice(7))
+    assert.equal(JSON.stringify(file), original, "the input is never changed")
+    // The profile that made the vault (its pre-1.5.62 entry has no id or verifier): everything opens, and
+    // the service worker's update saves its id and verifier.
+    p.local.vaultKey = {salt: key.salt, key: key.key, code: key.code}
+    assert.deepEqual((await p.open(file)).flows, legacy().flows)
+    assert.deepEqual((await p.open(file)).autos, legacy().autos)
+    await p.ensureOwnKey(async () => structuredClone(file))
+    assert.equal(p.local.vaultKey.id, key.id)
+    assert.equal(p.local.vaultKey.iterations, FAST, "the vault's round count, not a guess")
+    // Its first write of the flows stores the new shape and clears the vault; every value still opens.
+    const records = structuredClone(file)
+    await p.write(records, p.applyEditor(p.upgradeKeys(records), "https://new.com", "n", {name: "N", steps: [click("#n")], enabled: true, created: 9}))
+    assert.equal(records.vault, null)
+    assert.deepEqual(Object.keys(records.keys), [key.id])
+    assert.equal(JSON.stringify(records).includes("enc:v1:"), false)
+    const opened = await p.open(records)
+    assert.deepEqual(opened.flows["https://a.com/form"], legacy().flows["https://a.com/form"])
+    assert.deepEqual(opened.flows["https://b.com"]["0"].steps, legacy().autos["https://b.com"], "the pre-1.3 page too")
+    // A profile without the key: those flows are locked; it adopts the key from the legacy verifier.
+    const q = profile()
+    assert.deepEqual(await q.locked(file), ["f", "0"])
+    await q.adopt(file, "ABCD-EFGH")
+    assert.equal(q.local.vaultKey.id, key.id)
+    assert.equal(file.vault, null)
+    assert.deepEqual((await q.open(file)).flows["https://a.com/form"], legacy().flows["https://a.com/form"])
 })
 
-test("two profiles share one synced vault: locked until the key is entered; a new key re-encrypts", async () => {
-    const synced = legacy() // chrome.storage.sync, the same for both
+test("no key of its own while the records use keys: plain values are refused, never sealed with a new key", async () => {
+    const synced = {}
     const a = profile(), b = profile()
-    const code = await a.setUp(synced)
-    assert.equal(await b.vaultKeyFor(synced.vault), null, "B has no key: locked")
-    assert.deepEqual(plain(await b.openRunSteps(synced, "https://a.com/form")).map(s => s.selector), ["#ok"])
-    await assert.rejects(b.unlock(synced, "AAAA-AAAA"), {message: "That key doesn't match"})
-    await b.unlock(synced, " " + a.formatKey(code).toLowerCase() + " ")
-    assert.equal(b.local.vaultKey.code, code, "B can show the key too")
-    assert.deepEqual(plain(await b.openRecords(synced, await b.vaultKeyFor(synced.vault))).flows, legacy().flows)
-    // A value B saves, A reads.
-    await b.write(synced, {flows: {...synced.flows, "https://e.com": {e: {steps: [fill("#e", "from B")]}}}})
-    assert.equal((await a.openRecords(synced, await a.vaultKeyFor(synced.vault))).flows["https://e.com"].e.steps[0].value, "from B")
-    // A generates a new key (lib/vault.ts newKey): every value encrypted again; B is locked out.
-    const oldValue = synced.flows["https://e.com"].e.steps[0].value
-    const opened = await a.openRecords(synced, await a.vaultKeyFor(synced.vault), true)
-    const next = a.generateKey()
-    const {vault, raw} = await a.createVault(next, FAST)
-    const patch = {...await a.sealRecords(opened, await a.aesKey(raw)), vault}
-    await assert.rejects(a.write(synced, patch), {message: "This profile's key doesn't match the shared flows' key"},
-        "a write never replaces the saved vault on its own")
-    await a.write(synced, patch, undefined, true)
-    a.local.vaultKey = a.keyEntry(vault, raw, next)
-    assert.notEqual(synced.flows["https://e.com"].e.steps[0].value, oldValue)
-    assert.equal(await b.vaultKeyFor(synced.vault), null)
-    await assert.rejects(b.unlock(synced, code), {message: "That key doesn't match"})
-    await b.unlock(synced, next)
-    assert.equal((await b.openRecords(synced, await b.vaultKeyFor(synced.vault))).flows["https://e.com"].e.steps[0].value, "from B")
-    // Lock this profile: the key is forgotten, the flows read as locked again.
-    delete b.local.vaultKey
-    assert.equal(await b.vaultKeyFor(synced.vault), null)
+    await a.makeKey()
+    await a.write(synced, legacy())
+    await assert.rejects(b.write(synced, {flows: {...synced.flows, "https://n.com": {n: {steps: [fill("#n", "B's")]}}}}),
+        {message: "This profile has no key: enter another profile's key, or create one in Settings, to save values"})
+    assert.equal(b.local.vaultKey, undefined)
+    assert.equal(JSON.stringify(synced).includes("B's"), false)
+    // Clicks only: fine.
+    await b.write(synced, {flows: {...synced.flows, "https://n.com": {n: {steps: [click("#n")]}}}})
+    assert.ok(synced.flows["https://n.com"])
 })
 
-test("export decrypts values into the passphrase file; import encrypts them with the other profile's key", async () => {
+test("first sharing: the file's key is required when its values use another one; then own values go sealed with it", async () => {
+    const b = profile()
+    const keyB = await b.makeKey()
+    const own = {}
+    await b.write(own, legacy())
+    const a = profile()
+    const keyA = await a.makeKey()
+    const file = {}
+    await a.write(file, {flows: {"https://a.com": {fa: {created: 1, steps: [fill("#a", "from A")]}}}})
+    await assert.rejects(b.recordsToShare(own, file), err => err.needsKey === true && /The shared flows use another key/.test(err.message))
+    // No key in the file yet: this profile's becomes the file's.
+    const first = plain(await b.recordsToShare(own, {flows: {}}))
+    assert.deepEqual(Object.keys(first.keys), [keyB.id])
+    // The file's key entered (adoptSharedKey: held), then the values are sealed with it.
+    await b.holdKey(plain(await b.matchKey(file.keys, keyA.code)))
+    const sent = plain(await b.recordsToShare(own, file))
+    assert.deepEqual(Object.keys(sent.keys), [keyA.id])
+    for (const v of fillValues(sent)) assert.match(v, new RegExp(`enc:v2:${keyA.id}:`))
+    assert.equal((await a.open(sent)).flows["https://a.com/form"].f.steps[0].value, "Ana")
+})
+
+test("export decrypts values into the passphrase file; import seals them with the other profile's key", async () => {
     const a = profile(), b = profile()
-    const recordsA = legacy()
-    await a.setUp(recordsA)
-    // ExportDialog: values decrypted (strictly), the vault left out, then the v1 file as before.
-    const {vault, ...rest} = recordsA
-    const file = JSON.parse(JSON.stringify(await encryptExport(plain(await a.openRecords(rest, await a.vaultKeyFor(vault), true)), "export pw", FAST)))
-    assert.equal(file.version, 1)
+    await a.makeKey()
+    const recordsA = {}
+    await a.write(recordsA, legacy())
+    // ExportDialog: values decrypted (strictly), the keys left out, then the v1 file as before.
+    const {keys, ...rest} = recordsA
+    const file = JSON.parse(JSON.stringify(await encryptExport(plain(await a.openRecords(rest, await a.held(), true)), "export pw", FAST)))
     const imported = await decryptExport(file, "export pw")
-    assert.equal(imported.vault, undefined)
+    assert.equal(imported.keys, undefined)
     assert.equal(b.hasPlainValues(imported), true)
-    // ImportDialog on B, which has its own key: importRecords, then the write guard encrypts.
+    const keyB = await b.makeKey()
     const recordsB = {flows: {"https://z.com": {z: {steps: [click("#z")]}}}}
-    await b.setUp(recordsB)
     await b.write(recordsB, b.importRecords(recordsB, imported))
     assert.equal(b.hasPlainValues(recordsB), false)
-    const openB = plain(await b.openRecords(recordsB, await b.vaultKeyFor(recordsB.vault)))
-    assert.deepEqual(openB.flows["https://a.com/form"], legacy().flows["https://a.com/form"])
-    assert.deepEqual(openB.flows["https://b.com"]["0"].steps, legacy().autos["https://b.com"], "the old page shape too")
+    assert.deepEqual(Object.keys(recordsB.keys), [keyB.id])
+    assert.deepEqual((await b.open(recordsB)).flows["https://a.com/form"], legacy().flows["https://a.com/form"])
     // A strict open refuses values it can't decrypt, so an export never holds ciphertext.
-    await assert.rejects(a.openRecords(recordsB, await a.vaultKeyFor(recordsA.vault), true), /can't be decrypted/)
+    await assert.rejects(a.openRecords(recordsB, await a.held(), true), /can't be decrypted/)
 })
 
-test("first sharing: values sealed with this profile's key go decrypted, without its vault; locked refuses", async () => {
-    const b = profile()
-    const own = legacy()
-    await b.setUp(own)
-    const fileVault = {v: 1, salt: "file-salt", iterations: FAST, check: "x"}
-    const sent = plain(await b.recordsToShare(own, fileVault))
-    assert.equal(sent.vault, undefined)
-    assert.deepEqual(sent.flows, legacy().flows, "values decrypted")
-    assert.deepEqual(plain(await b.recordsToShare(own, own.vault)), plain(own), "same key: as it is")
-    assert.deepEqual(plain(await b.recordsToShare(own, undefined)), plain(own), "no key in the file yet: as it is")
-    delete b.local.vaultKey
-    await assert.rejects(b.recordsToShare(own, fileVault), /enter this profile's encryption key first/)
+test("host-side key rules: verifiers follow the values, conflicts throw", () => {
+    const p = profile()
+    const v = (salt, iterations = FAST) => ({salt, iterations, check: "x"})
+    const records = {flows: {u: {a: {steps: [fill("#a", "enc:v2:AAAAAAAA:i:d")]}}}}
+    assert.deepEqual(plain(p.resolveKeys(records, [{AAAAAAAA: v("AAAAAAAAxx"), BBBBBBBB: v("BBBBBBBBxx")}])), {AAAAAAAA: v("AAAAAAAAxx")}, "unused one dropped")
+    assert.deepEqual(plain(p.resolveKeys(records, [{AAAAAAAA: v("AAAAAAAAxx")}, {AAAAAAAA: {...v("AAAAAAAAxx"), check: "y"}}])), {AAAAAAAA: v("AAAAAAAAxx")}, "same key, another check: the first wins")
+    assert.throws(() => p.resolveKeys(records, [{AAAAAAAA: v("AAAAAAAAxx")}, {AAAAAAAA: v("AAAAAAAAyy")}]), /same id/)
+    assert.deepEqual(plain(p.resolveKeys(records, [])), {}, "a lost key: no verifier, nothing thrown")
 })

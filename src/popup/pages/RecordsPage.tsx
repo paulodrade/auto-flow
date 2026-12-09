@@ -66,14 +66,18 @@ export default function RecordsPage() {
     }, [records?.data])
     const allUrls = Object.keys(counts) // listFlows is already sorted by URL
     const urls = site ? allUrls.filter(url => onSite(url, site)) : allUrls
-    // URLs with a flow this locked profile can't remove (Delete off).
-    const profileLocked = useVault()?.status === "locked"
-    const lockedUrls = useMemo(() => new Set((records?.data ? listFlows(records.data) : [])
-        .filter(f => isLockedFlow(f, profileLocked)).map(f => f.url)), [records?.data, profileLocked])
+    // How many flows of each URL are locked here (sealed with a key this profile doesn't hold).
+    const held = useVault()?.held
+    const lockedCounts = useMemo(() => {
+        const counts: Record<PageKey, number> = {}
+        for (const f of records?.data && held ? listFlows(records.data) : []) if (isLockedFlow(f, held!)) counts[f.url] = (counts[f.url] || 0) + 1
+        return counts
+    }, [records?.data, held])
     // Same as the URL screen's Clear all: every flow saved under that URL, in every profile.
     const askDeleteUrl = (url: PageKey) => ask({
         title: "Delete this URL?",
-        text: <>All {counts[url]} {plural(counts[url], "flow")} for <strong>{url}</strong> will be deleted from every profile. Do you want to continue?</>,
+        text: <>All {counts[url]} {plural(counts[url], "flow")} for <strong>{url}</strong> will be deleted from every profile.{lockedCounts[url] > 0 &&
+            <> {lockedCounts[url]} {plural(lockedCounts[url], "is", "are")} locked: if no profile you can reach has {plural(lockedCounts[url], "its", "their")} key, {plural(lockedCounts[url], "its", "their")} values can't be recovered.</>} Do you want to continue?</>,
         label: "Delete", Icon: IconTrash,
         run: () => remove(fresh => deleteUrl(fresh, url), error => setRecords(r => ({...r, error}))),
     })
@@ -114,7 +118,7 @@ export default function RecordsPage() {
                     {records?.data && allUrls.length > 0 && !urls.length &&
                         <EmptyState title="No records on this site">Remove the site filter to see every record.</EmptyState>}
                     {urls.map(url =>
-                        <UrlRow key={url} url={url} count={counts[url]} onOpen={() => setOpenUrl(url)} onDelete={() => askDeleteUrl(url)} locked={lockedUrls.has(url)}/>)}
+                        <UrlRow key={url} url={url} count={counts[url]} onOpen={() => setOpenUrl(url)} onDelete={() => askDeleteUrl(url)}/>)}
                 </Stack>}
             </Container>
 

@@ -13,7 +13,7 @@ interface StepRowProps {
     gripProps: HTMLAttributes<HTMLElement> | null
     /** Target is offered: it needs the page under the popup. */
     canPick: boolean
-    /** Fill can be picked: off while the profile is locked, since its value couldn't be saved. */
+    /** Fill can be picked: off while this profile has no key, since its value couldn't be saved. */
     canFill: boolean
     /** A field changed; now: saved at once (no typing delay). */
     onChange: (patch: Partial<Row>, now?: boolean) => void
@@ -42,7 +42,7 @@ export default function StepRow({row, dragProps, gripProps, canPick, canFill, on
                     </div>}
             {/* A native option can't hold the lock icon or open the key dialog: its text and the select's tooltip say why. */}
             <NativeSelect label="Action" w={90} value={row.action}
-                          title={!canFill && !fill ? "Locked: enter the encryption key to fill values" : undefined}
+                          title={!canFill && !fill ? "This profile has no key: enter one to fill values" : undefined}
                           data={[{value: "click", label: "Click"}, {value: "fill", label: !canFill && !fill ? "Fill (locked)" : "Fill", disabled: !canFill && !fill}]}
                           onChange={e => onChange({action: e.currentTarget.value as StepAction}, true)}/>
             </Group>

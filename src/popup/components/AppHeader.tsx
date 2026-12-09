@@ -37,12 +37,13 @@ interface AppHeaderProps {
     onAction?: (action: RecordsAction) => void
 }
 
-/** Icon and name, the lock icon while this profile lacks the encryption key, the Auto save switch
+/** Icon and name, the lock icon while some flows are locked here, the Auto save switch
  * and the "more" menu (a short one in the popup). */
 export default function AppHeader({isPopup = false, locked = false, page, onAction = openRecords}: AppHeaderProps) {
     const [autoSave, setAutoSave] = useAutoSave()
     const [paused, setPaused] = usePausedAll()
-    const vaultLocked = useVault()?.status === "locked"
+    const vault = useVault()
+    const vaultLocked = !!vault && (vault.lockedFlows > 0 || vault.needsKey)
     return (
         <Group className="app-header" justify="space-between" wrap="nowrap">
             <Group gap={8} wrap="nowrap">
@@ -52,11 +53,10 @@ export default function AppHeader({isPopup = false, locked = false, page, onActi
             <Group gap={12} wrap="nowrap">
             {vaultLocked &&
                 <Tooltip {...MULTILINE_TOOLTIP} position="bottom-end" label={<>
-                    Locked: enter the encryption key.<br/>
-                    Flows that fill values can't run, be edited or be removed here until then.<br/>
-                    The key is in Settings on a profile that has it. Click to enter it.
+                    Some flows are locked: they were encrypted on another profile.<br/>
+                    Enter that profile's key to unlock them (Settings, on that profile). Click to enter it.
                 </>}>
-                    <ActionIcon color="orange" variant="light" aria-label="Locked: enter the encryption key" onClick={askKey}>
+                    <ActionIcon color="orange" variant="light" aria-label="Some flows are locked: enter the encryption key" onClick={askKey}>
                         <IconLock size={ICON.lg}/>
                     </ActionIcon>
                 </Tooltip>}

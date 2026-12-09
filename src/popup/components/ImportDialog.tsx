@@ -42,7 +42,7 @@ function ImportForm({onClose, onImported}: Omit<ImportDialogProps, "opened">) {
             const imported = await decryptExport(envelope, passphrase)
             if (!isRecords(imported)) throw new Error("The file holds no Auto Flow records")
             // The file's values are stored encrypted with this profile's key (the write does it, see
-            // sealForWrite, creating the key when there is none yet). Locked, the write is refused.
+            // sealForWrite). A profile without a key while the records use others is refused.
             let added = 0
             await updateRecords(fresh => {
                 const patch = importRecords(fresh, imported)

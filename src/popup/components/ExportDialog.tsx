@@ -1,21 +1,22 @@
 // The records page's Export dialog: every record, encrypted with a passphrase, downloaded as one .json file.
 // Values are decrypted with this profile's key first, so the file opens on any profile with only the
-// export passphrase (the unlock phrase and its check stay out of it).
+// export passphrase (the keys' verifiers stay out of it).
 import {useState} from "react"
 import {Button, Group, Modal, PasswordInput, Stack, Text} from "@mantine/core"
 import {IconDownload} from "@tabler/icons-react"
 import {ICON} from "../theme.ts"
 import {store} from "../lib/records.ts"
 import {encryptExport} from "../lib/crypto.ts"
-import {openRecords, vaultKeyFor} from "../lib/vault.ts"
+import {openRecords, readKeyring} from "../lib/vault.ts"
 
-// The records as the file holds them: values decrypted (all of them, or an error), no vault.
+// The records as the file holds them: values decrypted (all of them, or an error), no keys.
 async function exportable() {
-    const {vault, ...data} = await store.get()
-    if (!vault) return data
-    const key = await vaultKeyFor(vault)
-    if (!key) throw new Error("enter the encryption key first, so its values can be exported")
-    return openRecords(data, key, true)
+    const {vault, keys, ...data} = await store.get()
+    try {
+        return await openRecords(data, (await readKeyring()).keys, true)
+    } catch {
+        throw new Error("some flows are locked: enter their key first, or delete them, so every value can be exported")
+    }
 }
 
 export default function ExportDialog({opened, onClose}: {opened: boolean, onClose: () => void}) {

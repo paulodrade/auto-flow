@@ -156,7 +156,19 @@ async function releaseAllSites() {
     await chrome.storage.local.set({releasedAllSites: true})
 }
 
+// This profile's encryption key (vault.js ensureOwnKey): made on install whatever the records hold
+// (sharing is always off then); on an update or a start only when it has none and its records use no
+// key yet (otherwise it waits for one to be entered). Read from the store writes go to: with sharing
+// wanted and the local app not answering, nothing is decided now; the next start tries again.
+/** @param {boolean} install */
+function makeKey(install) {
+    return ensureOwnKey(() => /** @type {() => Promise<Records>} */ (store.readForVault)(), install)
+        .catch((/** @type {Error} */ err) => console.warn("Auto Flow: could not make the encryption key", err))
+}
+chrome.runtime.onStartup.addListener(() => makeKey(false))
+
 chrome.runtime.onInstalled.addListener(details => {
+    if (details.reason === "install" || details.reason === "update") makeKey(details.reason === "install")
     // Registrations don't survive an update. On an install there is nothing to give back.
     if (details.reason === "update") releaseAllSites().catch(err => console.warn("Auto Flow: could not release site access", err)).then(syncAutorun)
     else {

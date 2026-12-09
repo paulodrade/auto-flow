@@ -257,9 +257,101 @@ function canonical(v) {
     return JSON.stringify(v, (_, x) => isObject(x) ? Object.fromEntries(Object.entries(x).sort()) : x)
 }
 
+// Encrypted fill values (vault.js) as plain data, here because the native host needs them too.
+// A sealed value is "enc:v2:<keyId>:<iv>:<data>"; keyId names the key it was sealed with, and the
+// records' keys = {keyId: {salt, iterations, check}} hold a verifier for every key a value uses.
+// Before 1.5.62 the records held one vault = {v: 1, salt, iterations, check} and values were
+// "enc:v1:<iv>:<data>", all sealed with that vault's key.
+
+// A key's id: the first 8 characters of its salt (random, public, base64url so it never holds ":").
+/** @param {string} salt */
+function keyIdOf(salt) {
+    return salt.replace(/\+/g, "-").replace(/\//g, "_").slice(0, 8)
+}
+
+// The id of the key a sealed value names, or null (plain, or an enc:v1 value with no vault to name it).
+/** @param {unknown} value */
+function sealedKeyId(value) {
+    const m = typeof value === "string" ? /^enc:v2:([^:]+):/.exec(value) : null
+    return m ? m[1] : null
+}
+
+// Each fill value in the flows and autos (pre-1.3) of data, through change; the other keys of
+// data are left out, so the result can be written as it is. change may return the same value.
+/** @param {RecordsPatch} data @param {(value: string) => string} change @returns {RecordsPatch} */
+function mapFills(data, change) {
+    /** @param {StoredStep[] | undefined} steps */
+    const mapSteps = steps => steps && steps.map(step =>
+        typeof step === "object" && step.action === "fill" && typeof step.value === "string" && step.value
+            ? {...step, value: change(step.value)} : step)
+    /** @type {RecordsPatch} */
+    const out = {}
+    if (data.flows) {
+        out.flows = {}
+        for (const [url, page] of Object.entries(data.flows)) {
+            /** @type {StoredPage} */
+            const flows = {}
+            for (const [id, flow] of Object.entries(page || {})) flows[id] = flow?.steps ? {...flow, steps: mapSteps(flow.steps)} : flow
+            out.flows[url] = flows
+        }
+    }
+    if (data.autos) {
+        out.autos = {}
+        for (const [url, steps] of Object.entries(data.autos)) out.autos[url] = /** @type {StoredStep[]} */ (mapSteps(steps))
+    }
+    return out
+}
+
+// The ids of the keys data's values are sealed with.
+/** @param {RecordsPatch} data */
+function referencedKeyIds(data) {
+    /** @type {Set<string>} */
+    const ids = new Set()
+    mapFills(data, value => {
+        const id = sealedKeyId(value)
+        if (id) ids.add(id)
+        return value
+    })
+    return ids
+}
+
+// The records in the keys shape. A legacy vault becomes the verifier of its key, and every enc:v1
+// value is relabeled enc:v2 with that key's id: the same ciphertext, so nothing is decrypted and no
+// key is needed. vault itself stays in the result, so a writer knows to clear it (vault: null).
+// Without a vault (or after the move) the records come back as they are.
+/** @template {Records} T @param {T} data @returns {T} */
+function upgradeKeys(data) {
+    const vault = data.vault
+    if (!isObject(vault) || typeof vault.salt !== "string") return data
+    const id = keyIdOf(vault.salt)
+    const relabel = (/** @type {string} */ value) => value.startsWith("enc:v1:") ? "enc:v2:" + id + ":" + value.slice(7) : value
+    const relabeled = mapFills(data, relabel)
+    const verifier = {salt: vault.salt, iterations: vault.iterations, check: relabel(vault.check)}
+    return {...data, ...relabeled, keys: {...data.keys, [id]: data.keys?.[id] || verifier}}
+}
+
+// The verifiers records needs: one for each key its values use, taken from the first of sources
+// that has it. A verifier no value uses is dropped; one a value still uses never is, as long as a
+// source has it. Two sources disagreeing about a key (same id, another salt or round count) throw,
+// so a write can never swap the verifier of a key in use for another one.
+/** @param {RecordsPatch} records @param {(Record<string, Verifier> | null | undefined)[]} sources @returns {Record<string, Verifier>} */
+function resolveKeys(records, sources) {
+    /** @type {Record<string, Verifier>} */
+    const keys = {}
+    for (const id of referencedKeyIds(records)) {
+        const found = sources.map(s => s?.[id]).filter(/** @returns {v is Verifier} */ v => isObject(v))
+        if (!found.length) continue // its key is lost: the flow stays locked (and can be deleted)
+        if (found.some(v => v.salt !== found[0].salt || v.iterations !== found[0].iterations))
+            throw new Error("Two different keys have the same id; nothing was saved")
+        keys[id] = {salt: found[0].salt, iterations: found[0].iterations, check: found[0].check}
+    }
+    return keys
+}
+
 // Set on globalThis: the bundled popup UI and the native host import this file as a
 // module, where declarations aren't global.
 Object.assign(globalThis, {
     normalize, migrate, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, changeSteps, editSteps, originOf,
     mergeRecords, importRecords, isRecords, isStep, defaultSettings, sitePattern, autorunSites,
+    keyIdOf, sealedKeyId, mapFills, referencedKeyIds, upgradeKeys, resolveKeys,
 })

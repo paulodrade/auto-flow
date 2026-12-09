@@ -151,20 +151,20 @@ test("auto-run gets the decrypted steps of the page it runs on, never the locked
     }
     w.local.settings = {stepTimeout: 4}
     w.sync.maxAttempts = {"https://a.com": 5}
-    // No vault yet: plain values run as before, with the site's attempts and the settings.
+    // No key yet: plain values run as before, with the site's attempts and the settings.
     assert.deepEqual((await w.send({type: "autorun"}, page)).steps.map(s => [s.selector, s.value]), [["#n", "Ana"], ["#ok", ""]])
     assert.deepEqual(await w.send({type: "autorun"}, page).then(r => [r.maxAttempts, r.settings]), [5, {stepTimeout: 4}])
-    // A vault set in this profile: what is stored is encrypted, what the page gets is not.
-    const {vault, raw} = await w.ctx.createVault("ABCDEFGH", 1000)
-    w.local.vaultKey = w.ctx.keyEntry(vault, raw, "ABCDEFGH")
-    assert.deepEqual(await w.send({type: "store", op: "set", obj: {vault, flows: w.sync.flows}}), {})
-    assert.match(w.sync.flows["https://a.com/form"].f.steps[0].value, /^enc:v1:/, "the worker's writes encrypt")
+    // This profile's key: what is stored is encrypted, what the page gets is not.
+    w.local.vaultKey = await w.ctx.createKey("ABCDEFGH", 1000)
+    assert.deepEqual(await w.send({type: "store", op: "set", obj: {flows: w.sync.flows}}), {})
+    assert.match(w.sync.flows["https://a.com/form"].f.steps[0].value, /^enc:v2:/, "the worker's writes encrypt")
     assert.deepEqual((await w.send({type: "autorun"}, page)).steps.map(s => s.value), ["Ana", ""])
-    // Locked: the fill flow is left out, the click-only one still runs; a plain value can't be written.
-    delete w.local.vaultKey
+    // Another key in its place (another profile's, say): the fill flow is locked and left out, the
+    // click-only one still runs, and the locked flow can't be changed.
+    w.local.vaultKey = await w.ctx.createKey("ABCDEFGJ", 1000)
     assert.deepEqual((await w.send({type: "autorun"}, page)).steps.map(s => s.selector), ["#ok"])
-    const edit = {type: "store", op: "edit-steps", target: {url: "https://a.com/form", id: "c"}, edit: {step: fill("#x", "typed"), mergeFill: true}}
-    assert.match((await w.send(edit)).error, /locked/)
+    const edit = {type: "store", op: "edit-steps", target: {url: "https://a.com/form", id: "f"}, edit: {step: fill("#x", "typed"), mergeFill: true}}
+    assert.match((await w.send(edit)).error, /Locked flows can't be changed/)
     assert.equal(JSON.stringify(w.sync).includes("typed"), false)
     // Paused, from another extension, or from a page that isn't a web page: nothing.
     w.local.pausedAll = true
@@ -181,10 +181,40 @@ test("a recorded value with no key yet makes the key silently and is stored encr
     const reply = await w.send({type: "store", op: "edit-steps", target: {url: "https://a.com", id: "r"}, edit: {step: fill, mergeFill: true}})
     assert.equal(reply.error, undefined)
     assert.match(w.local.vaultKey.code, /^[A-HJ-NP-Z2-9]{8}$/)
-    assert.equal(w.sync.vault.salt, w.local.vaultKey.salt)
-    assert.match(w.sync.flows["https://a.com"].r.steps[0].value, /^enc:v1:/)
+    assert.equal(w.sync.keys[w.local.vaultKey.id].salt, w.local.vaultKey.salt)
+    assert.match(w.sync.flows["https://a.com"].r.steps[0].value, /^enc:v2:/)
     assert.equal(JSON.stringify(w.sync).includes("secret"), false)
     assert.equal(JSON.stringify(w.sync).includes(w.local.vaultKey.code), false, "the key is never synced")
+})
+
+// Waits for something the worker does in the background (the real 600000-round key derivation).
+async function until(check) {
+    for (let i = 0; i < 200 && !check(); i++) await new Promise(r => setTimeout(r, 20))
+    assert.ok(check())
+}
+
+test("install makes this profile's key silently, even with flows synced in under another key", async () => {
+    const w = loadWorker()
+    w.sync.keys = {OTHERKEY: {salt: "OTHERKEYsalt", iterations: 1000, check: "x"}}
+    w.sync.flows = {"https://a.com": {f: {created: 1, steps: [{action: "fill", selector: "#a", value: "enc:v2:OTHERKEY:i:d", delay: 0}]}}}
+    await w.fire("onInstalled", {reason: "install"})
+    await until(() => w.local.vaultKey)
+    assert.match(w.local.vaultKey.code, /^[A-HJ-NP-Z2-9]{8}$/)
+    assert.equal(w.local.vaultKey.id, w.local.vaultKey.salt.replace(/\+/g, "-").replace(/\//g, "_").slice(0, 8))
+    assert.equal(JSON.stringify(w.sync).includes(w.local.vaultKey.code), false, "nothing written to the records")
+})
+
+test("an update makes a key only when the records use none; otherwise the profile waits to adopt one", async () => {
+    const waiting = loadWorker()
+    waiting.sync.keys = {OTHERKEY: {salt: "OTHERKEYsalt", iterations: 1000, check: "x"}}
+    waiting.sync.flows = {"https://a.com": {f: {created: 1, steps: [{action: "fill", selector: "#a", value: "enc:v2:OTHERKEY:i:d", delay: 0}]}}}
+    await waiting.fire("onInstalled", {reason: "update"})
+    await new Promise(r => setTimeout(r, 300))
+    assert.equal(waiting.local.vaultKey, undefined)
+    const fresh = loadWorker()
+    fresh.sync.flows = {"https://a.com": {c: {created: 1, steps: [{action: "click", selector: "#a", value: "", delay: 0}]}}}
+    await fresh.fire("onInstalled", {reason: "update"})
+    await until(() => fresh.local.vaultKey)
 })
 
 test("the auto-run registration plan: granted sites registered, sites no flow needs given back", async () => {

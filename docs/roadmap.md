@@ -115,6 +115,18 @@ auto-run `5f3c3be` (1.5.50), docs in the commit after.
    local app's file, no lock across profiles) end with the last vault written; the other's values can't
    be decrypted anymore.
 
+   *Replaced (1.5.62): one key per profile, locks per flow.* The service worker makes the key on install
+   (and on an update, unless the records already use a key the profile doesn't hold). Values are
+   `enc:v2:<keyId>:<iv>:<data>` (keyId: the salt's first 8 base64url characters) and the records hold
+   `keys` = {keyId: verifier} for the keys in use instead of one `vault`; a legacy vault and its `enc:v1:`
+   values are relabeled on read (no decryption) and stored that way on the next save. A flow sealed with a
+   key the profile doesn't hold is locked (no run, edit or auto-run; delete only, with a lost-key warning).
+   Entering another profile's key adopts it: every value the profile can open is sealed again with it and
+   unused verifiers are dropped (the previous key stays in `oldKeys`, decrypt-only). Turning sharing on
+   while the local app's file uses another key asks for it first. The local app refuses a write that
+   would swap a key's verifier, never drops one still used, and refuses writes from older versions (a
+   `vault` in the data). This also removes the remaining limit above.
+
 2. **Auto-run off by default; per-site permission when turned on.**
    - Remove `*://*/*` from `host_permissions` and `content_scripts`; declare optional host
      permissions. Turning on a flow's auto-run (a click) calls `chrome.permissions.request` for

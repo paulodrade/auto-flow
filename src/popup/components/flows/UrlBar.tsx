@@ -3,7 +3,6 @@ import type {ReactNode} from "react"
 import {Button, Group, Loader, Stack, Text} from "@mantine/core"
 import {IconEraser, IconPlayerPlayFilled, IconPlus} from "@tabler/icons-react"
 import SiteTitle from "../SiteTitle.tsx"
-import LockedButton from "../LockedButton.tsx"
 import {plural} from "../../lib/text.ts"
 import {ICON} from "../../theme.ts"
 
@@ -18,8 +17,6 @@ interface UrlBarProps {
     /** Add flow works once the records were read. */
     canAdd: boolean
     onClearAll: () => void
-    /** A flow here can't be removed in this locked profile: Clear all is off. */
-    locked?: boolean
     onPlayAll: () => void
     onAdd: () => void
     /** What ends the bar (the modal's close button). */
@@ -27,7 +24,7 @@ interface UrlBarProps {
 }
 
 /** "This page · n flows" over the URL; Clear all, Play All Flows, Add flow. */
-export default function UrlBar({url, tabUrl, count, playingAll, canAdd, onClearAll, locked = false, onPlayAll, onAdd, extra}: UrlBarProps) {
+export default function UrlBar({url, tabUrl, count, playingAll, canAdd, onClearAll, onPlayAll, onAdd, extra}: UrlBarProps) {
     return (
         <Group className="url-bar" justify="space-between" wrap="nowrap" gap="md">
             <Stack gap={2} flex={1} miw={0}>
@@ -39,11 +36,10 @@ export default function UrlBar({url, tabUrl, count, playingAll, canAdd, onClearA
             </Stack>
             <Group gap={8} wrap="nowrap">
                 {/* Clear all and Play All Flows only show when there is a flow to act on. */}
-                {count > 0 && (locked
-                    ? <LockedButton label="Locked: enter the encryption key to delete this page's flows">Clear all</LockedButton>
-                    : <Button variant="subtle" color="danger" leftSection={<IconEraser size={ICON.md}/>} onClick={onClearAll}>
+                {count > 0 &&
+                    <Button variant="subtle" color="danger" leftSection={<IconEraser size={ICON.md}/>} onClick={onClearAll}>
                         Clear all
-                    </Button>)}
+                    </Button>}
                 {tabUrl && count > 1 &&
                     <Button variant="outline" onClick={onPlayAll}
                             leftSection={playingAll ? <Loader size={ICON.md} color="currentColor"/> : <IconPlayerPlayFilled size={ICON.md}/>}

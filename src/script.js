@@ -396,12 +396,12 @@ if (!globalThis.autoFlowRun) {
 
     // The one entry point: autorun.js and the popup's Play button ({manual: true}, same isolated
     // world as executeScript) call this, since everything above is scoped to this block.
-    // Last line of defense for locked flows: a fill value still encrypted ("enc:v1:", see vault.js)
+    // Last line of defense for locked flows: a fill value still encrypted ("enc:v2:…", see vault.js)
     // means the caller couldn't decrypt it, so that step's whole flow is dropped (all of it when a
     // step has no source) rather than typing ciphertext or running half a flow.
     globalThis.autoFlowRun = (steps, {manual = false, maxAttempts, which, settings} = {}) => {
         const flowOf = step => step.source ? step.source.url + "\n" + step.source.id : ""
-        const locked = new Set(steps.filter(s => s.action === "fill" && String(s.value).startsWith("enc:v1:")).map(flowOf))
+        const locked = new Set(steps.filter(s => s.action === "fill" && /^enc:v[12]:/.test(String(s.value))).map(flowOf))
         if (locked.has("")) steps = []
         else steps = steps.filter(s => !locked.has(flowOf(s)))
         return run(steps, maxAttempts, manual, which, settings)

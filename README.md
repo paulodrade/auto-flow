@@ -56,16 +56,18 @@ of clicks and typed values.
   access to that flow's site; if you decline, it stays off. Play, Record and Target need no site access:
   they work on the open tab when you click the icon (`activeTab`). A site's access is given back when none
   of its flows has Auto-run on anymore.
-- **Encrypted fill values**: the first time a flow saves a value (by hand or recorded), Auto Flow makes an
-  encryption key for you, with no prompt: 8 characters (letters and digits, no 0/O/1/I), shown as
-  `XXXX-XXXX` in Settings with Show and Copy. Every fill value is stored encrypted (AES-GCM, 256-bit, a random
-  IV per value) with a key derived from it (PBKDF2-SHA-256, 600,000 iterations, a synced random salt; the
-  slow derivation stays because 8 characters are only ~40 bits against offline guessing). The key is kept
-  only in this Chrome profile. Another profile or computer asks for it once ("Enter the encryption key",
-  with Not now); until then a lock icon sits in the header and flows that fill values can't run, be edited
-  or be removed there, and Auto-run skips them; flows that only click work as usual. Settings can generate
-  a new key (every value is encrypted again; other profiles need the new key) or lock the profile. Keep a
-  copy of the key: it can't be recovered.
+- **Encrypted fill values**: when Auto Flow is installed it makes an encryption key for that Chrome profile,
+  with no prompt: 8 characters (letters and digits, no 0/O/1/I), shown as `XXXX-XXXX` in Settings with Show
+  and Copy. Every fill value is stored encrypted (AES-GCM, 256-bit, a random IV per value) with a key derived
+  from it (PBKDF2-SHA-256, 600,000 iterations, a synced random salt; the slow derivation stays because 8
+  characters are only ~40 bits against offline guessing), and names the key it was sealed with. The key is
+  kept only in that profile. A flow encrypted on another profile (Chrome sync, the local app's file) shows
+  locked: listed with a lock, it can't run, be edited or auto-run; it can only be deleted (after a warning
+  that its values can't be recovered if no profile has its key). Flows on this profile's key and flows that
+  only click work as usual. Entering the other profile's key ("Enter the encryption key", from the header's
+  lock) makes it this profile's key and encrypts every value again with it, so profiles converge on one
+  key. Settings can generate a new key (what this profile can read is encrypted again; other profiles then
+  enter the new key) or lock the profile. Keep a copy of the key: it can't be recovered.
 - **Record**: replaces a flow's steps with what you do on the page. Each click becomes a click step and
   each edited field a fill step with its final value. Stop with the bar's button or Esc.
 - **Target**: the target icon next to a step's selector lets you pick the element by clicking it on the
@@ -105,8 +107,9 @@ From `src/match.js`:
 Older versions had access to every site. On the update that access is given back. Flows keep their
 Auto-run switch, and the popup and the records page show "Auto-run is on for flows on N sites Auto Flow
 can't access yet" with **Allow auto-run on these sites**, which asks for all of them in one prompt. Until
-then those flows only run with Play. Fill values saved before the key existed are encrypted by the next
-save.
+then those flows only run with Play. Fill values saved before encryption existed are encrypted the next
+time a page opens; records from before per-profile keys (one shared key, values `enc:v1:`) are read as
+they are and stored in the new shape on the next save, without decrypting anything.
 
 ## Installation
 
@@ -134,8 +137,11 @@ By default, flows live in each profile's `chrome.storage.sync`. The optional loc
 (`native/host.mjs`) that keeps the flows in one JSON file shared by every Chrome profile on the computer:
 
 - Data file: `~/.config/auto-flow/rules.json` (under your home folder on every OS), written atomically (temp file + rename).
-- Fill values are stored encrypted in that file too; the host never sees the key (each profile decrypts
-  with its own copy of it).
+- Fill values are stored encrypted in that file too; the host never sees a key (each profile decrypts
+  with its own copy of it). The file keeps a verifier (salt, rounds, a check value) for each key its
+  values use, never the key: a write can't swap the verifier of a key in use, and one no value uses is
+  dropped. Turning sharing on when the file's values use another key asks for that key first; the
+  profile adopts it and its flows join the file encrypted with it, so the file stays on one key.
 - The first time a profile reaches the host, it merges its own `chrome.storage.sync` flows into the file
   (add-only, nothing in the file is changed or removed). `chrome.storage.sync` is never cleared and stays
   the fallback: if the host is missing, the extension reads and writes the profile's storage. Once a profile
@@ -230,7 +236,7 @@ manifest.json          MV3 manifest (content scripts, service worker, popup/opti
 src/
   match.js             URL → page key and wildcard matching
   records-data.js      Pure record transforms (flows, migration, add-only merge, auto-run sites); shared with the host
-  vault.js             Fill value encryption: the generated key and its check, per-value AES-GCM, the write guard
+  vault.js             Fill value encryption: per-profile keys and their verifiers, per-value AES-GCM, locks, adopting a key, the write guard
   store.js             Storage wrapper: native host when available, chrome.storage.sync otherwise
   overlay.js           On-page toast, bar, buttons and step rows shared by the player, recorder and picker
   selector.js          Counts a selector's matches and builds a unique CSS selector for an element
@@ -287,7 +293,8 @@ Everything stays on your computer and in your browser profile. Flows are kept in
 
 Note that `chrome.storage.sync` is synced by Chrome itself to your Google account when Chrome sync is on.
 Fill values are synced as ciphertext. The encryption key (the 8 characters, so Settings can show them, and
-the key derived from them) stays in this profile's `chrome.storage.local`, never synced, and content
+the key derived from them, plus keys this profile held before, to read values still encrypted with them)
+stays in this profile's `chrome.storage.local`, never synced, and content
 scripts can't read it. Since Chrome can only store it as plain bytes there, anyone who can read this
 profile's files can read the values; what the key protects is the synced copy, the local app's file,
 export files and your other profiles.

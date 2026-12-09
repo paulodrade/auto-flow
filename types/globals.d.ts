@@ -4,11 +4,12 @@
 
 interface AutoFlowStore {
     get(keys?: string | string[] | null): Promise<Records>
-    /** replaceVault: the write may put another vault in place of the saved one ("Generate a new key"). */
-    set(obj: RecordsPatch, options?: { replaceVault?: boolean }): Promise<void>
-    /** Extension pages only: the records from the store writes go to, for a vault decision; throws
+    set(obj: RecordsPatch): Promise<void>
+    /** Extension pages only: the records from the store writes go to, for a key decision; throws
      * rather than fall back to this profile's storage while sharing is wanted (store.js readFrom). */
     readForVault?(): Promise<Records>
+    /** Extension pages only: the local app's file, before this profile shares. */
+    readShared?(): Promise<Records>
     /** Extension pages only: the local app answers. */
     ping?(): Promise<unknown>
     /** Content scripts only: one queued edit of a flow's steps in the service worker. */

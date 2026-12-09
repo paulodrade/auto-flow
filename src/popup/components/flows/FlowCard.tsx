@@ -39,7 +39,8 @@ interface FlowCardProps extends Omit<FlowEditorOptions, "reveal" | "onDirtyChang
     gripProps?: HTMLAttributes<HTMLElement> | null
     /** This flow's Play is running on the tab; its Play buttons show it (the list disables the rest). */
     playing?: boolean
-    /** It fills values this profile can't decrypt: shown with a lock, nothing in it can be changed or run. */
+    /** It fills values sealed with a key this profile doesn't hold: shown with a lock, nothing in it
+     * can be changed or run; it can only be deleted. */
     locked?: boolean
     onDeleted: (flow: Flow) => void
 }
@@ -138,8 +139,13 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, isNew, showUrl, g
     async function clearAll() {
         if (await save("All steps removed and saved.", [])) setRows([])
     }
-    // Nothing to lose in a flow without steps: delete it without asking.
-    const askDeleteFlow = () => rows.length === 0 ? removeFlow() : ask({
+    // Nothing to lose in a flow without steps: delete it without asking. A locked one may be the last
+    // copy of values nobody can decrypt anymore, or of a key another profile still holds.
+    const askDeleteFlow = () => locked ? ask({
+        title: "Delete this locked flow?",
+        text: <>No profile you can reach has this key: delete this flow? Its values can't be recovered.</>,
+        label: "Delete flow", Icon: IconTrash, run: removeFlow,
+    }) : rows.length === 0 ? removeFlow() : ask({
         title: "Delete this flow?",
         text: <>{name || "This flow"} and its {steps} {plural(steps, "step")} for <strong>{url}</strong> will be deleted from every profile. Do you want to continue?</>,
         label: "Delete flow", Icon: IconTrash, run: removeFlow,
@@ -177,8 +183,9 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, isNew, showUrl, g
     // Play runs the saved steps: with auto save they are the complete ones on screen.
     const canPlay = !!tabUrl && !locked && rows.some(isComplete) && (autoSave === true || !dirty)
     // Locked: one <fieldset disabled> turns every field and button off (the header still opens it).
-    // While the whole profile is locked, Record (it may record values) and Fill are off in every flow.
-    const profileLocked = options.vaultStatus === "locked"
+    // While this profile has no key it can save values with, Record (it may record values) and Fill
+    // are off in every flow.
+    const profileLocked = !!options.needsKey
     return (
         <fieldset className="lock" disabled={locked}>
         <Stack ref={root} gap={0} className={"flow" + (open ? "" : " flow-closed")}>

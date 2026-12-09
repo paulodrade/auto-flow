@@ -57,25 +57,13 @@ host.stdin.write(frame({op: "merge", data: multi}))
 // A profile still on the old shape merged after that: its steps land in flow "0", not beside it.
 host.stdin.write(frame({op: "merge", data: {autos: {"https://example.com/login": ["#late"]}}}))
 host.stdin.write(frame({op: "nope"}))
-// One encryption key per file: a set or merge carrying another vault is refused, the file unchanged;
-// only "Generate a new key" (set with replaceVault) replaces it.
-const vaultA = {v: 1, salt: "salt-A", iterations: 1000, check: "enc:v1:a:a"}
-const vaultB = {v: 1, salt: "salt-B", iterations: 1000, check: "enc:v1:b:b"}
-const sealedB = {flows: {"https://k.example/": {k: {created: 5, steps: [{action: "fill", selector: "#k", value: "enc:v1:bb:bb", delay: 0}]}}}}
-host.stdin.write(frame({op: "set", data: {vault: vaultA}}))              // no vault yet: taken
-host.stdin.write(frame({op: "set", data: {vault: vaultB}}))              // another: refused
-host.stdin.write(frame({op: "merge", data: {...sealedB, vault: vaultB}})) // another, by merge: refused
-host.stdin.write(frame({op: "merge", data: {vault: vaultB}, replaceVault: true})) // merge never replaces
-host.stdin.write(frame({op: "set", data: {vault: vaultA, maxAttempts: {"https://k.example": 2}}})) // the same: fine
-host.stdin.write(frame({op: "merge", data: {vault: vaultA, autos: {}}}))  // the same, by merge: fine
-host.stdin.write(frame({op: "set", data: {vault: vaultB}, replaceVault: true})) // Generate a new key
 host.stdin.end()
 
 const code = await new Promise(resolve => host.on("close", resolve))
 try {
     for (const r of replies) console.log(JSON.stringify(r))
     assert.equal(code, 0, "host exits cleanly when stdin closes")
-    assert.equal(replies.length, 17)
+    assert.equal(replies.length, 10)
     assert.deepEqual(replies.shift(), {ok: true, data: {version: 1}}, "ping answers")
     assert.deepEqual(replies[0], {ok: true, exists: false, data: {}})
     assert.deepEqual(replies[1], {ok: true, data: {autos: rule}})
@@ -103,20 +91,83 @@ try {
     assert.deepEqual(final.flows["https://example.com/login"]["0"].steps.at(-1), "#late", "an old record merged late joins flow 0")
     assert.deepEqual(Object.keys(final.flows["https://example.com/login"]).sort(), ["0", "f2"])
     assert.equal(replies[8].ok, false)
-    const mismatch = {ok: false, error: "This profile's key doesn't match the shared flows' key"}
-    assert.deepEqual(replies[9].data.vault, vaultA, "a file without a vault takes one")
-    assert.deepEqual(replies[10], mismatch, "set with another vault refused")
-    assert.deepEqual(replies[11], mismatch, "merge with another vault refused")
-    assert.deepEqual(replies[12], mismatch, "replaceVault doesn't apply to merge")
-    assert.deepEqual(replies[13].data.vault, vaultA)
-    assert.equal(replies[13].data.flows["https://k.example/"], undefined, "the refused merge added nothing")
-    assert.deepEqual(replies[14].data.vault, vaultA, "same vault by merge: accepted")
-    assert.deepEqual(replies[15].data.vault, vaultB, "replaceVault on set replaces it")
-    const final2 = replies[15].data
+    const final2 = replies[7].data
     const onDisk = JSON.parse(fs.readFileSync(path.join(home, ".config/auto-flow/rules.json"), "utf8"))
     assert.deepEqual(onDisk, final2)
     assert.deepEqual(fs.readdirSync(path.join(home, ".config/auto-flow")), ["rules.json"], "no temp file left behind")
+    await keysChecks()
     console.log("PASS")
 } finally {
     fs.rmSync(home, {recursive: true, force: true})
+}
+
+// The keys model (src/vault.js), against a file in the pre-1.5.62 shape: one vault, "enc:v1:" values
+// (synthetic, the same shape as a real one). A second host on its own throwaway HOME.
+async function keysChecks() {
+    const home2 = fs.mkdtempSync(path.join(os.tmpdir(), "auto-flow-test-"))
+    try {
+        const dir2 = path.join(home2, ".config/auto-flow")
+        fs.mkdirSync(dir2, {recursive: true})
+        const fillStep = value => ({action: "fill", selector: "#f", value, delay: 0})
+        const legacy = {
+            vault: {v: 1, salt: "LEGACYsa+t/AAAAAAAAAAA==", iterations: 600000, check: "enc:v1:Y2hr:Y2hr"},
+            flows: {"https://a.example/": {f: {name: "Login", created: 1, steps: [fillStep("enc:v1:aXYx:ZGF0YTE="), {action: "click", selector: "#go", value: "", delay: 0}]}}},
+            autos: {"https://old.example/": [fillStep("enc:v1:aXYy:ZGF0YTI=")]},
+            maxAttempts: {"https://a.example": 2},
+        }
+        fs.writeFileSync(path.join(dir2, "rules.json"), JSON.stringify(legacy))
+        const id = "LEGACYsa" // keyIdOf: the salt's first 8 characters, base64url
+        const otherId = "OTHERkey"
+        const other = {salt: "OTHERkeySALTSALTSALTSA==", iterations: 600000, check: "enc:v2:OTHERkey:Y2hr:Y2hr"}
+        const fromOther = {"https://b.example/": {b: {created: 2, steps: [fillStep("enc:v2:OTHERkey:aXYz:ZGF0YTM=")]}}}
+        const replies2 = await run(home2, [
+            {op: "set", data: {maxAttempts: {"https://a.example": 3}}},                       // 0: any write moves the file over
+            {op: "set", data: {vault: {v: 1, salt: "x", iterations: 1, check: "x"}}},          // 1: an older extension: refused
+            {op: "merge", data: {flows: fromOther, keys: {[otherId]: other, UNUSEDid: other}}}, // 2: another key, by merge
+            {op: "merge", data: {flows: {"https://c.example/": {c: {created: 3, steps: [fillStep("enc:v2:LEGACYsa:aXY0:ZGF0YTQ=")]}}},
+                keys: {[id]: {...other, salt: "LEGACYsaANOTHERSALT0000="}}}},                  // 3: same id, another key: refused
+            {op: "set", data: {keys: {}}},                                                      // 4: keys in use are never dropped
+            // 5: only a.example's flow left (b.example's deleted): its verifier goes too
+            {op: "set", data: {flows: {"https://a.example/": {f: {...legacy.flows["https://a.example/"].f,
+                steps: [fillStep("enc:v2:LEGACYsa:aXYx:ZGF0YTE="), legacy.flows["https://a.example/"].f.steps[1]]}}}}},
+        ])
+        const moved = replies2[0].data
+        assert.equal("vault" in moved, false, "the vault is gone")
+        assert.deepEqual(moved.keys, {[id]: {salt: legacy.vault.salt, iterations: 600000, check: "enc:v2:LEGACYsa:Y2hr:Y2hr"}})
+        assert.equal(moved.flows["https://a.example/"].f.steps[0].value, "enc:v2:LEGACYsa:aXYx:ZGF0YTE=", "same ciphertext, relabeled")
+        assert.deepEqual(moved.autos["https://old.example/"], [fillStep("enc:v2:LEGACYsa:aXYy:ZGF0YTI=")], "pre-1.3 values too")
+        assert.deepEqual(moved.flows["https://a.example/"].f.steps[1], legacy.flows["https://a.example/"].f.steps[1])
+        assert.deepEqual(moved.maxAttempts, {"https://a.example": 3})
+        assert.equal(JSON.stringify(moved).includes("enc:v1:"), false)
+        assert.match(replies2[1].error, /Update Auto Flow in every profile/)
+        assert.deepEqual(Object.keys(replies2[2].data.keys).sort(), [id, otherId].sort(), "a verifier comes in with the values that use it; an unused one doesn't")
+        assert.deepEqual(replies2[2].data.flows["https://b.example/"], fromOther["https://b.example/"])
+        assert.match(replies2[3].error, /same id/)
+        assert.equal(replies2[3 + 1].data.flows["https://c.example/"], undefined, "the refused merge added nothing")
+        assert.deepEqual(Object.keys(replies2[4].data.keys).sort(), [id, otherId].sort())
+        // 5 replaced flows with only a.example's: b.example's value is gone, so is its verifier.
+        assert.deepEqual(Object.keys(replies2[5].data.keys), [id])
+        assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir2, "rules.json"), "utf8")), replies2[5].data)
+    } finally {
+        fs.rmSync(home2, {recursive: true, force: true})
+    }
+}
+
+// Runs a host on home with messages, one after another; its replies.
+async function run(homeDir, messages) {
+    const child = spawn(process.execPath, [path.join(import.meta.dirname, "host.mjs")], {env: {...process.env, HOME: homeDir}})
+    const out = []
+    let buf = Buffer.alloc(0)
+    child.stdout.on("data", chunk => {
+        buf = Buffer.concat([buf, chunk])
+        while (buf.length >= 4 && buf.length >= 4 + buf.readUInt32LE(0)) {
+            out.push(JSON.parse(buf.subarray(4, 4 + buf.readUInt32LE(0))))
+            buf = buf.subarray(4 + buf.readUInt32LE(0))
+        }
+    })
+    child.stderr.pipe(process.stderr)
+    for (const m of messages) child.stdin.write(frame(m))
+    child.stdin.end()
+    assert.equal(await new Promise(resolve => child.on("close", resolve)), 0)
+    return out
 }

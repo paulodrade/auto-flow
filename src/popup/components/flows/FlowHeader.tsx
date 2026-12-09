@@ -27,9 +27,10 @@ interface FlowHeaderProps {
     playing: boolean
     /** Record is offered: it needs the page under the popup. */
     canRecord: boolean
-    /** Record would be offered but the profile is locked: a lock takes its place. */
+    /** Record would be offered but this profile has no key to save values with: a lock takes its place. */
     recordLocked: boolean
-    /** Fills values this profile can't decrypt: a lock says why everything is off. */
+    /** Fills values sealed with a key this profile doesn't hold: a lock says why everything is off,
+     * and Delete stays usable (the card's fieldset turns every real button off). */
     locked: boolean
     onPlay: () => void
     onDelete: () => void
@@ -64,14 +65,16 @@ export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, s
             .finally(() => chrome.storage.session.remove(PENDING_AUTORUN_KEY))
     }
     const steps = rows.length
+    const deleteLocked = <LockedButton label="Delete flow" Icon={IconTrash} color="danger" onClick={onDelete}
+                                       size={CARD_ACTION.size} iconSize={ICON.lg}/>
     const stepCount = <Text size="sm" c="dimmed" className="nowrap">{steps} {plural(steps, "step")}</Text>
     return (
         <Group className="flow-header" justify="space-between" wrap="nowrap" gap={40} onClick={onHeaderClick}>
             <Group gap={8} wrap="nowrap" align="center" flex={1} miw={0}>
                     {grip}
                     {locked &&
-                        <Tooltip label="Unlock to edit or run">
-                            <Box display="flex" c="orange.7" aria-label="Locked: unlock to edit or run" role="img"><IconLock size={ICON.lg}/></Box>
+                        <Tooltip {...MULTILINE_TOOLTIP} label="Locked: encrypted on another profile. Enter that profile's key to edit or run it.">
+                            <Box display="flex" c="orange.7" aria-label="Locked: encrypted on another profile" role="img"><IconLock size={ICON.lg}/></Box>
                         </Tooltip>}
                     {/* The header itself toggles on click; this is the same for the keyboard and screen readers. */}
                     <UnstyledButton className="flow-toggle" aria-expanded={open} aria-controls={bodyId}
@@ -113,7 +116,7 @@ export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, s
                             </ActionIcon>
                         </Tooltip>}
                     {locked
-                        ? <LockedButton label="Locked: enter the encryption key to delete this flow" size={CARD_ACTION.size} iconSize={ICON.lg}/>
+                        ? deleteLocked
                         : <Tooltip label="Delete flow">
                             <ActionIcon {...CARD_ACTION} color="danger" aria-label="Delete flow" onClick={onDelete}>
                                 <IconTrash size={ICON.lg}/>
@@ -151,8 +154,9 @@ export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, s
                         </ActionIcon>
                     </Tooltip>}
                 {recordLocked &&
-                    <LockedButton label="Locked: enter the encryption key to record (recordings save fill values)"
+                    <LockedButton label="This profile has no key: enter one to record (recordings save fill values)"
                                   size={CARD_ACTION.size} iconSize={ICON.lg}/>}
+                {locked && deleteLocked}
             </Group>}
         </Group>
     )

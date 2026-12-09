@@ -25,14 +25,19 @@ interface Records {
     maxAttempts?: Record<Origin, number>
     autos?: Record<PageKey, StoredStep[]>
     disabled?: Record<PageKey, boolean>
-    /** Created with a generated key the first time a fill value is saved: values are then encrypted (vault.js). */
-    vault?: Vault
+    /** A verifier for each key a fill value is sealed with ("enc:v2:<keyId>:…", vault.js), by key id. */
+    keys?: Record<string, Verifier>
+    /** Before 1.5.62: the one key of the records (values "enc:v1:…"); read as keys (upgradeKeys), null once moved. */
+    vault?: Vault | null
 }
-/** The synced half of the encryption key (vault.js): enough to check a key, not to decrypt. */
-interface Vault { v: 1; salt: string; iterations: number; check: string }
-/** chrome.storage.local "vaultKey": this profile's raw key (base64) for the vault with that salt, and
- * code, the 8-character key itself (shown in Settings). Never synced. */
-interface VaultKeyEntry { salt: string; key: string; code: string }
+/** The synced half of a key (vault.js): enough to check a key, not to decrypt. */
+interface Verifier { salt: string; iterations: number; check: string }
+/** The pre-1.5.62 single key's verifier. */
+interface Vault extends Verifier { v: 1 }
+/** chrome.storage.local "vaultKey": this profile's key: its id and verifier, the raw key (base64) and
+ * code, the 8-character key itself (shown in Settings). Never synced. id, iterations and check are
+ * missing in an entry from before 1.5.62 (the service worker adds them). */
+interface VaultKeyEntry { id?: string; salt: string; iterations?: number; check?: string; key: string; code: string }
 /** Records after migrate(): flows always there, the pre-1.3 keys emptied. */
 interface MigratedRecords extends Records { flows: Record<PageKey, StoredPage>; autos: {}; disabled: {} }
 /** What a transform returns for store.set: whole top-level keys. */
@@ -78,8 +83,12 @@ type HostStatus = "ok" | "missing" | "denied"
 interface LocalStorage {
     autoSave?: boolean; pausedAll?: boolean; settings?: Partial<Settings>
     migratedToShared?: boolean; fixStep?: FixRequest; vaultKey?: VaultKeyEntry
+    /** Keys this profile held before its current one (raw, base64, by key id), only to open values still sealed with them. */
+    oldKeys?: Record<string, string>
     /** Why this profile's first merge into the shared file was refused (store.js readFrom); shown in Settings. */
     sharingError?: string
+    /** That refusal is the shared file using another key: Settings asks for it. */
+    sharingNeedsKey?: boolean
     /** The "Enter the encryption key" dialog opened on its own once here and was closed. */
     keyPromptDismissed?: boolean
     /** The sites auto-run wanted at the service worker's last sync (their access is given back once no flow needs it). */

@@ -6,7 +6,6 @@ import {useEffect, useRef, useState} from "react"
 import {applyEditor, originOf, updateRecords, urlMatches} from "../lib/records.ts"
 import {settings} from "../lib/settings.ts"
 import {afterValuesSaved} from "../lib/vault.ts"
-import type {VaultStatus} from "../lib/vault.ts"
 import {activeTab} from "../lib/tab.ts"
 import {isComplete, missingFields, readRow, toRow} from "../lib/steps.ts"
 import type {StepRow} from "../lib/steps.ts"
@@ -38,8 +37,8 @@ export interface FlowEditorOptions {
     onDirtyChange?: (dirty: boolean) => void
     /** Opens the card, so a message about it shows. */
     reveal: () => void
-    /** The encryption key's state in this profile (lib/vault.ts), null until read. */
-    vaultStatus?: VaultStatus | null
+    /** This profile has no key to save values with (lib/vault.ts needsKey). */
+    needsKey?: boolean
 }
 
 export function useFlowEditor({flow, siteAttempts, tabUrl, autoSave, unsaved, saveAllTick, fix, onSaved, onDirtyChange, reveal}: FlowEditorOptions) {

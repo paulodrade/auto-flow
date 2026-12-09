@@ -1,14 +1,16 @@
 // The records page's Settings page: the defaults, the encryption key and sharing flows between profiles.
 import {useEffect, useState} from "react"
-import {Anchor, Button, Code, CopyButton, Group, NumberInput, Stack, Switch, Text} from "@mantine/core"
+import {Anchor, Button, Code, CopyButton, Group, Modal, NumberInput, Stack, Switch, Text} from "@mantine/core"
 import {IconCheck, IconCopy, IconDeviceFloppy, IconEye, IconEyeOff, IconKey, IconLock, IconLockOpen, IconRefresh} from "@tabler/icons-react"
 import {DEFAULT_SETTINGS, settings, saveSettings} from "../lib/settings.ts"
 import {HOST_REPO_URL, useHostStatus} from "../hooks/useHostStatus.ts"
 import {PageTitle, Section} from "../components/PageLayout.tsx"
 import HostStatusLine from "../components/HostStatusLine.tsx"
-import {askKey} from "../components/VaultDialog.tsx"
+import {askKey, KeyForm} from "../components/VaultDialog.tsx"
 import {useConfirm} from "../components/ConfirmDialog.tsx"
-import {createKeyNow, formatKey, lockProfile, newKey, useVault} from "../lib/vault.ts"
+import {adoptSharedKey, createKeyNow, formatKey, lockProfile, newKey, useVault} from "../lib/vault.ts"
+import {store} from "../lib/records.ts"
+import {plural} from "../lib/text.ts"
 import {ICON} from "../theme.ts"
 
 // The defaults' fields: [key, label, description, minimum].
@@ -31,17 +33,24 @@ export default function SettingsPage({onBack}: {onBack: () => void}) {
     const [ask, confirmDialog] = useConfirm()
     const askNewKey = () => ask({
         title: "Generate a new key?",
-        text: "Every value is encrypted again with the new key. Your other profiles will need the new key.",
+        text: "Every value this profile can read is encrypted again with the new key. Your other profiles will need the new key to use those flows.",
         label: "Generate", Icon: IconKey,
         run: () => { setKeyError(null); newKey().catch(err => setKeyError("Couldn't generate a new key: " + (err as Error).message)) },
     })
 
     useEffect(() => { chrome.permissions.contains({permissions: ["nativeMessaging"]}).then(setGranted) }, [])
-    // Why this profile's flows couldn't join the shared ones (store.js), read again after each check.
+    // Why this profile's flows couldn't join the shared ones (store.js), read again after each check;
+    // a read first, which does the merge once sharing was just turned on. needsKey: the shared file
+    // uses another key, asked for in a modal; until it is entered the switch shows off.
     const [shareError, setShareError] = useState<string | null>(null)
-    useEffect(() => {
-        chrome.storage.local.get<LocalStorage>("sharingError").then(local => setShareError(granted ? local.sharingError ?? null : null))
-    }, [granted, status, vault])
+    const [shareNeedsKey, setShareNeedsKey] = useState(false)
+    const readShareState = async () => {
+        if (granted) await store.get().catch(() => {})
+        const local = await chrome.storage.local.get<LocalStorage>(["sharingError", "sharingNeedsKey"])
+        setShareNeedsKey(!!granted && !!local.sharingNeedsKey)
+        setShareError(granted && !local.sharingNeedsKey ? local.sharingError ?? null : null)
+    }
+    useEffect(() => { readShareState() }, [granted, status, vault?.code])
 
     const errors = Object.fromEntries(FIELDS.map(([key, , , min]) => {
         const v = values[key]
@@ -70,7 +79,7 @@ export default function SettingsPage({onBack}: {onBack: () => void}) {
         // Off: the next time it is turned on, this profile's records are merged into the file again
         // (add-only), so flows saved here meanwhile aren't left out.
         else chrome.permissions.remove({permissions: ["nativeMessaging"]})
-            .then(ok => chrome.storage.local.remove("migratedToShared").then(() => done(ok)), () => done(false))
+            .then(ok => chrome.storage.local.remove(["migratedToShared", "sharingError", "sharingNeedsKey"]).then(() => done(ok)), () => done(false))
     }
 
     return (
@@ -87,22 +96,7 @@ export default function SettingsPage({onBack}: {onBack: () => void}) {
                 </Group>
             </Section>
             <Section title="Encryption key">
-                {vault?.status === "none" && <>
-                    <Text size="sm">No key yet. One is created the first time a flow saves a value.</Text>
-                    <Group gap="sm">
-                        <Button leftSection={<IconKey size={ICON.md}/>} onClick={() => {
-                            setKeyError(null)
-                            createKeyNow().catch(err => setKeyError("Couldn't create the key: " + (err as Error).message))
-                        }}>Create key now</Button>
-                    </Group>
-                </>}
-                {vault?.status === "locked" && <>
-                    <Text size="sm">Locked: this profile doesn't have the key.</Text>
-                    <Group gap="sm">
-                        <Button leftSection={<IconLockOpen size={ICON.md}/>} onClick={askKey}>Enter the encryption key</Button>
-                    </Group>
-                </>}
-                {vault?.status === "unlocked" && vault.code && <>
+                {vault?.code && <>
                     <Group gap="sm">
                         <Code fz="md" aria-label="Encryption key">{showKey ? formatKey(vault.code) : "••••-••••"}</Code>
                         <Button size="xs" variant="default" leftSection={showKey ? <IconEyeOff size={ICON.sm}/> : <IconEye size={ICON.sm}/>}
@@ -113,15 +107,38 @@ export default function SettingsPage({onBack}: {onBack: () => void}) {
                                         onClick={copy}>{copied ? "Copied" : "Copy"}</Button>}
                         </CopyButton>
                     </Group>
-                    <Text size="sm" c="dimmed">Keep it somewhere safe (e.g. your password manager). Another Chrome profile asks for it once.</Text>
+                    <Text size="sm" c="dimmed">
+                        This profile's key. Keep it somewhere safe (e.g. your password manager): another profile needs it to use
+                        the flows encrypted here.
+                    </Text>
                 </>}
-                {vault?.status === "unlocked" &&
+                {vault && !vault.code &&
+                    <Text size="sm">
+                        {vault.needsKey
+                            ? "This profile has no key of its own: flows encrypted on other profiles are locked. Enter one of their keys to use it here too, or create a key for this profile."
+                            : "This profile has no key yet. One is created the first time a flow saves a value."}
+                    </Text>}
+                {vault && vault.lockedFlows > 0 &&
+                    <Text size="sm">
+                        {vault.lockedFlows} {plural(vault.lockedFlows, "flow is", "flows are")} locked: encrypted on another profile.
+                        Entering that profile's key makes it this profile's key and unlocks them.
+                    </Text>}
+                {vault &&
                     <Group gap="sm">
-                        <Button variant="default" leftSection={<IconKey size={ICON.md}/>} onClick={askNewKey}>Generate a new key</Button>
-                        <Button variant="default" leftSection={<IconLock size={ICON.md}/>} onClick={() => lockProfile()}
-                                title="Forget the key in this profile: its values can't be read until the key is entered again">
-                            Lock this profile
-                        </Button>
+                        {(vault.lockedFlows > 0 || vault.needsKey) &&
+                            <Button leftSection={<IconLockOpen size={ICON.md}/>} onClick={askKey}>Enter another profile's key</Button>}
+                        {!vault.code &&
+                            <Button variant="default" leftSection={<IconKey size={ICON.md}/>} onClick={() => {
+                                setKeyError(null)
+                                createKeyNow().catch(err => setKeyError("Couldn't create the key: " + (err as Error).message))
+                            }}>Create a key for this profile</Button>}
+                        {vault.code && <>
+                            <Button variant="default" leftSection={<IconKey size={ICON.md}/>} onClick={askNewKey}>Generate a new key</Button>
+                            <Button variant="default" leftSection={<IconLock size={ICON.md}/>} onClick={() => lockProfile()}
+                                    title="Forget the keys in this profile: its values can't be read until a key is entered again">
+                                Lock this profile
+                            </Button>
+                        </>}
                     </Group>}
                 {keyError && <Text c="red" size="sm">{keyError}</Text>}
                 {confirmDialog}
@@ -131,8 +148,18 @@ export default function SettingsPage({onBack}: {onBack: () => void}) {
                     With the local app installed, every Chrome profile on this computer reads and saves the same flows.
                     Without it, flows stay in this profile (Chrome sync).
                 </Text>
-                <Switch label="Share flows between profiles" checked={!!granted} disabled={granted === null}
+                <Switch label="Share flows between profiles" checked={!!granted && !shareNeedsKey} disabled={granted === null}
                         onChange={e => toggleShare(e.currentTarget.checked)}/>
+                {/* Sharing waits for the shared file's key: entered, this profile adopts it and its flows
+                    join the shared ones; cancelled, sharing is turned off again. */}
+                <Modal opened={shareNeedsKey} onClose={() => toggleShare(false)} centered title="Enter the shared flows' key">
+                    {shareNeedsKey &&
+                        <KeyForm cancelLabel="Don't share" onCancel={() => toggleShare(false)}
+                                 onSubmit={async input => { await adoptSharedKey(input); await readShareState() }}>
+                            <Text size="sm">The shared flows use another key. Enter it to share this profile's flows.</Text>
+                            <Text size="sm" c="dimmed">It is in Settings on a profile that already shares. This profile then uses that key too.</Text>
+                        </KeyForm>}
+                </Modal>
                 <Group gap="sm">
                     <HostStatusLine status={status}/>
                     <Button size="xs" variant="default" leftSection={<IconRefresh size={ICON.sm}/>} loading={status === null}

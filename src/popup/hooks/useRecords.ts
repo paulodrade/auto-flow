@@ -26,14 +26,16 @@ export function useRecords(onLoad?: () => void, initial?: Records) {
         setLoads(n => n + 1)
     }, [])
     useEffect(() => { if (!initial) load() }, [load])
-    // Locking or unlocking changes which values can be shown: read them again. Not on setting the
-    // first key, where the values on screen stay the same and a read would drop unsaved edits.
-    const status = useVault()?.status
-    const shown = useRef(status)
+    // A key entered or forgotten changes which values can be shown: read them again. Not when this
+    // profile's first key is made with nothing locked, where the values on screen stay the same and
+    // a read would drop unsaved edits.
+    const vault = useVault()
+    const keys = vault && [...vault.held].sort().join()
+    const shown = useRef(keys)
     useEffect(() => {
-        if (shown.current && shown.current !== status && (shown.current === "locked" || status === "locked")) load()
-        shown.current = status
-    }, [status])
+        if (shown.current != null && keys != null && shown.current !== keys && (shown.current !== "" || vault!.lockedFlows > 0)) load()
+        shown.current = keys
+    }, [keys])
     const remove = useCallback(async (change: (fresh: Records) => RecordsPatch, report: (text: string) => void) => {
         if (await deleteRecords(change, report)) load()
     }, [load])

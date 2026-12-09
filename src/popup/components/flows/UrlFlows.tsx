@@ -27,6 +27,7 @@ import {ICON, SPACE} from "../../theme.ts"
 // for access to the site.
 const newDraft = (url: PageKey, n: number): Flow => ({url, id: crypto.randomUUID(), name: `Flow ${n}`, steps: [], disabled: true, created: Date.now()})
 const keyOf = (f: Flow) => `${f.url}\n${f.id}`
+const NO_KEYS = new Set<string>()
 
 interface UrlFlowsProps {
     url: PageKey
@@ -70,9 +71,10 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
     const flowsBox = useRef<HTMLDivElement>(null)
     useScrollbarPadding(flowsBox, SPACE.pagePx) // .flows' padding, --af-page-px
     const [autoSave] = useAutoSave()
-    // Locked: this profile has no key, so flows that fill values can't be edited or run.
-    const vaultStatus = useVault()?.status ?? null
-    const locked = vaultStatus === "locked"
+    // A flow sealed with a key this profile doesn't hold is locked: listed, never edited or run.
+    const vault = useVault()
+    const held = vault?.held ?? NO_KEYS
+    const needsKey = !!vault?.needsKey
     // Cards with unsaved changes (key -> true), for the footer's Save all; saveAll bumps to run it.
     const [unsaved, setUnsaved] = useState<Record<string, boolean>>({})
     const [saveAll, setSaveAll] = useState(0)
@@ -87,7 +89,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
         .sort((a, b) => a.created - b.created)
     const shown = [...saved, ...added]
     // Reordering rewrites every flow's place, locked ones included, which this profile can't change.
-    const anyLocked = shown.some(f => isLockedFlow(f, locked))
+    const anyLocked = shown.some(f => isLockedFlow(f, held))
     const canDrag = shown.length > 1 && !anyLocked
 
     const addFlow = () => setDrafts([...added, newDraft(url, own.length + added.length + 1)])
@@ -126,9 +128,11 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
         })
     }})
 
+    const lockedHere = own.filter(f => isLockedFlow(f, held)).length
     const askClearUrl = () => ask({
         title: "Clear all flows?",
-        text: <>All {own.length} {plural(own.length, "flow")} for <strong>{url}</strong> will be deleted from every profile. Do you want to continue?</>,
+        text: <>All {own.length} {plural(own.length, "flow")} for <strong>{url}</strong> will be deleted from every profile.{lockedHere > 0 &&
+            <> {lockedHere} {plural(lockedHere, "is", "are")} locked: if no profile you can reach has {plural(lockedHere, "its", "their")} key, {plural(lockedHere, "its", "their")} values can't be recovered.</>} Do you want to continue?</>,
         label: "Clear all", Icon: IconEraser, run: () => remove(fresh => deleteUrl(fresh, url), setError).then(wrote),
     })
 
@@ -137,8 +141,8 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
     async function playAll() {
         try {
             const steps = await openRunSteps(await store.get(), tabUrl!) // locked flows left out, values decrypted
-            if (!steps.length) return setError(locked
-                ? "No flow to play: enter the encryption key to run the flows that fill values."
+            if (!steps.length) return setError(anyLocked
+                ? "No flow to play: the locked flows run once you enter their key."
                 : "No flow with Auto-run on and saved steps to play on this page.")
             if (await playOnTab(steps, "all") === "busy") return setError("Auto Flow is already recording or playing on this page.")
             window.close()
@@ -158,7 +162,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
             {/* display: contents, so the bar, the cards and the footer stay the column's own items. */}
             <fieldset className="lock" disabled={!!playing}>
             <UrlBar url={url} tabUrl={tabUrl} count={own.length} playingAll={playing === "all"} canAdd={!!data}
-                    onClearAll={askClearUrl} locked={own.some(f => isLockedFlow(f, locked))} onPlayAll={playAll} onAdd={addFlow} extra={extra}/>
+                    onClearAll={askClearUrl} onPlayAll={playAll} onAdd={addFlow} extra={extra}/>
 
             <Stack ref={flowsBox} className="flows" gap="sm">
                 {(error || records?.error) &&
@@ -176,7 +180,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                         <Paper withBorder radius="md" p={SPACE.cardP} bg="white" flex={1} miw={0}>
                             <FlowCard flow={flow} siteAttempts={data.maxAttempts?.[originOf(flow.url) ?? ""]} tabUrl={tabUrl}
                                       isNew={drafts.includes(flow)} showUrl={flow.url !== url}
-                                      playing={playing === keyOf(flow)} locked={isLockedFlow(flow, locked)} vaultStatus={vaultStatus}
+                                      playing={playing === keyOf(flow)} locked={isLockedFlow(flow, held)} needsKey={needsKey}
                                       autoSave={autoSave} unsaved={added.includes(flow)} saveAllTick={saveAll}
                                       fix={loadCount === 1 && fix?.url === flow.url && fix.id === flow.id ? fix : null}
                                       onSaved={onSaved} onDirtyChange={onDirtyChange} onOpenChange={onOpenChange} onDeleted={removeFlow}
