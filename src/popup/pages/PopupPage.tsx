@@ -4,6 +4,7 @@ import {Box} from "@mantine/core"
 import AppHeader from "../components/AppHeader.tsx"
 import PausedNotice from "../components/PausedNotice.tsx"
 import VaultBar from "../components/VaultBar.tsx"
+import SiteAccessNotice from "../components/SiteAccessNotice.tsx"
 import EmptyState from "../components/EmptyState.tsx"
 import UrlFlows from "../components/flows/UrlFlows.tsx"
 import {pageKey} from "../lib/records.ts"
@@ -54,6 +55,7 @@ export default function PopupPage() {
             <AppHeader isPopup locked={!!playing}/>
             <PausedNotice locked={!!playing}/>
             <VaultBar/>
+            <SiteAccessNotice/>
             {state.tabUrl
                 ? <UrlFlows url={pageKey(state.tabUrl)} tabUrl={state.tabUrl} openFlow={state.openFlow} fix={state.fix}
                             playing={playing} onStop={() => stopPlaying(state.tabId!)}/>

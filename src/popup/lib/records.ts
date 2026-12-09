@@ -7,7 +7,7 @@ import "../../records-data.js"
 
 export const {
     store, pageKey, urlMatches, normalize, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows,
-    applyEditor, originOf, importRecords, isRecords, defaultSettings,
+    applyEditor, originOf, importRecords, isRecords, defaultSettings, sitePattern, autorunSites,
 } = globalThis
 
 // Every read-change-write of the records goes through here, one at a time, so two saves
@@ -20,6 +20,10 @@ export function updateRecords(change: (fresh: Records) => RecordsPatch): Promise
         const fresh = await store.get()
         const patch = change(fresh)
         await store.set(patch)
+        // The service worker registers auto-run for the sites that need it (and gives back the
+        // access of sites that don't anymore); sync storage changes reach it by themselves, the
+        // local app's file doesn't.
+        chrome.runtime.sendMessage({type: "autorun-changed"}).catch(() => {})
         return {...fresh, ...patch}
     })
     queue = run.catch(() => {})

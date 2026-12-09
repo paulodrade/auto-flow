@@ -26,6 +26,22 @@ const click = sel => ({action: "click", selector: sel, value: "", delay: 0});
     assert.deepEqual(plain(r.autorunSteps({...data, ...patch}, "https://p.com")).map(s => s.selector), ["#b", "#old", "#a"], "and run in it")
 }
 
+// The site a page key's auto-run asks access for, wildcards included; one per site with an enabled flow.
+{
+    for (const [key, pattern] of [
+        ["https://a.com/path/page", "https://a.com/*"], ["http://127.0.0.1:8766/form.html", "http://127.0.0.1:8766/*"],
+        ["https://a.com/app/*", "https://a.com/*"], ["https://*.a.com/x", "https://*.a.com/*"], ["*://a.com/*", "*://a.com/*"],
+        ["https://*/x", "https://*/*"], ["https://a*.com/x", null], ["https://*a.com/x", null], ["*", null], ["file:///x", null],
+    ]) assert.equal(r.sitePattern(key), pattern, key)
+    const data = {flows: {
+        "https://a.com/one": {x: {steps: [], created: 1}, off: {steps: [], created: 2, disabled: true}},
+        "https://a.com/two": {y: {steps: [], created: 3}},
+        "https://b.com/off": {z: {steps: [], created: 4, disabled: true}},
+        "https://c*.com/bad": {w: {steps: [], created: 5}},
+    }, autos: {"https://d.com/old": ["#legacy"]}}
+    assert.deepEqual(plain(r.autorunSites(data)), ["https://a.com/*", "https://d.com/*"], "enabled flows only, one per site, old records too")
+}
+
 // Old shape (one flow per page): each page becomes its flow "0", nothing lost.
 const old = {
     autos: {

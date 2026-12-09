@@ -8,6 +8,7 @@ import assert from "node:assert/strict"
 
 const src = name => fs.readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8")
 const plain = v => JSON.parse(JSON.stringify(v ?? null)) // vm objects come from another realm
+const settle = async () => { for (let i = 0; i < 50; i++) await new Promise(setImmediate) }
 
 // A storage area like chrome.storage.*: get(null | key | [keys]), set, remove.
 function area(data) {
@@ -18,11 +19,12 @@ function area(data) {
     }
 }
 
-function loadWorker({openPopup = async () => {}} = {}) {
+// granted: the host permissions this profile has (exact patterns; "*://*/*" covers every site).
+function loadWorker({openPopup = async () => {}, granted = []} = {}) {
     const listeners = {}
     const on = name => ({addListener: fn => (listeners[name] ||= []).push(fn)})
     const sync = {}, local = {}, session = {}
-    const popups = []
+    const popups = [], registered = [], removed = []
     // Every runtime.onX event the worker listens to, without listing them here.
     const runtime = new Proxy({id: "self-id"}, {
         get: (t, k) => k in t ? t[k] : typeof k === "string" && k.startsWith("on") ? (t[k] = on(k)) : undefined,
@@ -32,8 +34,18 @@ function loadWorker({openPopup = async () => {}} = {}) {
         contextMenus: {removeAll: done => done(), create() {}, onClicked: on("menu")},
         action: {openPopup: async opts => { popups.push(opts); return openPopup(opts) }},
         tabs: {onRemoved: on("tabRemoved"), onUpdated: on("tabUpdated")},
-        scripting: {executeScript: async () => [{result: false}]},
-        storage: {sync: area(sync), local: area(local), session: area(session)},
+        scripting: {
+            executeScript: async () => [{result: false}],
+            getRegisteredContentScripts: async ({ids}) => registered.filter(s => ids.includes(s.id)),
+            registerContentScripts: async scripts => { registered.push(...scripts) },
+            unregisterContentScripts: async ({ids}) => { registered.splice(0, Infinity, ...registered.filter(s => !ids.includes(s.id))) },
+        },
+        permissions: {
+            contains: async ({origins}) => origins.every(o => granted.includes(o) || granted.includes("*://*/*")),
+            remove: async ({origins}) => { granted.splice(0, Infinity, ...granted.filter(g => !origins.includes(g))); removed.push(...origins); return true },
+            onAdded: on("permissionsAdded"), onRemoved: on("permissionsRemoved"),
+        },
+        storage: {sync: area(sync), local: area(local), session: area(session), onChanged: on("storageChanged")},
     }
     const ctx = {chrome, console: {log() {}, warn() {}}, location: {protocol: "chrome-extension:"}, URL, crypto, TextEncoder, TextDecoder, btoa, atob}
     ctx.globalThis = ctx
@@ -50,7 +62,13 @@ function loadWorker({openPopup = async () => {}} = {}) {
             if (!open) resolve(undefined)
         }).then(plain)
     }
-    return {send, sync, local, session, popups, ctx}
+    // Fires a chrome event the worker listens to (onInstalled, permissions.onAdded…) and lets its work
+    // (stubbed, so only promise hops) finish.
+    const fire = async (name, ...args) => {
+        for (const fn of listeners[name] || []) fn(...args)
+        await settle()
+    }
+    return {send, sync, local, session, popups, ctx, registered, removed, granted, fire}
 }
 
 test("content scripts read and write records through the worker", async () => {
@@ -154,4 +172,72 @@ test("auto-run gets the decrypted steps of the page it runs on, never the locked
     delete w.local.pausedAll
     assert.deepEqual(await w.send({type: "autorun"}, {...page, id: "other"}), {steps: []})
     assert.deepEqual(await w.send({type: "autorun"}, {...page, url: "chrome://settings"}), {steps: []})
+})
+
+test("the auto-run registration plan: granted sites registered, sites no flow needs given back", async () => {
+    const {ctx} = loadWorker()
+    const plan = (...args) => plain(ctx.autorunPlan(...args))
+    assert.deepEqual(plan(["https://a.com/*", "https://b.com/*"], ["https://a.com/*"], []), {matches: ["https://a.com/*"], release: []})
+    assert.deepEqual(plan(["https://a.com/*"], ["https://a.com/*"], ["https://a.com/*", "https://gone.com/*"]),
+        {matches: ["https://a.com/*"], release: ["https://gone.com/*"]})
+    assert.deepEqual(plan([], [], []), {matches: [], release: []})
+})
+
+test("auto-run scripts follow the records and the granted sites", async () => {
+    const w = loadWorker({granted: ["https://a.com/*"]})
+    const flow = (disabled = false) => ({steps: [{action: "click", selector: "#x", value: "", delay: 0}], created: 1, ...(disabled ? {disabled} : {})})
+    w.sync.flows = {"https://a.com/p": {f: flow()}, "https://b.com/p": {g: flow()}, "https://c.com/p": {h: flow(true)}}
+    await w.fire("onInstalled", {reason: "install"})
+    assert.deepEqual(plain(w.registered), [{id: "autorun", matches: ["https://a.com/*"], persistAcrossSessions: true,
+        js: ["src/match.js", "src/records-data.js", "src/store.js", "src/overlay.js", "src/selector.js", "src/script.js", "src/autorun.js"]}])
+    assert.deepEqual(plain(w.local.autorunSites), ["https://a.com/*", "https://b.com/*"], "b.com wants access, not granted yet")
+    // b.com allowed (the notice's button): registered too.
+    w.granted.push("https://b.com/*")
+    await w.fire("permissionsAdded", {origins: ["https://b.com/*"]})
+    assert.deepEqual(plain(w.registered[0].matches), ["https://a.com/*", "https://b.com/*"])
+    // The last enabled flow of a.com deleted: unregistered and its access given back.
+    delete w.sync.flows["https://a.com/p"]
+    await w.send({type: "autorun-changed"}, {id: "self-id"})
+    await settle()
+    assert.deepEqual(plain(w.registered[0].matches), ["https://b.com/*"])
+    assert.deepEqual(plain(w.removed), ["https://a.com/*"])
+    // Every flow off: nothing registered.
+    w.sync.flows = {"https://b.com/p": {g: flow(true)}}
+    await w.fire("storageChanged", {flows: {}}, "sync")
+    assert.deepEqual(plain(w.registered), [])
+})
+
+test("the update from all-sites access gives it back once and keeps flows on", async () => {
+    const w = loadWorker({granted: ["*://*/*"]})
+    const on = {steps: [{action: "click", selector: "#x", value: "", delay: 0}], created: 1}
+    w.sync.flows = {"https://a.com/p": {f: on}, "https://b.com/p": {g: on}}
+    await w.fire("onInstalled", {reason: "update", previousVersion: "1.5.49"})
+    assert.deepEqual(plain(w.removed), ["*://*/*"])
+    assert.deepEqual(plain(w.registered), [], "no site allowed yet: nothing runs by itself")
+    assert.deepEqual(plain(w.local.autorunSites), ["https://a.com/*", "https://b.com/*"], "what the popup's notice asks for")
+    assert.equal(w.sync.flows["https://a.com/p"].f.disabled, undefined, "Auto-run stays on")
+    // A later update, after the user allowed every site again in chrome://extensions: left alone.
+    w.granted.push("*://*/*")
+    await w.fire("onInstalled", {reason: "update", previousVersion: "1.5.50"})
+    assert.deepEqual(plain(w.removed), ["*://*/*"])
+    assert.deepEqual(plain(w.registered[0].matches), ["https://a.com/*", "https://b.com/*"])
+    // A wildcard flow for every site keeps the grant.
+    const wild = loadWorker({granted: ["*://*/*"]})
+    wild.sync.flows = {"*://*/*": {f: on}}
+    await wild.fire("onInstalled", {reason: "update"})
+    assert.deepEqual(plain(wild.removed), [])
+})
+
+test("a switch's pending request turns the flow on once Chrome grants the site", async () => {
+    const w = loadWorker()
+    const off = {steps: [], created: 1, disabled: true}
+    w.sync.flows = {"https://a.com/p": {f: off}}
+    w.session.pendingAutorun = {url: "https://a.com/p", id: "f", pattern: "https://a.com/*", at: Date.now()}
+    w.granted.push("https://a.com/*")
+    await w.fire("permissionsAdded", {origins: ["https://b.com/*"]})
+    assert.equal(w.sync.flows["https://a.com/p"].f.disabled, true, "another site: nothing")
+    await w.fire("permissionsAdded", {origins: ["https://a.com/*"]})
+    await new Promise(setImmediate)
+    assert.equal(w.sync.flows["https://a.com/p"].f.disabled, undefined)
+    assert.equal(w.session.pendingAutorun, undefined)
 })

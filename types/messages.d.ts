@@ -14,6 +14,7 @@ type ToWorker =
     | { type: "play-ended" }                                               // script.js
     | { type: "fix-step"; fix: Omit<FixRequest, "at"> }                    // answers {opened: boolean}
     | { type: "autorun" }                                                  // autorun.js; answers AutorunReply
+    | { type: "autorun-changed" }                                          // extension pages, after a write
 
 /** The page's auto-run: decrypted steps of its enabled, unlocked flows (empty while paused). */
 type AutorunReply = { steps: RunStep[]; maxAttempts?: number; settings?: Partial<Settings> }

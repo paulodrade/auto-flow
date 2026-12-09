@@ -78,7 +78,91 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true
 })
 
-chrome.runtime.onInstalled.addListener(() => {
+// Auto-run's content scripts are registered only for the sites the user allowed (there is no
+// static content script and no access to all sites): one registration, "autorun", whose matches
+// are the sites with an enabled flow that have their host permission. Same files and order as the
+// static content script had. A site no flow needs anymore (its flows deleted or turned off) gives
+// its permission back.
+const AUTORUN_ID = "autorun"
+const AUTORUN_JS = ["src/match.js", "src/records-data.js", "src/store.js", "src/overlay.js", "src/selector.js", "src/script.js", "src/autorun.js"]
+
+// The pure part of syncAutorun. wanted: the sites with an enabled flow (autorunSites); granted:
+// those of them this profile has access to; before: what was wanted at the last sync. matches:
+// what to register; release: the sites to give back (wanted before, not anymore).
+/** @param {string[]} wanted @param {string[]} granted @param {string[]} before */
+function autorunPlan(wanted, granted, before) {
+    return {matches: wanted.filter(p => granted.includes(p)), release: before.filter(p => !wanted.includes(p))}
+}
+
+/** @returns {Promise<void>} */
+async function syncAutorunNow() {
+    const wanted = autorunSites(await store.get())
+    /** @type {string[]} */
+    const granted = []
+    for (const p of wanted) if (await chrome.permissions.contains({origins: [p]})) granted.push(p)
+    const {autorunSites: before = []} = /** @type {LocalStorage} */ (await chrome.storage.local.get("autorunSites"))
+    const {matches, release} = autorunPlan(wanted, granted, before)
+    const [current] = await chrome.scripting.getRegisteredContentScripts({ids: [AUTORUN_ID]})
+    if (String(current?.matches) !== String(matches)) {
+        if (current) await chrome.scripting.unregisterContentScripts({ids: [AUTORUN_ID]})
+        if (matches.length) await chrome.scripting.registerContentScripts([{id: AUTORUN_ID, js: AUTORUN_JS, matches, persistAcrossSessions: true}])
+    }
+    await chrome.storage.local.set({autorunSites: wanted})
+    if (release.length) await chrome.permissions.remove({origins: release}).catch(() => false)
+}
+// One sync at a time (they read and write the same registration), and errors only logged.
+let syncing = Promise.resolve()
+function syncAutorun() {
+    syncing = syncing.then(syncAutorunNow).catch(err => console.warn("Auto Flow: could not update auto-run", err))
+    return syncing
+}
+// A flow's Auto-run switch asked for its site (PENDING_AUTORUN_KEY in the UI's lib/keys.ts) and the
+// popup closed while Chrome asked: once the access is granted, the flow's Auto-run is turned on here.
+// A request older than a few minutes, or for a flow that isn't saved, is dropped.
+/** @param {chrome.permissions.Permissions} added */
+async function finishPendingAutorun(added) {
+    const {pendingAutorun: pending} = /** @type {SessionStorage} */ (await chrome.storage.session.get("pendingAutorun"))
+    if (!pending || Date.now() - pending.at > 5 * 60 * 1000 || !(added.origins || []).includes(pending.pattern)) return
+    await chrome.storage.session.remove("pendingAutorun")
+    await serial(async () => {
+        const data = await store.get()
+        const flow = migrate(data).flows[pending.url]?.[pending.id]
+        if (!flow?.disabled) return
+        const {disabled, ...on} = flow
+        await store.set(withFlow(data, pending.url, pending.id, on))
+    })
+}
+chrome.runtime.onStartup.addListener(syncAutorun)
+chrome.permissions.onAdded.addListener(added => finishPendingAutorun(added).catch(err => console.warn("Auto Flow: could not turn auto-run on", err)))
+chrome.permissions.onAdded.addListener(syncAutorun)
+chrome.permissions.onRemoved.addListener(syncAutorun)
+// A save in an extension page (Auto-run switched, a flow or URL deleted, an import), or flows that
+// arrived through Chrome sync.
+chrome.storage.onChanged.addListener((changes, area) => { if (area === "sync" && "flows" in changes) syncAutorun() })
+chrome.runtime.onMessage.addListener((message, sender) => {
+    if (message?.type === "autorun-changed" && sender.id === chrome.runtime.id && !sender.tab) syncAutorun()
+})
+
+// Up to 1.5.49 the extension had access to every site (required host permission "*://*/*"). On the
+// update, that grant is given back once, unless a wildcard flow ("*" as its site) still needs it;
+// flows with Auto-run on keep it on, and the popup's notice asks for their sites one by one
+// ("Allow auto-run on these sites"). Until then they don't run by themselves.
+async function releaseAllSites() {
+    const {releasedAllSites} = await chrome.storage.local.get("releasedAllSites")
+    if (releasedAllSites) return
+    const all = ["*://*/*"]
+    if (await chrome.permissions.contains({origins: all}) && !autorunSites(await store.get()).includes(all[0]))
+        await chrome.permissions.remove({origins: all})
+    await chrome.storage.local.set({releasedAllSites: true})
+}
+
+chrome.runtime.onInstalled.addListener(details => {
+    // Registrations don't survive an update. On an install there is nothing to give back.
+    if (details.reason === "update") releaseAllSites().catch(err => console.warn("Auto Flow: could not release site access", err)).then(syncAutorun)
+    else {
+        chrome.storage.local.set({releasedAllSites: true})
+        syncAutorun()
+    }
     // removeAll first: a reload runs onInstalled again and a duplicate id would throw.
     chrome.contextMenus.removeAll(() => chrome.contextMenus.create({
         id: "open-records", title: "Manage all records", contexts: ["action"],

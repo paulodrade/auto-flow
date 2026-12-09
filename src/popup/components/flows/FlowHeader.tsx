@@ -5,6 +5,8 @@ import {IconChevronRight, IconLock, IconPlayerPlayFilled, IconPlayerRecordFilled
 import SiteTitle from "../SiteTitle.tsx"
 import {plural} from "../../lib/text.ts"
 import {settings} from "../../lib/settings.ts"
+import {sitePattern} from "../../lib/records.ts"
+import {PENDING_AUTORUN_KEY} from "../../lib/keys.ts"
 import type {FlowEditor} from "../../hooks/useFlowEditor.ts"
 import {CARD_ACTION, ICON, MULTILINE_TOOLTIP} from "../../theme.ts"
 
@@ -40,6 +42,24 @@ export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, s
     function onHeaderClick(e: MouseEvent) {
         if (!(e.target as Element).closest("input, button, label, select, a, [data-no-toggle]")) onToggle()
     }
+    function setAutorun(on: boolean) {
+        setEnabled(on)
+        touch(true)
+        if (!editor.autoSave) warn(`Auto-run ${on ? "on" : "off"}. Click Save to apply.`)
+    }
+    // Turning Auto-run on asks Chrome for access to this flow's site first, straight from the click
+    // (a user gesture): denied, the switch stays off. The request left in session storage lets the
+    // service worker finish the job if the popup closes while Chrome asks.
+    function switchAutorun(on: boolean) {
+        if (!on) return setAutorun(false)
+        const pattern = sitePattern(url)
+        if (!pattern) return warn("Auto-run can't be turned on for this address: its * doesn't name a site.")
+        const asked = chrome.permissions.request({origins: [pattern]})
+        chrome.storage.session.set({[PENDING_AUTORUN_KEY]: {url, id: editor.flowTarget().id, pattern, at: Date.now()}})
+        asked.then(granted => granted ? setAutorun(true) : warn("Auto-run stays off: access to this site wasn't allowed."),
+            err => warn("Auto-run stays off: " + (err as Error).message))
+            .finally(() => chrome.storage.session.remove(PENDING_AUTORUN_KEY))
+    }
     const steps = rows.length
     const stepCount = <Text size="sm" c="dimmed" className="nowrap">{steps} {plural(steps, "step")}</Text>
     return (
@@ -58,14 +78,9 @@ export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, s
                     {/* No visible label: the tooltip says what it does, like the icon buttons. */}
                     <Tooltip {...MULTILINE_TOOLTIP} label={enabled
                         ? "Auto-run on: this flow runs by itself when the page loads."
-                        : "Auto-run off: this flow only runs with Play."}>
+                        : "Auto-run off: this flow only runs with Play. Turning it on asks for access to this site."}>
                         <Box display="flex">
-                            <Switch checked={enabled} aria-label="Auto-run"
-                                    onChange={e => {
-                                        setEnabled(e.currentTarget.checked)
-                                        touch(true)
-                                        if (!editor.autoSave) warn(`Auto-run ${e.currentTarget.checked ? "on" : "off"}. Click Save to apply.`)
-                                    }}/>
+                            <Switch checked={enabled} aria-label="Auto-run" onChange={e => switchAutorun(e.currentTarget.checked)}/>
                         </Box>
                     </Tooltip>
                     <Stack gap={2} flex={1} miw={0}>

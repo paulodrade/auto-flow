@@ -94,7 +94,7 @@ body:not(.popup) .app-header { position: sticky; top: 0; z-index: 3; }
 .lock:disabled .drag, .lock:disabled .flow-grip { pointer-events: none; opacity: .4; }
 /* The "a flow is playing" and "auto-runs are paused" notices under the app header. */
 .paused-notice { flex: none; border-bottom: 1px solid var(--mantine-color-yellow-3); }
-.vault-notice { flex: none; border-bottom: 1px solid var(--mantine-color-gray-3); }
+.vault-notice, .site-notice { flex: none; border-bottom: 1px solid var(--mantine-color-gray-3); }
 .playing-notice { flex: none; border-bottom: 1px solid var(--mantine-color-blue-2); }
 /* Read by screen readers only (the keyboard reorder's announcements). */
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;

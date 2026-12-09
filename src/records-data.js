@@ -167,6 +167,25 @@ function originOf(url) {
     try { return new URL(url).origin } catch { return null }
 }
 
+// The host permission a page key's auto-run needs, as a match pattern ("https://example.com/*"),
+// or null when the key can't be one. Access is per site, so the path is dropped. A wildcard key keeps
+// what a match pattern can say: "*" as the scheme (http and https), "*.example.com" (the domain and
+// its subdomains) or "*" alone (every site) as the host. Any other "*" in the host
+// ("https://ex*.com/...") has no match pattern, so such a flow can't get auto-run.
+/** @param {PageKey} key @returns {string | null} */
+function sitePattern(key) {
+    const m = /^(\*|https?):\/\/([^/]+)/.exec(key)
+    if (!m || m[2] !== "*" && !/^(\*\.)?[^*]+$/.test(m[2])) return null
+    return `${m[1]}://${m[2]}/*`
+}
+
+// The sites auto-run needs access to: one pattern per site with at least one enabled flow.
+/** @param {Records} data @returns {string[]} */
+function autorunSites(data) {
+    return [...new Set(listFlows(data).filter(flow => !flow.disabled).map(flow => sitePattern(flow.url)))]
+        .filter(/** @returns {p is string} */ p => !!p).sort()
+}
+
 // Folds extra into base without ever dropping or changing a record: lists are unioned
 // (base order first, then new items; identical items once), objects are merged key by key,
 // and where both hold a plain value base wins. Both sides are first moved to the multi-flow
@@ -242,5 +261,5 @@ function canonical(v) {
 // module, where declarations aren't global.
 Object.assign(globalThis, {
     normalize, migrate, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, changeSteps, editSteps, originOf,
-    mergeRecords, importRecords, isRecords, isStep, defaultSettings,
+    mergeRecords, importRecords, isRecords, isStep, defaultSettings, sitePattern, autorunSites,
 })

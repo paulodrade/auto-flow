@@ -23,8 +23,9 @@ import {useScrollbarPadding} from "../../hooks/useScrollbarPadding.ts"
 import {ICON, SPACE} from "../../theme.ts"
 
 // A flow that exists only on screen until it is saved: right away with auto save, else by its Save,
-// Save all, Record / Target (which save first) or a reorder.
-const newDraft = (url: PageKey, n: number): Flow => ({url, id: crypto.randomUUID(), name: `Flow ${n}`, steps: [], disabled: false, created: Date.now()})
+// Save all, Record / Target (which save first) or a reorder. Auto-run starts off: turning it on asks
+// for access to the site.
+const newDraft = (url: PageKey, n: number): Flow => ({url, id: crypto.randomUUID(), name: `Flow ${n}`, steps: [], disabled: true, created: Date.now()})
 const keyOf = (f: Flow) => `${f.url}\n${f.id}`
 
 interface UrlFlowsProps {
@@ -107,7 +108,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
         const reorder = (records: Records) => {
             let next = records
             for (const draft of added) {
-                next = {...next, ...applyEditor(next, draft.url, draft.id, {name: draft.name, steps: [], enabled: true, created: draft.created})}
+                next = {...next, ...applyEditor(next, draft.url, draft.id, {name: draft.name, steps: [], enabled: !draft.disabled, created: draft.created})}
             }
             return {...next, ...reorderFlows(next, order)}
         }

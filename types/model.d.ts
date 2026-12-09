@@ -76,10 +76,18 @@ type HostStatus = "ok" | "missing" | "denied"
 interface LocalStorage {
     autoSave?: boolean; pausedAll?: boolean; settings?: Partial<Settings>
     migratedToShared?: boolean; fixStep?: FixRequest; vaultKey?: VaultKeyEntry
+    /** The sites auto-run wanted at the service worker's last sync (their access is given back once no flow needs it). */
+    autorunSites?: string[]
+    /** Sites the "Allow auto-run on these sites" notice was closed for (Not now). */
+    autorunDismissed?: string[]
+    /** The update that took away the access to every site (up to 1.5.49) has run. */
+    releasedAllSites?: boolean
 }
 /** chrome.storage.session. */
 interface SessionStorage {
     openFlow?: { url: PageKey; id: FlowId; at: number }
     recordsAction?: RecordsAction
+    /** A flow's Auto-run switch waiting on Chrome's site access prompt (see the worker). */
+    pendingAutorun?: { url: PageKey; id: FlowId; pattern: string; at: number }
     [playing: `playing:${number}`]: { which: PlayWhich }
 }

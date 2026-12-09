@@ -1,5 +1,6 @@
 // Every file the extension loads by path exists: the ones in manifest.json, the ones injected
-// with executeScript({files: [...]}) and the service worker's importScripts. A moved or renamed
+// with executeScript({files: [...]}), the auto-run content script the worker registers (AUTORUN_JS)
+// and the service worker's importScripts. A moved or renamed
 // script otherwise only fails in Chrome. npm run package also checks the zip it just made
 // (CHECK_PACKAGE=1; skipped otherwise, since a later build makes an old zip stale). Usage: node --test test/manifest.test.mjs
 import {test} from "node:test"
@@ -12,6 +13,12 @@ const root = path.join(import.meta.dirname, "..")
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"))
 const exists = file => fs.existsSync(path.join(root, file.split("?")[0]))
 
+// The files of the auto-run content script, which the service worker registers per granted site.
+function autorunFiles() {
+    const worker = fs.readFileSync(path.join(root, "src/service_worker.js"), "utf8")
+    return [...worker.match(/const AUTORUN_JS = \[([^\]]*)\]/)[1].matchAll(/"([^"]+)"/g)].map(m => m[1])
+}
+
 // The paths the extension loads, relative to its root.
 function referencedFiles() {
     const files = [
@@ -19,7 +26,7 @@ function referencedFiles() {
         manifest.action.default_popup,
         manifest.background.service_worker,
         ...Object.values(manifest.icons),
-        ...manifest.content_scripts.flatMap(c => c.js || []),
+        ...autorunFiles(),
     ]
     const sources = fs.readdirSync(path.join(root, "src"), {recursive: true})
         .filter(f => /\.(js|jsx|mjs|ts|tsx)$/.test(f)).map(f => path.join("src", f))
@@ -50,19 +57,27 @@ const NEEDS = {
     "src/picker.js": ["src/store.js", "src/overlay.js", "src/selector.js"],        // editSteps, the toast, selectorFor
 }
 test("the page scripts always come after the helpers they use", () => {
-    const lists = manifest.content_scripts.map(c => c.js || [])
+    const lists = [autorunFiles()]
     for (const file of fs.readdirSync(path.join(root, "src"), {recursive: true}).filter(f => /\.(js|jsx|ts|tsx)$/.test(f))) {
         const text = fs.readFileSync(path.join(root, "src", file), "utf8")
         for (const [, list] of text.matchAll(/files:\s*\[([^\]]*)\]/g)) lists.push([...list.matchAll(/"([^"]+)"/g)].map(m => m[1]))
     }
     const using = script => lists.filter(list => list.includes(script))
-    assert.equal(using("src/script.js").length, 2, "found the content scripts and Play")
+    assert.equal(using("src/script.js").length, 2, "found the auto-run content script and Play")
+    assert.deepEqual(autorunFiles(), ["src/match.js", "src/records-data.js", "src/store.js", "src/overlay.js", "src/selector.js", "src/script.js", "src/autorun.js"])
     assert.equal(using("src/recorder.js").length, 1, "found Record")
     assert.equal(using("src/picker.js").length, 1, "found Target")
     for (const [script, helpers] of Object.entries(NEEDS))
         for (const list of using(script))
             for (const helper of helpers)
                 assert.ok(list.includes(helper) && list.indexOf(helper) < list.indexOf(script), `${helper} before ${script}: ${list.join(", ")}`)
+})
+
+test("no access to all sites: activeTab, and host access only as an optional, per-site grant", () => {
+    assert.ok(manifest.permissions.includes("activeTab"))
+    assert.equal(manifest.host_permissions, undefined)
+    assert.equal(manifest.content_scripts, undefined)
+    assert.deepEqual(manifest.optional_host_permissions, ["*://*/*"])
 })
 
 const zip = path.join(root, "auto-flow.zip")
