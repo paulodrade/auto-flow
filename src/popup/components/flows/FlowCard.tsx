@@ -1,0 +1,208 @@
+// One flow (a page can have several) as an accordion card: header, steps, footer. The URL screen
+// (UrlFlows) renders one per flow, in the popup and in the records page's modal. Without tabUrl (the
+// modal) Target, Record and Play are hidden, since they work on the tab under the popup.
+import {useEffect, useRef, useState} from "react"
+import type {ReactNode} from "react"
+import {Collapse, Stack} from "@mantine/core"
+import {IconArrowDown, IconEraser, IconPlayerRecordFilled, IconTrash} from "@tabler/icons-react"
+import FlowHeader from "./FlowHeader.tsx"
+import StepRow from "./StepRow.tsx"
+import FlowFooter from "./FlowFooter.tsx"
+import EmptyState from "../EmptyState.tsx"
+import {useConfirm} from "../ConfirmDialog.tsx"
+import {deleteFlow, deleteRecords, normalize} from "../../lib/records.ts"
+import {settings} from "../../lib/settings.ts"
+import {playOnTab, startOnPage} from "../../lib/tab.ts"
+import {isComplete, missingFields, readRow, toRow} from "../../lib/steps.ts"
+import type {StepRow as Row} from "../../lib/steps.ts"
+import {plural} from "../../lib/text.ts"
+import {useDragReorder} from "../../hooks/useDragReorder.tsx"
+import {useFlowEditor} from "../../hooks/useFlowEditor.ts"
+import type {FlowEditorOptions} from "../../hooks/useFlowEditor.ts"
+import {ICON, SPACE} from "../../theme.ts"
+
+interface FlowCardProps extends Omit<FlowEditorOptions, "reveal"> {
+    initiallyOpen: boolean
+    /** Tells the list, which remounts the cards after a reload, so it can keep each one as it was. */
+    onOpenChange?: (open: boolean) => void
+    /** Just added with Add auto flow: brought into view. */
+    isNew: boolean
+    showUrl: boolean
+    grip?: ReactNode
+    /** This flow's Play is running on the tab; its Play buttons show it (the list disables the rest). */
+    playing?: boolean
+    onDeleted: () => void
+}
+
+export default function FlowCard({initiallyOpen, onOpenChange, isNew, showUrl, grip = null, playing = false, onDeleted, ...options}: FlowCardProps) {
+    const {flow, tabUrl, fix} = options
+    const {url, id} = flow
+    const root = useRef<HTMLDivElement>(null)
+    const stepsBox = useRef<HTMLDivElement>(null)
+    const [open, setOpen] = useState(!!initiallyOpen)
+    const editor = useFlowEditor({...options, reveal: () => setOpen(true)})
+    const {rows, setRows, name, autoSave, dirty, touch, update, save, flush, saveNow, checkUnique, flowTarget, error, warn} = editor
+    const [ask, confirmDialog] = useConfirm()
+    useEffect(() => { onOpenChange?.(open) }, [open])
+    // A flow just added shows up at the end of the page: bring it into view.
+    useEffect(() => {
+        if (isNew) root.current!.scrollIntoView({behavior: "smooth", block: "nearest"})
+    }, [isNew])
+    // A failed step: bring it into view once the card has opened.
+    useEffect(() => {
+        if (!fix) return
+        const timer = setTimeout(() => root.current!.querySelectorAll("[data-step-row]")[fix.index]
+            ?.scrollIntoView({behavior: "smooth", block: "center"}), 250)
+        return () => clearTimeout(timer)
+    }, [])
+    const steps = rows.length
+
+    // The popup closes as soon as the user clicks the page, so the picker saves the step itself,
+    // into this flow at the row's position. This flow's unsaved edits are saved first so they survive.
+    async function pick(row: Row) {
+        const index = rows.filter(isComplete).indexOf(row) // -1 for a new or unfinished row: appended
+        const target = {flow: flowTarget(), index, ...readRow(row)}
+        try {
+            if (!await save("Saved before picking")) return
+            await startOnPage("pick", flow, target)
+            window.close()
+        } catch (err) {
+            error("Can't pick on this page: " + (err as Error).message)
+        }
+    }
+    // Records clicks and edited fields on the page as new steps of this flow; like picking, the
+    // recorder saves each step itself. It replaces the flow's steps, so with steps there it asks first.
+    function askRecord() {
+        if (!steps) return record()
+        ask({
+            title: "Record new steps?",
+            text: <>Recording replaces this flow's steps: the {steps} existing {plural(steps, "step")} will be deleted. Do you want to continue?</>,
+            label: "Delete and record", Icon: IconPlayerRecordFilled, run: record,
+        })
+    }
+    // The existing steps are cleared by the recorder itself (clear), once it was injected and
+    // runs, so when it can't be injected the flow keeps them. Other unsaved edits are saved first.
+    async function record() {
+        try {
+            if (!await save("Saved before recording")) return
+            await startOnPage("record", flow, {flow: flowTarget(), firstDelay: settings.defaultDelay, clear: true})
+            setRows([])
+            window.close()
+        } catch (err) {
+            error("Can't record on this page: " + (err as Error).message)
+        }
+    }
+    // A new step only once the last one is complete, so the flow never grows a half-filled step;
+    // otherwise point at what is missing.
+    function addStep() {
+        const last = rows[rows.length - 1]
+        const missing = last ? missingFields(last) : []
+        if (missing.length) {
+            setRows(rs => rs.map(r => r === last ? {...r, invalid: Object.fromEntries(missing.map(f => [f, true]))} : r))
+            lastRow()?.querySelector<HTMLElement>(`[data-field="${missing[0]}"]`)?.focus()
+            return error(`Finish step ${rows.length} first: add ${missing[0] === "selector" ? "a CSS selector" : "the text to fill in"}.`)
+        }
+        setRows(rs => [...rs, toRow(normalize({selector: "", delay: settings.defaultDelay}))])
+        touch(true)
+        setOpen(true)
+        setTimeout(() => lastRow()?.querySelector<HTMLElement>('[data-field="selector"]')?.focus())
+    }
+    const lastRow = () => [...root.current!.querySelectorAll("[data-step-row]")].at(-1)
+    // Starts the saved flow on the tab and closes the popup, leaving only the page: its bar shows the
+    // progress and has Stop. Only offered when there is nothing unsaved (with auto save, a waiting save
+    // runs first), so what runs is what is saved. A failure opens the card so its message shows.
+    async function play() {
+        flush()
+        // source: where each step is saved, so a failed step can bring the popup back to it.
+        const rules = rows.filter(isComplete).map((row, index) => ({...readRow(row), source: {url, id, index}}))
+        setOpen(true)
+        try {
+            if (await playOnTab(rules, `${url}\n${id}`) === "busy") return error("Auto Flow is already recording or playing on this page.")
+            window.close()
+        } catch (err) {
+            error("Can't play on this page: " + (err as Error).message)
+        }
+    }
+    async function clearAll() {
+        if (await save("All steps removed and saved.", [])) setRows([])
+    }
+    // Nothing to lose in a flow without steps: delete it without asking.
+    const askDeleteFlow = () => rows.length === 0 ? removeFlow() : ask({
+        title: "Delete this flow?",
+        text: <>{name || "This flow"} and its {steps} {plural(steps, "step")} for <strong>{url}</strong> will be deleted from every profile. Do you want to continue?</>,
+        label: "Delete flow", Icon: IconTrash, run: removeFlow,
+    })
+    async function removeFlow() {
+        editor.dropPending()
+        if (await deleteRecords(fresh => deleteFlow(fresh, url, id), error)) onDeleted()
+    }
+    function removeStep(row: Row, i: number) {
+        const remove = () => {
+            setRows(rs => rs.filter(r => r.id !== row.id))
+            touch(true)
+            if (!autoSave) warn("Step removed. Click Save to apply.")
+        }
+        // A blank step goes without asking.
+        if (!row.selector?.trim() && !String(row.value ?? "").trim()) return remove()
+        ask({
+            title: `Remove step ${i + 1}?`,
+            text: <>Step {i + 1} ({row.action}{row.selector ? <> on <code>{row.selector}</code></> : null}) will be removed.{!autoSave && " Click Save afterwards to apply."}</>,
+            label: "Remove step", Icon: IconTrash, run: remove,
+        })
+    }
+    // Drag-and-drop reorder within this flow; only the handle starts a drag. A move is an edit,
+    // saved at once with auto save.
+    const drag = useDragReorder({items: rows, keyOf: r => String(r.id), box: stepsBox, nested: true, onMove: next => {
+        setRows(next)
+        touch(true)
+    }})
+
+    // Play runs the saved steps: with auto save they are the complete ones on screen.
+    const canPlay = !!tabUrl && rows.some(isComplete) && (autoSave === true || !dirty)
+    return (
+        <Stack ref={root} gap={0} className={"flow" + (open ? "" : " flow-closed")}>
+            <FlowHeader editor={editor} url={url} open={open} onToggle={() => setOpen(o => !o)} grip={grip} showUrl={showUrl}
+                        canPlay={canPlay} playing={playing} canRecord={!!tabUrl}
+                        onPlay={play} onDelete={askDeleteFlow} onAddStep={addStep} onRecord={askRecord}/>
+            {/* The one spacing that can't be a gap: a gap stays even while the Collapse is closed (0px tall),
+                so the space below the header is padding inside it. */}
+            <Collapse in={open}>
+                <Stack gap={SPACE.cardP} pt={SPACE.cardP}>
+                    <Stack gap={SPACE.cardP} ref={stepsBox}>
+                        {!steps &&
+                            <EmptyState title="No steps yet" titleColor="gray.7">
+                                Click <strong>Add step</strong> to build the flow for this page.
+                            </EmptyState>}
+                        {rows.map((row, i) => {
+                            const key = String(row.id)
+                            return (
+                                <div key={row.id}>
+                                    {drag.placeholder(i)}
+                                    {i > 0 && <div className="step-arrow" {...drag.arrowProps}><IconArrowDown size={ICON.xl}/></div>}
+                                    <StepRow row={row} canPick={!!tabUrl}
+                                             dragProps={{...drag.itemProps(i, key), className: "option" + (drag.dragging === key ? " dragging" : "")}}
+                                             gripProps={steps > 1 ? drag.gripProps : null}
+                                             onChange={(patch, now) => update(row.id, patch, now)}
+                                             onSelectorBlur={() => {
+                                                 flush()
+                                                 if (autoSave && row.selector.trim()) checkUnique(warn)
+                                             }}
+                                             onBlur={flush} onPick={() => pick(row)} onRemove={() => removeStep(row, i)}/>
+                                </div>
+                            )
+                        })}
+                        {drag.placeholder(rows.length)}
+                    </Stack>
+                    <FlowFooter feedback={editor.feedback} steps={steps} showSave={autoSave === false && dirty}
+                                canPlay={canPlay} playing={playing} onDelete={askDeleteFlow} onSave={saveNow} onPlay={play}
+                                onClearAll={() => ask({
+                                    title: "Clear all steps?",
+                                    text: <>All {steps} {plural(steps, "step")} of {name || "this flow"} for <strong>{url}</strong> will be removed and saved right away, in every profile. Do you want to continue?</>,
+                                    label: "Clear all", Icon: IconEraser, run: clearAll,
+                                })}/>
+                </Stack>
+            </Collapse>
+            {confirmDialog}
+        </Stack>
+    )
+}

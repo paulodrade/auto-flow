@@ -1,7 +1,7 @@
-// Checks the encrypted export format (src/popup/crypto.js). Usage: node --test test/crypto.test.mjs
+// Checks the encrypted export format (src/popup/lib/crypto.ts). Usage: node --test test/crypto.test.mjs
 import {test} from "node:test"
 import assert from "node:assert/strict"
-import {encryptExport, decryptExport, MAX_IMPORT_BYTES} from "../src/popup/crypto.js"
+import {encryptExport, decryptExport, MAX_IMPORT_BYTES} from "../src/popup/lib/crypto.ts"
 
 const data = {flows: {"https://example.com/login": {"0": {name: "Login", created: 1, steps: [
     {action: "fill", selector: "#password", value: "hunter2", delay: 0},

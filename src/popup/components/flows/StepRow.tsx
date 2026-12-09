@@ -1,0 +1,76 @@
+// One step of a flow card. Runs in the popup and the URL modal.
+import type {HTMLAttributes} from "react"
+import {ActionIcon, Group, NativeSelect, NumberInput, PasswordInput, TextInput} from "@mantine/core"
+import {IconFocus2, IconGripVertical, IconTrash} from "@tabler/icons-react"
+import {isSecret} from "../../lib/records.ts"
+import type {StepRow as Row} from "../../lib/steps.ts"
+import {CARD_ACTION, ICON, SPACE} from "../../theme.ts"
+
+interface StepRowProps {
+    row: Row
+    /** The props that make it a drag item (useDragReorder), and its grip's, when it can move. */
+    dragProps: HTMLAttributes<HTMLElement> & Record<`data-${string}`, unknown>
+    gripProps: HTMLAttributes<HTMLElement> | null
+    /** Target is offered: it needs the page under the popup. */
+    canPick: boolean
+    /** A field changed; now: saved at once (no typing delay). */
+    onChange: (patch: Partial<Row>, now?: boolean) => void
+    /** The selector field lost focus. */
+    onSelectorBlur: () => void
+    /** Another field lost focus. */
+    onBlur: () => void
+    onPick: () => void
+    onRemove: () => void
+}
+
+/** [grip] Action | CSS selector (with Target) | Value (fill only) | Delay | Remove. */
+export default function StepRow({row, dragProps, gripProps, canPick, onChange, onSelectorBlur, onBlur, onPick, onRemove}: StepRowProps) {
+    const fill = row.action === "fill"
+    const ValueInput = fill && isSecret(row.selector) ? PasswordInput : TextInput
+    return (
+        <Group {...dragProps} data-step-row gap={SPACE.cardP} align="flex-start" wrap="nowrap">
+            {/* Rows align at the top, so a field's error text grows it downwards;
+                the handle and the delete button sit in a bottom-aligned group with the field next to them
+                (Action and Delay never show an error), so they stay level with its input. */}
+            <Group gap={SPACE.cardP} align="flex-end" wrap="nowrap">
+                {gripProps &&
+                    <div className="drag" title="Drag to reorder" aria-label="Drag to reorder" {...gripProps}>
+                        <IconGripVertical size={ICON.lg}/>
+                    </div>}
+            <NativeSelect label="Action" w={90} value={row.action}
+                          data={[{value: "click", label: "Click"}, {value: "fill", label: "Fill"}]}
+                          onChange={e => onChange({action: e.currentTarget.value as StepAction}, true)}/>
+            </Group>
+            <TextInput data-field="selector" label="CSS selector" flex={1} miw={0}
+                       placeholder="e.g. #login-button" spellCheck={false}
+                       value={row.selector} error={row.invalid.selector || false}
+                       onChange={e => onChange({selector: e.currentTarget.value})}
+                       onBlur={onSelectorBlur}
+                       leftSectionPointerEvents="all"
+                       leftSection={canPick &&
+                           // md (28): fits inside the input.
+                           <ActionIcon color="gray" size="md"
+                                       title="Pick the element by clicking it on the page" aria-label="Pick element"
+                                       onClick={onPick}>
+                               <IconFocus2 size={ICON.lg}/>
+                           </ActionIcon>}/>
+            {fill &&
+                <ValueInput data-field="value" label="Value" flex={1} miw={0}
+                            placeholder="Text to type in" spellCheck={false} autoComplete="off"
+                            value={row.value} error={row.invalid.value || false}
+                            onChange={e => onChange({value: e.currentTarget.value})}
+                            onBlur={onBlur}/>}
+            <Group gap={SPACE.cardP} align="flex-end" wrap="nowrap">
+            <NumberInput label="Delay (ms)" w={110} min={0} step={100} placeholder="0"
+                         value={row.delay} hideControls
+                         title="Milliseconds to wait after the previous action (the first one counts from page load)"
+                         onChange={value => onChange({delay: value})}
+                         onBlur={onBlur}/>
+            <ActionIcon {...CARD_ACTION} color="danger" title="Remove rule" aria-label="Remove rule"
+                        tabIndex={-1} onClick={onRemove}>
+                <IconTrash size={ICON.lg}/>
+            </ActionIcon>
+            </Group>
+        </Group>
+    )
+}

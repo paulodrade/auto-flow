@@ -1,0 +1,37 @@
+// One URL of the records page's All records list.
+import {ActionIcon, Box, Group, Paper, Text} from "@mantine/core"
+import {IconChevronRight, IconTrash} from "@tabler/icons-react"
+import SiteTitle from "./SiteTitle.tsx"
+import {ICON, SPACE} from "../theme.ts"
+import {plural} from "../lib/text.ts"
+
+interface UrlRowProps {
+    url: PageKey
+    /** How many flows it has. */
+    count: number
+    /** A click (or Enter) anywhere but its buttons. */
+    onOpen: () => void
+    onDelete: () => void
+}
+
+/** The URL, its flow count and Delete; it opens that URL's flows. */
+export default function UrlRow({url, count, onOpen, onDelete}: UrlRowProps) {
+    return (
+        <Paper withBorder radius="md" p={SPACE.cardP} bg="white" className="url-row" role="button" tabIndex={0}
+               onClick={e => { if (!(e.target as Element).closest("button, a")) onOpen() }}
+               onKeyDown={e => { if (e.key === "Enter" && e.target === e.currentTarget) onOpen() }}>
+            <Group justify="space-between" wrap="nowrap" gap="md">
+                <Box flex={1} miw={0}><SiteTitle url={url}/></Box>
+                <Group gap={8} wrap="nowrap">
+                    <Text size="sm" c="dimmed" className="nowrap">
+                        {count} {plural(count, "flow")}
+                    </Text>
+                    <ActionIcon color="danger" aria-label="Delete URL" title="Delete URL" onClick={onDelete}>
+                        <IconTrash size={ICON.md}/>
+                    </ActionIcon>
+                    <IconChevronRight size={ICON.lg} className="chevron"/>
+                </Group>
+            </Group>
+        </Paper>
+    )
+}

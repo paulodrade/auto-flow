@@ -1,0 +1,109 @@
+// The extension's tab (options page): All records, plus the Settings, Help and About pages, switched
+// with page (no router). All records has one row per URL; a click opens that URL's flows in a modal,
+// without Target / Record / Play (no page under it).
+import {useCallback, useEffect, useState} from "react"
+import {ActionIcon, Container, Modal, Stack, Text} from "@mantine/core"
+import {IconTrash, IconX} from "@tabler/icons-react"
+import AppHeader from "../components/AppHeader.tsx"
+import type {RecordsPageName} from "../components/AppHeader.tsx"
+import PausedNotice from "../components/PausedNotice.tsx"
+import StatusLine from "../components/StatusLine.tsx"
+import EmptyState from "../components/EmptyState.tsx"
+import UrlRow from "../components/UrlRow.tsx"
+import ExportDialog from "../components/ExportDialog.tsx"
+import ImportDialog from "../components/ImportDialog.tsx"
+import {useConfirm} from "../components/ConfirmDialog.tsx"
+import UrlFlows from "../components/flows/UrlFlows.tsx"
+import SettingsPage from "./SettingsPage.tsx"
+import HelpPage from "./HelpPage.tsx"
+import AboutPage from "./AboutPage.tsx"
+import {listFlows, deleteUrl} from "../lib/records.ts"
+import {RECORDS_ACTION_KEY} from "../lib/keys.ts"
+import {plural} from "../lib/text.ts"
+import {ICON} from "../theme.ts"
+import {onStorageChange} from "../hooks/useChromeStorage.ts"
+import {useRecords} from "../hooks/useRecords.ts"
+
+export default function RecordsPage() {
+    const [page, setPage] = useState<RecordsPageName>("records")
+    const {records, setRecords, load, remove} = useRecords()
+    const [openUrl, setOpenUrl] = useState<PageKey | null>(null)
+    const [ask, confirmDialog] = useConfirm()
+    const [dialog, setDialog] = useState<"export" | "import" | null>(null)
+    const [notice, setNotice] = useState<string | null>(null) // the last import's result line
+
+    // A menu item picked here or in the popup: open that dialog or page.
+    const act = useCallback((action: RecordsAction) => {
+        if (action === "export" || action === "import") return setDialog(action)
+        setPage(action)
+        if (action === "records") load() // may have changed while another page showed
+    }, [load])
+    // Left by the popup's menu, on load or when this tab was already open. Taken once.
+    useEffect(() => {
+        const take = async () => {
+            const {[RECORDS_ACTION_KEY]: action} = await chrome.storage.session.get<SessionStorage>(RECORDS_ACTION_KEY).catch((): SessionStorage => ({}))
+            if (!action) return
+            chrome.storage.session.remove(RECORDS_ACTION_KEY)
+            act(action)
+        }
+        take()
+        return onStorageChange("session", RECORDS_ACTION_KEY, action => { if (action) take() })
+    }, [act])
+
+    const counts: Record<PageKey, number> = {}
+    for (const flow of records?.data ? listFlows(records.data) : []) counts[flow.url] = (counts[flow.url] || 0) + 1
+    const urls = Object.keys(counts) // listFlows is already sorted by URL
+    // Same as the URL screen's Clear all: every flow saved under that URL, in every profile.
+    const askDeleteUrl = (url: PageKey) => ask({
+        title: "Delete this URL?",
+        text: <>All {counts[url]} {plural(counts[url], "flow")} for <strong>{url}</strong> will be deleted from every profile. Do you want to continue?</>,
+        label: "Delete", Icon: IconTrash,
+        run: () => remove(fresh => deleteUrl(fresh, url), error => setRecords(r => ({...r, error}))),
+    })
+    const close = () => {
+        setOpenUrl(null)
+        load() // the modal may have added, deleted or cleared flows
+    }
+    const back = () => act("records")
+
+    return (
+        <div className="app">
+            <AppHeader page={page} onAction={act}/>
+            <PausedNotice/>
+            <Container size="md" w="100%" py={24}>
+                {page === "settings" && <SettingsPage onBack={back}/>}
+                {page === "help" && <HelpPage onBack={back}/>}
+                {page === "about" && <AboutPage onBack={back} onHelp={() => act("help")}/>}
+                {page === "records" &&
+                <Stack gap="sm">
+                    <Text fw={700} size="lg">All records</Text>
+                    {notice && <Text c="green" fw={700} size="sm">{notice}</Text>}
+                    {records?.error &&
+                        <StatusLine kind="error">
+                            Couldn't read the saved records. Reload the page to try again. ({records.error})
+                        </StatusLine>}
+                    {records?.data && !urls.length &&
+                        <EmptyState title="No records yet">Open the popup on a page and add steps to build its flow.</EmptyState>}
+                    {urls.map(url =>
+                        <UrlRow key={url} url={url} count={counts[url]} onOpen={() => setOpenUrl(url)} onDelete={() => askDeleteUrl(url)}/>)}
+                </Stack>}
+            </Container>
+
+            {confirmDialog}
+            <ExportDialog opened={dialog === "export"} onClose={() => setDialog(null)}/>
+            <ImportDialog opened={dialog === "import"} onClose={() => setDialog(null)} onImported={text => {
+                setDialog(null)
+                setNotice(text)
+                act("records")
+            }}/>
+            <Modal opened={!!openUrl} onClose={close} size="xl" padding={0} withCloseButton={false} centered
+                   classNames={{content: "url-modal", body: "url-modal-body"}}>
+                {openUrl &&
+                    <UrlFlows url={openUrl} extra={
+                        <ActionIcon color="gray" title="Close" aria-label="Close" onClick={close}>
+                            <IconX size={ICON.lg}/>
+                        </ActionIcon>}/>}
+            </Modal>
+        </div>
+    )
+}

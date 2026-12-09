@@ -153,8 +153,11 @@ src/
   picker.js            Target (element picker)
   selector.js          Builds a CSS selector for a clicked element
   service_worker.js    Relays storage for content scripts, Play state, "Open flow to fix", context menu
-  popup/               React + Mantine UI (popup and the full records page), built by Vite into ui/
-    crypto.js          Encrypted export format (WebCrypto)
+  popup/               React + Mantine UI in TSX (popup and the full records page), built by Vite into ui/
+    pages/             Popup, All records, Settings, Help, About
+    components/        Shared UI; flows/ holds the flows screen (UrlFlows, FlowCard, StepRow…)
+    hooks/             useFlowEditor (editing and autosave), useDragReorder, storage and records hooks
+    lib/               Records, settings, tab actions, storage keys, pure helpers, crypto (export format)
 native/
   host.mjs             Native messaging host (shared rules file)
   host.sh              Launcher Chrome runs

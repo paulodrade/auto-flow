@@ -1,0 +1,182 @@
+// The flows screen of one URL: the bar, one FlowCard per flow, and Save all. The popup shows it for
+// the page under it (tabUrl set: wildcard flows that also run there are listed too, and Play / Target /
+// Record work on that tab); the records page shows it in a modal (tabUrl null: those are hidden).
+import {useRef, useState} from "react"
+import type {ReactNode} from "react"
+import {Box, Button, Group, Paper, Stack, Text} from "@mantine/core"
+import {IconArrowDown, IconDeviceFloppy, IconEraser, IconGripVertical, IconPlayerStopFilled} from "@tabler/icons-react"
+import FlowCard from "./FlowCard.tsx"
+import UrlBar from "./UrlBar.tsx"
+import StatusLine from "../StatusLine.tsx"
+import EmptyState from "../EmptyState.tsx"
+import Notice from "../Notice.tsx"
+import {useConfirm} from "../ConfirmDialog.tsx"
+import {store, urlMatches, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, updateRecords} from "../../lib/records.ts"
+import {playOnTab} from "../../lib/tab.ts"
+import {plural} from "../../lib/text.ts"
+import {useAutoSave} from "../../hooks/useChromeStorage.ts"
+import {useRecords} from "../../hooks/useRecords.ts"
+import {useTimedMessage} from "../../hooks/useTimedMessage.ts"
+import {useDragReorder} from "../../hooks/useDragReorder.tsx"
+import {useScrollbarPadding} from "../../hooks/useScrollbarPadding.ts"
+import {ICON, SPACE} from "../../theme.ts"
+
+// A flow that exists only on screen until it is saved: right away with auto save, else by its Save,
+// Save all, Record / Target (which save first) or a reorder.
+const newDraft = (url: PageKey, n: number): Flow => ({url, id: crypto.randomUUID(), name: `Flow ${n}`, steps: [], disabled: false, created: Date.now()})
+const keyOf = (f: Flow) => `${f.url}\n${f.id}`
+
+interface UrlFlowsProps {
+    url: PageKey
+    tabUrl?: string | null
+    /** The card to show open; without it the first card opens. */
+    openFlow?: {url: PageKey, id: FlowId} | null
+    /** A step that failed in a run, marked in its card on the first read only (cards remount on later ones). */
+    fix?: FixRequest | null
+    /** What ends the bar (the modal's close button). */
+    extra?: ReactNode
+    /** The Play running on the tab ("all" or "<url>\n<flowId>", see usePlaying), or null. While set, a
+     * notice (with onStop) shows on top and everything below is disabled by one <fieldset disabled>;
+     * the button that started the run shows it playing. */
+    playing?: PlayWhich | null
+    onStop?: () => void
+}
+
+export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = null, extra = null, playing = null, onStop}: UrlFlowsProps) {
+    // New flows not read back from storage yet. A page with no flows shows the empty state,
+    // never a placeholder flow, so deleting the last one really leaves none. A read drops them.
+    const [drafts, setDrafts] = useState<Flow[]>([])
+    // A failed read draws no editor at all, so nothing can be saved over the real records.
+    // loadCount: the cards' keys, so they remount after every read.
+    const {records, setRecords, load, loads: loadCount, remove} = useRecords(() => setDrafts([]))
+    const [error, setError] = useTimedMessage<string>(5000)
+    const [ask, confirmDialog] = useConfirm()
+    // Each card's open state by key. Cards remount after every reload (Clear all…);
+    // this keeps an open card open and a closed one closed, wherever it ends up.
+    const openCards = useRef<Record<string, boolean>>({})
+    const flowsBox = useRef<HTMLDivElement>(null)
+    useScrollbarPadding(flowsBox, SPACE.pagePx) // .flows' padding, --af-page-px
+    const [autoSave] = useAutoSave()
+    // Cards with unsaved changes (key -> true), for the footer's Save all; saveAll bumps to run it.
+    const [unsaved, setUnsaved] = useState<Record<string, boolean>>({})
+    const [saveAll, setSaveAll] = useState(0)
+
+    const data = records?.data
+    const flows = data ? listFlows(data) : []
+    const own = flows.filter(f => f.url === url)
+    const added = drafts.filter(d => !own.some(f => f.id === d.id))
+    // Saved flows in run order (creation order, wildcard flows that also run here included),
+    // then the new unsaved ones.
+    const saved = [...own, ...(tabUrl ? flows.filter(f => f.url !== url && urlMatches(tabUrl, f.url)) : [])]
+        .sort((a, b) => a.created - b.created)
+    const shown = [...saved, ...added]
+    const canDrag = shown.length > 1
+
+    const addFlow = () => setDrafts([...added, newDraft(url, own.length + added.length + 1)])
+    const removeFlow = (flow: Flow) => {
+        setDrafts(ds => ds.filter(d => d.id !== flow.id))
+        setRecords(r => ({...r, data: {...r!.data, ...deleteFlow(r!.data!, flow.url, flow.id)}}))
+    }
+
+    // Drag-and-drop of whole flows; only the card's grip starts it. The new order shows in the same
+    // frame as the drop (no reload in between, which flashed the old order), the cards slide into it,
+    // and it is saved in the background. Cards don't remount, so open/closed state and unsaved edits stay.
+    const drag = useDragReorder({items: shown, keyOf, box: flowsBox, onMove: order => {
+        // New flows get saved (empty) too, so they can hold their place.
+        const reorder = (records: Records) => {
+            let next = records
+            for (const draft of added) {
+                next = {...next, ...applyEditor(next, draft.url, draft.id, {name: draft.name, steps: [], enabled: true, created: draft.created})}
+            }
+            return {...next, ...reorderFlows(next, order)}
+        }
+        setRecords(r => ({...r, data: reorder(r!.data!)}))
+        setDrafts([])
+        updateRecords(reorder).catch(err => {
+            setError("Couldn't save the new order: " + err.message)
+            load()
+        })
+    }})
+
+    const askClearUrl = () => ask({
+        title: "Clear all flows?",
+        text: <>All {own.length} {plural(own.length, "flow")} for <strong>{url}</strong> will be deleted from every profile. Do you want to continue?</>,
+        label: "Clear all", Icon: IconEraser, run: () => remove(fresh => deleteUrl(fresh, url), setError),
+    })
+
+    // Same as a page load: the saved, enabled flows that match the page, in creation order.
+    // Manual, so it isn't counted against max attempts.
+    async function playAll() {
+        try {
+            const steps = autorunSteps(await store.get(), tabUrl!)
+            if (!steps.length) return setError("No flow with Auto-run on and saved steps to play on this page.")
+            if (await playOnTab(steps, "all") === "busy") return setError("Auto Flow is already recording or playing on this page.")
+            window.close()
+        } catch (err) {
+            setError("Can't play on this page: " + (err as Error).message)
+        }
+    }
+
+    const unsavedCount = shown.filter(f => unsaved[keyOf(f)]).length
+    return (
+        <div className="url-flows">
+            {playing &&
+                <Notice className="playing-notice" color="blue" actionColor="red"
+                        actionLabel="Stop" actionIcon={IconPlayerStopFilled} onAction={onStop!}>
+                    A flow is playing on this page. Stop it to edit, here or from the bar on the page.
+                </Notice>}
+            {/* display: contents, so the bar, the cards and the footer stay the column's own items. */}
+            <fieldset className="lock" disabled={!!playing}>
+            <UrlBar url={url} tabUrl={tabUrl} count={own.length} playingAll={playing === "all"} canAdd={!!data}
+                    onClearAll={askClearUrl} onPlayAll={playAll} onAdd={addFlow} extra={extra}/>
+
+            <Stack ref={flowsBox} className="flows" gap="sm">
+                {(error || records?.error) &&
+                    <StatusLine kind="error">
+                        {error || `Couldn't read the saved records, so editing is off. Reopen to try again. (${records!.error})`}
+                    </StatusLine>}
+                {data && !shown.length &&
+                    <EmptyState title="No flows for this page">Click <strong>Add auto flow</strong> to create one.</EmptyState>}
+                {/* The flows run one after another, top to bottom: an arrow between each two. */}
+                {data && shown.map((flow, i) => [
+                    drag.placeholder(i),
+                    i > 0 && <div key={`arrow:${keyOf(flow)}`} className="flow-arrow" {...drag.arrowProps}><IconArrowDown size={ICON.xl}/></div>,
+                    <Group key={`${loadCount}:${keyOf(flow)}`} {...drag.itemProps(i, keyOf(flow))} gap={8} align="flex-start" wrap="nowrap"
+                           className={"flow-row" + (drag.dragging === keyOf(flow) ? " dragging" : "")}>
+                        <Paper withBorder radius="md" p={SPACE.cardP} bg="white" flex={1} miw={0}>
+                            <FlowCard flow={flow} data={data} tabUrl={tabUrl} isNew={drafts.includes(flow)} showUrl={flow.url !== url}
+                                      playing={playing === keyOf(flow)}
+                                      autoSave={autoSave} unsaved={added.includes(flow)} saveAllTick={saveAll}
+                                      fix={loadCount === 1 && fix?.url === flow.url && fix.id === flow.id ? fix : null}
+                                      onSaved={written => setRecords({data: written})}
+                                      onDirtyChange={dirty => setUnsaved(u => !!u[keyOf(flow)] === dirty ? u : {...u, [keyOf(flow)]: dirty})}
+                                      grip={canDrag &&
+                                          // Inside the card's header, left of the chevron; it makes the whole row draggable.
+                                          <Box className="flow-grip" title="Drag to change the run order" data-no-toggle {...drag.gripProps}>
+                                              <IconGripVertical size={ICON.lg}/>
+                                          </Box>}
+                                      initiallyOpen={openCards.current[keyOf(flow)] ??
+                                          (drafts.includes(flow) || (openFlow ? openFlow.url === flow.url && openFlow.id === flow.id : i === 0))}
+                                      onOpenChange={open => { openCards.current[keyOf(flow)] = open }}
+                                      onDeleted={() => removeFlow(flow)}/>
+                        </Paper>
+                    </Group>,
+                ])}
+                {drag.placeholder(shown.length)}
+            </Stack>
+
+            {/* Auto save off: Save all, for every card with changes (new flows included). */}
+            {autoSave === false && unsavedCount > 0 &&
+                <Group className="url-footer" justify="space-between" wrap="nowrap" gap="md">
+                    <Text size="sm" c="dimmed">{unsavedCount} unsaved {plural(unsavedCount, "flow")}</Text>
+                    <Button leftSection={<IconDeviceFloppy size={ICON.md}/>} disabled={!shown.length}
+                            onClick={() => setSaveAll(n => n + 1)}>
+                        Save all
+                    </Button>
+                </Group>}
+            </fieldset>
+
+            {confirmDialog}
+        </div>
+    )
+}

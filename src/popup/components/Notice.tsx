@@ -1,4 +1,5 @@
-import type {ComponentType, ReactNode} from "react"
+import type {ReactNode} from "react"
+import type {TablerIcon} from "@tabler/icons-react"
 import {Alert, Button, Group, Text} from "@mantine/core"
 import type {MantineColor} from "@mantine/core"
 import {ICON, SPACE} from "../theme.ts"
@@ -12,7 +13,7 @@ interface NoticeProps {
     children: ReactNode
     /** The button on the right: its label, icon and click. */
     actionLabel: string
-    actionIcon: ComponentType<{size?: number}>
+    actionIcon: TablerIcon
     onAction: () => void
     actionColor?: MantineColor
     disabled?: boolean

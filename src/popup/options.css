@@ -18,7 +18,7 @@ body:not(.popup) .app-header { position: sticky; top: 0; z-index: 3; }
 /* Save all (auto save off): stays at the bottom while the cards scroll, like the bar on top. */
 .url-footer { flex: none; padding: 12px var(--af-page-px); background: var(--mantine-color-white);
               border-top: 1px solid var(--mantine-color-gray-3); }
-/* No reserved gutter: useScrollbarPadding (UrlFlows.jsx) takes the scrollbar's width off the right
+/* No reserved gutter: useScrollbarPadding (hooks/) takes the scrollbar's width off the right
    padding while it shows, so there is no empty strip without scrolling and no jump when it appears. */
 .flows { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--af-page-px);
          box-sizing: border-box; background: var(--af-page-bg); }

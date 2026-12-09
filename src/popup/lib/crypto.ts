@@ -1,4 +1,4 @@
-// Encrypted export files: the whole records object is encrypted with AES-GCM under a key
+// Encrypted export files (the records page's Export and Import; runs there and under node): the whole records object is encrypted with AES-GCM under a key
 // derived from a passphrase (PBKDF2-SHA-256); only the envelope below is plaintext.
 // WebCrypto only, so it runs in the extension and under node (test/crypto.test.mjs).
 const FORMAT = "auto-flow-export"
@@ -8,20 +8,29 @@ const VERSION = 1
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024
 const MAX_ITERATIONS = 5000000
 
-const toBase64 = bytes => {
+/** What an export file holds: only this envelope is plaintext. */
+export interface ExportFile {
+    format: string
+    version: number
+    kdf: {name: string, hash: string, iterations: number, salt: string}
+    cipher: {name: string, iv: string}
+    data: string
+}
+
+const toBase64 = (bytes: Uint8Array) => {
     let s = ""
     for (const b of bytes) s += String.fromCharCode(b)
     return btoa(s)
 }
-const fromBase64 = text => Uint8Array.from(atob(text), c => c.charCodeAt(0))
+const fromBase64 = (text: string) => Uint8Array.from(atob(text), c => c.charCodeAt(0))
 
-async function deriveKey(passphrase, salt, iterations) {
+async function deriveKey(passphrase: string, salt: Uint8Array<ArrayBuffer>, iterations: number) {
     const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(passphrase), "PBKDF2", false, ["deriveKey"])
     return crypto.subtle.deriveKey({name: "PBKDF2", hash: "SHA-256", salt, iterations}, base,
         {name: "AES-GCM", length: 256}, false, ["encrypt", "decrypt"])
 }
 
-export async function encryptExport(data, passphrase, iterations = 600000) {
+export async function encryptExport(data: unknown, passphrase: string, iterations = 600000): Promise<ExportFile> {
     const salt = crypto.getRandomValues(new Uint8Array(16))
     const iv = crypto.getRandomValues(new Uint8Array(12))
     const key = await deriveKey(passphrase, salt, iterations)
@@ -35,13 +44,14 @@ export async function encryptExport(data, passphrase, iterations = 600000) {
     }
 }
 
-export async function decryptExport(file, passphrase) {
+/** The records in file; throws a message for the user when it can't. file: the parsed JSON, any shape. */
+export async function decryptExport(file: any, passphrase: string): Promise<unknown> {
     if (file?.format !== FORMAT || file.version !== VERSION || file.kdf?.name !== "PBKDF2" || file.kdf.hash !== "SHA-256"
         || file.cipher?.name !== "AES-GCM" || typeof file.data !== "string") throw new Error("Not an Auto Flow export")
     const {iterations} = file.kdf
     if (!Number.isInteger(iterations) || iterations < 1 || iterations > MAX_ITERATIONS) throw new Error("Unsupported export settings")
     if (file.data.length > MAX_IMPORT_BYTES) throw new Error("The file is too large")
-    let plain
+    let plain: ArrayBuffer
     try {
         const key = await deriveKey(passphrase, fromBase64(file.kdf.salt), iterations)
         plain = await crypto.subtle.decrypt({name: "AES-GCM", iv: fromBase64(file.cipher.iv)}, key, fromBase64(file.data))

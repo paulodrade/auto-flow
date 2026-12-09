@@ -1,6 +1,7 @@
 // The question every delete or clear asks first. Runs in the extension pages.
 import {useState} from "react"
-import type {ComponentType, ReactElement, ReactNode} from "react"
+import type {ReactElement, ReactNode} from "react"
+import type {TablerIcon} from "@tabler/icons-react"
 import {Button, Group, Modal, Stack, Text} from "@mantine/core"
 import {ICON} from "../theme.ts"
 
@@ -10,7 +11,7 @@ export interface Confirm {
     text: ReactNode
     /** The confirm button: its label and icon (it is always the danger color). */
     label: string
-    Icon: ComponentType<{size?: number}>
+    Icon: TablerIcon
     /** Runs after the dialog closed. */
     run: () => void
 }

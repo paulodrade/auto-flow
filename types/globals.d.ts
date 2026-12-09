@@ -38,3 +38,6 @@ interface Window {
 
 /** The service worker's script loader (WebWorker lib, which can't be mixed with DOM here). */
 declare function importScripts(...urls: string[]): void
+
+/** Stylesheets the UI imports for Vite to bundle. */
+declare module "*.css"
