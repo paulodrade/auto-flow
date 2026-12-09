@@ -68,7 +68,7 @@ By default, flows live in each profile's `chrome.storage.sync`. The optional loc
 [native messaging host](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging)
 (`native/host.mjs`) that keeps the flows in one JSON file shared by every Chrome profile on the computer:
 
-- Data file: `~/.config/auto-flow/rules.json`, written atomically (temp file + rename).
+- Data file: `~/.config/auto-flow/rules.json` (under your home folder on every OS), written atomically (temp file + rename).
 - **Values are stored unencrypted** in that file (and in the profile's storage), including any value a
   fill step types, such as a password.
 - The first time a profile reaches the host, it merges its own `chrome.storage.sync` flows into the file
@@ -80,16 +80,14 @@ By default, flows live in each profile's `chrome.storage.sync`. The optional loc
 
 ### Requirements
 
-Taken from `native/install.sh` and `native/host.sh`:
-
-- Linux (bash, `sha256sum`, `find`)
-- Node.js (runs the host)
-- `jq` (builds the host manifest and reads the Chrome profiles' preferences)
-- The extension loaded unpacked from this folder (see [Status](#status))
+- Node.js, on Linux, macOS or Windows (it runs both the installer and the host). No other tools are needed.
+- On Windows, [Git for Windows](https://gitforwindows.org) only if you want to run `native/install.sh`
+  from Git Bash; `node native\install.mjs` works from PowerShell or cmd without it.
+- Google Chrome or Chromium.
 
 ### Install
 
-1. Get the code:
+1. Get the code (the extension is loaded unpacked from this folder, or installed from the Web Store):
 
    ```sh
    git clone https://github.com/paulodrade/auto-flow.git
@@ -98,16 +96,34 @@ Taken from `native/install.sh` and `native/host.sh`:
    cd auto-flow
    ```
 
-2. Register the host:
+2. Register the host. Every option works the same on every OS:
+
+   - **Linux / macOS:** `native/install.sh`
+   - **Windows, Git Bash:** `./native/install.sh`
+   - **Windows, PowerShell or cmd:** `node native\install.mjs`
+
+   The installer allows the extension ID derived from this folder's path, the IDs of the unpacked
+   copies it finds in your Chrome profiles, and any ID given with `--id`. For the Chrome Web Store build,
+   pass its ID (shown on the extension's card in `chrome://extensions`, with Developer mode on):
 
    ```sh
-   native/install.sh
+   native/install.sh --id <extension id>
    ```
 
-   It writes `NativeMessagingHosts/com.autoflow.rules.json` into each Chrome user-data-dir it knows
-   (`~/.config/google-chrome` by default) plus any directory passed as an argument, e.g.
-   `native/install.sh ~/.config/chromium`. The manifest allows the extension IDs it finds for this folder.
-   Safe to run again.
+   Where it registers the host:
+
+   | OS | Where |
+   | --- | --- |
+   | Linux | `~/.config/google-chrome/NativeMessagingHosts/com.autoflow.rules.json` and `~/.config/chromium/…` |
+   | macOS | `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.autoflow.rules.json` and `…/Chromium/…` |
+   | Windows | `native\com.autoflow.rules.json`, pointed to by `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.autoflow.rules` and `HKCU\Software\Chromium\NativeMessagingHosts\com.autoflow.rules` |
+
+   On Linux and macOS a browser whose folder doesn't exist is skipped. A Chrome started with
+   `--user-data-dir` needs that folder passed as an argument, e.g. `native/install.sh ~/chrome-test`
+   (on Windows the registry covers every user-data-dir, so extra folders are only searched for IDs).
+   It also writes `native/node-path` (and on Windows `native/host.bat`), so Chrome can start the host
+   with its bare environment. `--dry-run` prints all of this without writing anything. Safe to run again;
+   run it again after moving the folder or updating Node.
 
 3. Restart Chrome.
 4. In the extension, open **Settings → Share flows between profiles** and turn on the switch. This asks
@@ -117,25 +133,28 @@ Taken from `native/install.sh` and `native/host.sh`:
 Turning the switch off removes the permission; that profile goes back to its own storage. The next time
 it is turned on, the profile's flows are merged into the file again.
 
+The shared data file is `.config/auto-flow/rules.json` in your home folder on every OS
+(`C:\Users\<you>\.config\auto-flow\rules.json` on Windows).
+
 ### Uninstall
 
 1. Turn off **Share flows between profiles** in Settings (in every profile that uses it).
-2. Delete the host manifest from each user-data-dir it was installed into:
+2. Remove the host registration (manifests, and on Windows the registry keys), passing the same extra
+   user-data-dirs you installed into:
 
-   ```sh
-   rm ~/.config/google-chrome/NativeMessagingHosts/com.autoflow.rules.json
-   ```
+   - **Linux / macOS:** `native/install.sh --uninstall`
+   - **Windows, Git Bash:** `./native/install.sh --uninstall`
+   - **Windows, PowerShell or cmd:** `node native\install.mjs --uninstall`
 
-3. Optionally delete the shared data file `~/.config/auto-flow/rules.json` (export your flows first if
-   you want to keep them).
+3. The shared data file is left in place and the uninstaller prints where it is. Delete it yourself if you
+   don't need it (export your flows first if you want to keep them).
 
 ### Status
 
-- Only a Linux installer exists. Windows and macOS installers are not available yet.
-- `install.sh` derives the allowed extension ID from the unpacked folder's path, so it covers unpacked
-  installs only, and its default list of user-data-dirs also includes a few machine-specific folders.
-- `native/host.sh` starts Node by an absolute path; edit it to point at your `node` binary
-  (Chrome starts the host with a bare environment, so `PATH` from nvm or similar isn't available).
+- Tested on Linux; macOS and Windows not yet tested on real machines.
+- On Windows the ID derived from the folder's path follows Chromium's rule (UTF-16 path, upper-case drive
+  letter) but is untested; if Test again fails there, pass the ID shown in `chrome://extensions` with `--id`.
+- The Chrome Web Store ID is not built in yet: until it is, the store build needs `--id`.
 
 ## Development
 
@@ -157,10 +176,11 @@ src/
     crypto.js          Encrypted export format (WebCrypto)
 native/
   host.mjs             Native messaging host (shared rules file)
-  host.sh              Launcher Chrome runs
-  install.sh           Registers the host in Chrome user-data-dirs
+  host.sh              Launcher Chrome runs on Linux/macOS (Windows gets a generated host.bat)
+  install.mjs          Registers the host with Chrome/Chromium on Linux, macOS and Windows
+  install.sh           Checks for node and runs install.mjs
   test-host.mjs        Host self-test
-test/                  Node tests: records/store, storage compatibility, worker routing, manifest paths, export crypto
+test/                  Node tests: records/store, storage compatibility, worker routing, manifest paths, export crypto, installer
 images/                Icons
 ui/                    Build output (git-ignored)
 ```
@@ -186,8 +206,8 @@ node native/test-host.mjs       # runs the host against a throwaway HOME (never 
 - UI changes (`src/popup/`): rebuild (or keep `npm run watch` running), then reopen the popup.
 - Content scripts, service worker or `manifest.json`: click the reload icon on the extension's card in
   `chrome://extensions`, then reload the pages you test on.
-- Keep the unpacked folder at the same path: on Linux the extension ID is derived from it, and the native
-  host's manifest allows only those IDs.
+- Keep the unpacked folder at the same path: the extension ID is derived from it, and the native host's
+  manifest allows only the IDs it was installed with.
 
 ## Privacy
 
