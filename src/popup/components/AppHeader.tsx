@@ -35,7 +35,7 @@ interface AppHeaderProps {
     onAction?: (action: RecordsAction) => void
 }
 
-/** Icon and name, the Auto save switch, and the "more" menu (records page) or a gear (popup). */
+/** Icon and name, the Auto save switch and the "more" menu (a short one in the popup). */
 export default function AppHeader({isPopup = false, locked = false, page, onAction = openRecords}: AppHeaderProps) {
     const [autoSave, setAutoSave] = useAutoSave()
     const [paused, setPaused] = usePausedAll()
@@ -54,38 +54,35 @@ export default function AppHeader({isPopup = false, locked = false, page, onActi
                             onChange={e => setAutoSave(e.currentTarget.checked)}/>
                 </Box>
             </Tooltip>
-            {/* The popup is too short for the menu (it got cut off): a gear opens the records page,
-                which has the full menu. */}
-            {isPopup
-                ? <ActionIcon color="gray" aria-label="Open the Auto Flow page" title="Open the Auto Flow page (all records, settings, export…)"
-                              onClick={() => onAction("records")}>
-                    <IconSettings size={ICON.lg}/>
-                </ActionIcon>
-                : <Menu position="bottom-end" withinPortal>
+            <Menu position="bottom-end" withinPortal>
                 <Menu.Target>
                     <ActionIcon color="gray" aria-label="More" title="More">
                         <IconDotsVertical size={ICON.lg}/>
                     </ActionIcon>
                 </Menu.Target>
                 <Menu.Dropdown>
-                    {page !== "records" && <>
+                    {page !== "records" &&
                         <Menu.Item leftSection={<IconListDetails size={ICON.md}/>} onClick={() => onAction("records")}>
-                            All records
-                        </Menu.Item>
-                        <Menu.Divider/>
-                    </>}
+                            {isPopup ? "Manage all records" : "All records"}
+                        </Menu.Item>}
                     <Menu.Item leftSection={paused ? <IconPlayerPlayFilled size={ICON.md}/> : <IconPlayerPauseFilled size={ICON.md}/>}
                                disabled={paused === null || locked} onClick={() => setPaused(!paused)}>
                         {paused ? "Resume auto-runs" : "Pause all auto-runs"}
                     </Menu.Item>
-                    <Menu.Divider/>
-                    <Menu.Item leftSection={<IconDownload size={ICON.md}/>} disabled={locked} onClick={() => onAction("export")}>Export…</Menu.Item>
-                    <Menu.Item leftSection={<IconUpload size={ICON.md}/>} disabled={locked} onClick={() => onAction("import")}>Import…</Menu.Item>
-                    <Menu.Divider/>
-                    {PAGES.filter(p => p.page !== page).map(({page, label, Icon}) =>
-                        <Menu.Item key={page} leftSection={<Icon size={ICON.md}/>} onClick={() => onAction(page)}>{label}</Menu.Item>)}
+                    {/* The popup is too short for the full menu (it got cut off): it keeps three items,
+                        and Settings opens the records page, where Export, Import, Help and About live. */}
+                    {isPopup
+                        ? <Menu.Item leftSection={<IconSettings size={ICON.md}/>} onClick={() => onAction("settings")}>Settings</Menu.Item>
+                        : <>
+                            <Menu.Divider/>
+                            <Menu.Item leftSection={<IconDownload size={ICON.md}/>} disabled={locked} onClick={() => onAction("export")}>Export…</Menu.Item>
+                            <Menu.Item leftSection={<IconUpload size={ICON.md}/>} disabled={locked} onClick={() => onAction("import")}>Import…</Menu.Item>
+                            <Menu.Divider/>
+                            {PAGES.filter(p => p.page !== page).map(({page, label, Icon}) =>
+                                <Menu.Item key={page} leftSection={<Icon size={ICON.md}/>} onClick={() => onAction(page)}>{label}</Menu.Item>)}
+                        </>}
                 </Menu.Dropdown>
-            </Menu>}
+            </Menu>
             </Group>
         </Group>
     )
