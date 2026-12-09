@@ -241,14 +241,6 @@ function RecordsPage() {
                             </Group>
                         </Paper>
                     ))}
-                    <Paper withBorder p="md" bg="white">
-                        <Text size="lg">
-                            Configure a list of URLs prefixes and associated elements (defined via CSS selectors) that
-                            you always want to click when a page loads. E.g. if you always use the "Sign in
-                            with Google" button on VRBO, you would add a rule for <code>https://www.vrbo.com</code> to
-                            look for the selector <code>btn#googleSocial</code>.
-                        </Text>
-                    </Paper>
                 </Stack>}
             </Container>
 
