@@ -1,7 +1,9 @@
 // Every file the extension loads by path exists: the ones in manifest.json, the ones injected
 // with executeScript({files: [...]}) and the service worker's importScripts. A moved or renamed
-// script otherwise only fails in Chrome. Usage: node --test test/manifest.test.mjs
+// script otherwise only fails in Chrome. npm run package also checks the zip it just made
+// (CHECK_PACKAGE=1; skipped otherwise, since a later build makes an old zip stale). Usage: node --test test/manifest.test.mjs
 import {test} from "node:test"
+import {execFileSync} from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
 import assert from "node:assert/strict"
@@ -38,4 +40,16 @@ test("every file the manifest and the scripts load exists", () => {
     assert.ok(files.includes("src/store.js"), "found the importScripts list")
     // ui/ is the build output (npm run build); the package check makes sure it is in the zip.
     assert.deepEqual(files.filter(f => !f.startsWith("ui/") && !exists(f)), [])
+})
+
+const zip = path.join(root, "auto-flow.zip")
+test("the package holds what the extension loads and nothing else", {skip: !process.env.CHECK_PACKAGE && "run by npm run package"}, () => {
+    const listed = execFileSync("unzip", ["-Z1", zip], {encoding: "utf8"}).split("\n").filter(f => f && !f.endsWith("/"))
+    const missing = referencedFiles().map(f => f.split("?")[0]).filter(f => !listed.includes(f))
+    assert.deepEqual(missing, [])
+    const built = fs.readdirSync(path.join(root, "ui"), {recursive: true})
+        .map(f => path.join("ui", f)).filter(f => fs.statSync(path.join(root, f)).isFile())
+    assert.deepEqual(built.filter(f => !listed.includes(f)), [], "the whole built UI")
+    const allowed = /^(manifest\.json|ui\/.+|images\/icon-(16|48|128)\.png|src\/[^/]+\.js)$/
+    assert.deepEqual(listed.filter(f => !allowed.test(f)), [], "no sources, tests or docs")
 })

@@ -5,6 +5,7 @@
   "scripts": {
     "build": "vite build",
     "watch": "vite build --watch",
+    "package": "vite build && rm -f auto-flow.zip && zip -qr auto-flow.zip manifest.json ui images/icon-16.png images/icon-48.png images/icon-128.png src -x 'src/popup/*' && CHECK_PACKAGE=1 node --test test/manifest.test.mjs",
     "test": "node --test \"test/*.test.mjs\" && node native/test-host.mjs"
   },
   "dependencies": {

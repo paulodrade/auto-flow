@@ -3,3 +3,5 @@ node_modules/
 ui/
 # Written by native/install.sh: this machine's node path.
 native/node-path
+# The Web Store package: written by "npm run package".
+auto-flow.zip
