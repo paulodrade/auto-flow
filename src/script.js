@@ -5,7 +5,7 @@
 // pages opened before the extension loaded, without redeclaring anything.
 // Loaded after records-data.js (defaultSettings), overlay.js (the bar and step rows) and selector.js.
 if (!globalThis.autoFlowRun) {
-    const {bar: openBar, toast, clock, stepRow, textButton, plural, COLORS, LIST} = globalThis.autoFlowOverlay
+    const {bar: openBar, toast, clock, stepRow, textButton, plural, reducedMotion, COLORS, LIST} = globalThis.autoFlowOverlay
     // A disabled element swallows click() without dispatching an event at all.
     // aria-busy means the page is already working on it.
     function isClickable(element) {
@@ -78,10 +78,12 @@ if (!globalThis.autoFlowRun) {
     // A failed step keeps its timer where it stopped and shows its error under the row.
     function stepList(parent, rules) {
         const {visible: VISIBLE} = LIST
+        // The list slides to the current step, unless the system asks for less motion.
+        const slide = reducedMotion() ? "" : ".25s ease"
         const view = document.createElement("div")
-        view.style.cssText = `overflow:hidden;transition:height .25s ease;font:${LIST.font};color:${COLORS.list}`
+        view.style.cssText = `overflow:hidden;transition:height ${slide};font:${LIST.font};color:${COLORS.list}`
         const track = document.createElement("div")
-        track.style.cssText = "position:relative;transition:transform .25s ease"
+        track.style.cssText = `position:relative;transition:transform ${slide}`
         const MARK = {pending: "·", running: "▶", done: "✓", skipped: "✗", error: "!"}
         const COLOR = {pending: COLORS.pending, running: COLORS.text, done: COLORS.done, skipped: COLORS.wait, error: COLORS.error}
         const rows = rules.map(({action, selector}, i) => {

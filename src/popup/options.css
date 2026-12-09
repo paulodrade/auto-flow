@@ -29,8 +29,10 @@ body:not(.popup) .app-header { position: sticky; top: 0; z-index: 3; }
 .url-row { cursor: pointer; }
 .url-row:hover, .url-row:focus-visible { border-color: var(--mantine-color-blue-4); }
 
-/* The header area of a card toggles it open; its controls keep their own clicks. */
+/* The header area of a card toggles it open; its controls keep their own clicks. The chevron is
+   the expand button, for the keyboard and screen readers. */
 .flow-header { cursor: pointer; }
+.flow-toggle { display: flex; flex: none; border-radius: var(--mantine-radius-sm); }
 .chevron { transition: transform 150ms ease; color: var(--mantine-color-gray-6); flex: none; }
 .chevron.open { transform: rotate(90deg); }
 .site-title { display: block; white-space: nowrap; overflow: hidden; }
@@ -70,6 +72,8 @@ body:not(.popup) .app-header { position: sticky; top: 0; z-index: 3; }
              display: flex; align-items: center; justify-content: center;
              color: var(--mantine-color-gray-5); cursor: grab; flex: none; }
 .flow-grip:hover { background: var(--mantine-color-gray-1); color: var(--mantine-color-gray-7); }
+/* The grips take the keyboard focus (Alt+Arrow keys move the item): the same ring as Mantine's controls. */
+.drag:focus-visible, .flow-grip:focus-visible { outline: 2px solid var(--mantine-primary-color-filled); outline-offset: 2px; }
 /* The dragged flow card fades in place; the placeholder shows where it will land. */
 .flow-row.dragging { opacity: .4; transition: opacity .15s; }
 .flow-drop { height: 56px; animation: flow-drop-open .15s ease-out; overflow: hidden; display: flex; align-items: center; justify-content: center; border-radius: var(--mantine-radius-md);
@@ -91,6 +95,15 @@ body:not(.popup) .app-header { position: sticky; top: 0; z-index: 3; }
 /* The "a flow is playing" and "auto-runs are paused" notices under the app header. */
 .paused-notice { flex: none; border-bottom: 1px solid var(--mantine-color-yellow-3); }
 .playing-notice { flex: none; border-bottom: 1px solid var(--mantine-color-blue-2); }
+/* Read by screen readers only (the keyboard reorder's announcements). */
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+                   clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+/* Less motion when the system asks for it: no sliding chevron, no fades, no opening placeholder
+   (useDragReorder skips its slides too). */
+@media (prefers-reduced-motion: reduce) {
+    .chevron, .option.dragging, .flow-row.dragging { transition: none; }
+    .flow-drop, .saved-status { animation: none; }
+}
 /* The drag image of a step (built on drag start, off screen): lifted like a card. Its frame is
    transparent room for the shadow; the frame and the copy's padding come from GHOST (useDragReorder). */
 .drag-ghost { position: fixed; top: -2000px; left: -2000px; pointer-events: none; }

@@ -28,6 +28,7 @@ declare var autoFlowSelector: { count(selector: string): number; unique(selector
 declare var autoFlowOverlay: {
     COLORS: Record<string, string>
     LIST: { row: number; visible: number; font: string }
+    reducedMotion(): boolean
     plural(n: number, word: string): string
     clock(ms: number): string
     toast(text: string, ms?: number): HTMLElement

@@ -1,6 +1,6 @@
 // A flow card's header: what the card shows open or closed. Runs in the popup and the URL modal.
 import type {MouseEvent, ReactNode} from "react"
-import {ActionIcon, Box, Group, NumberInput, Stack, Switch, Text, TextInput, Tooltip} from "@mantine/core"
+import {ActionIcon, Box, Group, NumberInput, Stack, Switch, Text, TextInput, Tooltip, UnstyledButton} from "@mantine/core"
 import {IconChevronRight, IconPlayerPlayFilled, IconPlayerRecordFilled, IconPlus, IconTrash} from "@tabler/icons-react"
 import SiteTitle from "../SiteTitle.tsx"
 import {plural} from "../../lib/text.ts"
@@ -12,6 +12,8 @@ interface FlowHeaderProps {
     editor: FlowEditor
     url: PageKey
     open: boolean
+    /** The id of the card's collapsible body, which the expand button controls. */
+    bodyId: string
     onToggle: () => void
     /** The list's drag grip, left of the chevron. */
     grip: ReactNode
@@ -30,7 +32,7 @@ interface FlowHeaderProps {
 
 /** [grip] | chevron | Auto-run switch | name (+ URL), then the step count and the card's actions:
  * Play and Delete while closed; max attempts, Add step and Record while open. */
-export default function FlowHeader({editor, url, open, onToggle, grip, showUrl, canPlay, playing, canRecord, onPlay, onDelete, onAddStep, onRecord}: FlowHeaderProps) {
+export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, showUrl, canPlay, playing, canRecord, onPlay, onDelete, onAddStep, onRecord}: FlowHeaderProps) {
     const {name, setName, nameToSave, enabled, setEnabled, attempts, setAttempts, attemptsChanged, setAttemptsChanged, origin, rows, touch, flush, warn} = editor
     // The header area itself opens and closes the card; its controls keep their own clicks.
     function onHeaderClick(e: MouseEvent) {
@@ -42,7 +44,11 @@ export default function FlowHeader({editor, url, open, onToggle, grip, showUrl, 
         <Group className="flow-header" justify="space-between" wrap="nowrap" gap={40} onClick={onHeaderClick}>
             <Group gap={8} wrap="nowrap" align="center" flex={1} miw={0}>
                     {grip}
-                    <IconChevronRight size={ICON.lg} className={"chevron" + (open ? " open" : "")}/>
+                    {/* The header itself toggles on click; this is the same for the keyboard and screen readers. */}
+                    <UnstyledButton className="flow-toggle" aria-expanded={open} aria-controls={bodyId}
+                                    aria-label={open ? "Collapse flow" : "Expand flow"} onClick={onToggle}>
+                        <IconChevronRight size={ICON.lg} className={"chevron" + (open ? " open" : "")}/>
+                    </UnstyledButton>
                     {/* No visible label: the tooltip says what it does, like the icon buttons. */}
                     <Tooltip {...MULTILINE_TOOLTIP} label={enabled
                         ? "Auto-run on: this flow runs by itself when the page loads."

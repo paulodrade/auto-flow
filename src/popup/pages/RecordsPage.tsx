@@ -77,7 +77,7 @@ export default function RecordsPage() {
                 {page === "records" &&
                 <Stack gap="sm">
                     <Text fw={700} size="lg">All records</Text>
-                    {notice && <Text c="green" fw={700} size="sm">{notice}</Text>}
+                    {notice && <Text c="green" fw={700} size="sm" role="status">{notice}</Text>}
                     {records?.error &&
                         <StatusLine kind="error">
                             Couldn't read the saved records. Reload the page to try again. ({records.error})

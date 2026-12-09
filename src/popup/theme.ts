@@ -32,6 +32,7 @@ const record: MantineColorsTuple = [red[0], red[1], red[2], red[3], red[4], red[
 // The whole font scale one step smaller than Mantine's (md 16 -> 14, sm 14 -> 12) so more fits in the popup.
 export const theme = createTheme({
     primaryColor: "blue",
+    respectReducedMotion: true, // Collapse, Modal and Tooltip skip their transitions when the system asks for less motion
     colors: {danger: red, record},
     fontSizes: {xs: rem(10), sm: rem(12), md: rem(14), lg: rem(16), xl: rem(18)},
     components: {

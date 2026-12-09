@@ -81,7 +81,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
     // Drag-and-drop of whole flows; only the card's grip starts it. The new order shows in the same
     // frame as the drop (no reload in between, which flashed the old order), the cards slide into it,
     // and it is saved in the background. Cards don't remount, so open/closed state and unsaved edits stay.
-    const drag = useDragReorder({items: shown, keyOf, box: flowsBox, onMove: order => {
+    const drag = useDragReorder({items: shown, keyOf, box: flowsBox, noun: "Flow", onMove: order => {
         // New flows get saved (empty) too, so they can hold their place.
         const reorder = (records: Records) => {
             let next = records
@@ -152,7 +152,8 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                                       onDirtyChange={dirty => setUnsaved(u => !!u[keyOf(flow)] === dirty ? u : {...u, [keyOf(flow)]: dirty})}
                                       grip={canDrag &&
                                           // Inside the card's header, left of the chevron; it makes the whole row draggable.
-                                          <Box className="flow-grip" title="Drag to change the run order" data-no-toggle {...drag.gripProps}>
+                                          <Box className="flow-grip" title="Drag to change the run order" data-no-toggle {...drag.gripProps}
+                                               aria-label="Move flow (Alt+Arrow Up or Down)">
                                               <IconGripVertical size={ICON.lg}/>
                                           </Box>}
                                       initiallyOpen={openCards.current[keyOf(flow)] ??

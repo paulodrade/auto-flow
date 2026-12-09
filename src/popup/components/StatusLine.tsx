@@ -22,11 +22,13 @@ interface StatusLineProps {
     children: ReactNode
 }
 
-/** An icon and a short colored message: feedback after an action, or a state. */
+/** An icon and a short colored message: feedback after an action, or a state. Screen readers read it
+ * when it shows: errors at once (alert), the rest when idle (status). */
 export default function StatusLine({kind, children}: StatusLineProps) {
     const {Icon, color} = KINDS[kind]
     return (
         <Group className={"status-line" + (kind === "saved" ? " saved-status" : "")} gap={8} wrap="nowrap"
+               role={kind === "error" ? "alert" : "status"}
                fz="sm" lh="sm" fw={kind === "saved" ? 400 : 700} c={color}>
             <Icon size={ICON.lg}/>
             {children}

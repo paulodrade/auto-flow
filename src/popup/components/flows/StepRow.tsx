@@ -34,7 +34,7 @@ export default function StepRow({row, dragProps, gripProps, canPick, onChange, o
                 (Action and Delay never show an error), so they stay level with its input. */}
             <Group gap={SPACE.cardP} align="flex-end" wrap="nowrap">
                 {gripProps &&
-                    <div className="drag" title="Drag to reorder" aria-label="Drag to reorder" {...gripProps}>
+                    <div className="drag" title="Drag to reorder" {...gripProps} aria-label="Move step (Alt+Arrow Up or Down)">
                         <IconGripVertical size={ICON.lg}/>
                     </div>}
             <NativeSelect label="Action" w={90} value={row.action}

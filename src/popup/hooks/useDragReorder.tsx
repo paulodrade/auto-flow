@@ -3,9 +3,12 @@
 // fades it), and a placeholder marks where it would land; on drop the items slide from where they
 // were into the new order (FLIP) and the arrows between them fade back in. What a move means (save
 // at once, or edit the flow) is up to the caller's onMove.
-import {useId, useLayoutEffect, useRef, useState} from "react"
-import type {DragEvent, MouseEvent, ReactNode, RefObject} from "react"
+// The keyboard does the same: Alt+ArrowUp / Alt+ArrowDown on a focused grip moves its item one place,
+// keeps the focus on that grip and says the new position to screen readers.
+import {useId, useLayoutEffect, useMemo, useRef, useState} from "react"
+import type {DragEvent, KeyboardEvent, MouseEvent, ReactNode, RefObject} from "react"
 import {dropIndex, moveItem, slotAt} from "../lib/reorder.ts"
+import {reducedMotion} from "../lib/motion.ts"
 
 // The drag image of a lifted item (ghost): a transparent frame around it, room for the shadow,
 // and its own padding (.drag-ghost in options.css draws the rest).
@@ -21,9 +24,24 @@ interface DragReorderOptions<T> {
     /** Inside another draggable list: its drag start stops here, so the outer list doesn't see it,
      * and the dragged item is drawn lifted like a card (ghost image). */
     nested?: boolean
+    /** What an item is, for the keyboard move's announcement ("Step moved to position 2 of 3"). */
+    noun: string
 }
 
-export function useDragReorder<T>({items, keyOf, box, onMove, nested = false}: DragReorderOptions<T>) {
+// One polite live region for the whole page, made on first use: the moves are announced there.
+function announce(text: string) {
+    let live = document.getElementById("af-live")
+    if (!live) {
+        live = document.createElement("div")
+        live.id = "af-live"
+        live.className = "visually-hidden"
+        live.setAttribute("role", "status")
+        document.body.append(live)
+    }
+    live.textContent = text
+}
+
+export function useDragReorder<T>({items, keyOf, box, onMove, nested = false, noun}: DragReorderOptions<T>) {
     // A list's own items, placeholder and arrows; the id keeps a card's steps apart from the cards.
     const id = useId()
     const [drag, setDrag] = useState<{key: string, at: number | null} | null>(null)
@@ -31,6 +49,11 @@ export function useDragReorder<T>({items, keyOf, box, onMove, nested = false}: D
     // slides from there to its new place instead of jumping.
     const before = useRef<Record<string, number> | null>(null)
     const [flip, setFlip] = useState(0)
+    // The item moved with the keyboard, whose grip gets the focus back once it is in its new place.
+    const refocus = useRef<string | null>(null)
+    // The grip's handlers read these, so they stay the same functions from render to render.
+    const latest = useRef({items, keyOf, onMove})
+    latest.current = {items, keyOf, onMove}
 
     const from = drag ? items.findIndex(item => keyOf(item) === drag.key) : -1
     const dropAt = drag ? dropIndex(drag.at, from) : null
@@ -53,6 +76,11 @@ export function useDragReorder<T>({items, keyOf, box, onMove, nested = false}: D
         const tops = before.current
         if (!tops || !box.current) return
         before.current = null
+        const key = refocus.current
+        refocus.current = null
+        if (key !== null) all("data-drag-item").find(el => el.dataset.dragKey === key)
+            ?.querySelector<HTMLElement>(`[data-drag-grip="${id}"]`)?.focus()
+        if (reducedMotion()) return
         for (const el of all("data-drag-item")) {
             const dy = tops[el.dataset.dragKey!] - el.getBoundingClientRect().top
             if (dy) el.animate([{transform: `translateY(${dy}px)`}, {transform: "none"}],
@@ -90,10 +118,37 @@ export function useDragReorder<T>({items, keyOf, box, onMove, nested = false}: D
         setDrag({key, at: null})
     }
 
-    // The grip makes its item draggable while it is held.
-    const setDraggable = (e: MouseEvent<HTMLElement>, on: boolean) => {
-        e.currentTarget.closest<HTMLElement>(`[data-drag-item="${id}"]`)!.draggable = on
-    }
+    // The grip's props: it makes its item draggable while it is held, and moves it with Alt+Arrow keys.
+    // Not while the list is locked (a disabled fieldset around it: a flow plays).
+    const gripProps = useMemo(() => {
+        const itemOf = (el: HTMLElement) => el.closest<HTMLElement>(`[data-drag-item="${id}"]`)!
+        const setDraggable = (e: MouseEvent<HTMLElement>, on: boolean) => { itemOf(e.currentTarget).draggable = on }
+        return {
+            "data-drag-grip": id,
+            tabIndex: 0,
+            role: "button",
+            "aria-keyshortcuts": "Alt+ArrowUp Alt+ArrowDown",
+            onMouseDown: (e: MouseEvent<HTMLElement>) => setDraggable(e, true),
+            onMouseUp: (e: MouseEvent<HTMLElement>) => setDraggable(e, false),
+            onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
+                if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return
+                e.preventDefault()
+                e.stopPropagation()
+                if (e.currentTarget.closest("fieldset:disabled")) return
+                const {items, keyOf, onMove} = latest.current
+                const key = itemOf(e.currentTarget).dataset.dragKey!
+                const from = items.findIndex(item => keyOf(item) === key)
+                const to = from + (e.key === "ArrowUp" ? -1 : 1)
+                if (from < 0 || to < 0 || to >= items.length) return
+                before.current = Object.fromEntries([...box.current!.querySelectorAll<HTMLElement>(`[data-drag-item="${id}"]`)]
+                    .map(el => [el.dataset.dragKey!, el.getBoundingClientRect().top]))
+                refocus.current = key
+                onMove(moveItem(items, from, to > from ? to + 1 : to))
+                setFlip(n => n + 1)
+                announce(`${noun} moved to position ${to + 1} of ${items.length}`)
+            },
+        }
+    }, [id, box, noun])
 
     return {
         /** The key of the item being dragged, or null. */
@@ -117,11 +172,8 @@ export function useDragReorder<T>({items, keyOf, box, onMove, nested = false}: D
                 setDrag(null)
             },
         }),
-        /** Spread on an item's grip. */
-        gripProps: {
-            onMouseDown: (e: MouseEvent<HTMLElement>) => setDraggable(e, true),
-            onMouseUp: (e: MouseEvent<HTMLElement>) => setDraggable(e, false),
-        },
+        /** Spread on an item's grip (the same object on every render); the caller adds its aria-label. */
+        gripProps,
         /** Spread on the arrows between the items, which fade in after a drop. */
         arrowProps: {"data-drag-arrow": id},
         /** The placeholder when the drop would land in slot at (0: before the first item), else null.

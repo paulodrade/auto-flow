@@ -1,7 +1,7 @@
 // One flow (a page can have several) as an accordion card: header, steps, footer. The URL screen
 // (UrlFlows) renders one per flow, in the popup and in the records page's modal. Without tabUrl (the
 // modal) Target, Record and Play are hidden, since they work on the tab under the popup.
-import {useEffect, useRef, useState} from "react"
+import {useEffect, useId, useRef, useState} from "react"
 import type {ReactNode} from "react"
 import {Collapse, Stack} from "@mantine/core"
 import {IconArrowDown, IconEraser, IconPlayerRecordFilled, IconTrash} from "@tabler/icons-react"
@@ -19,6 +19,7 @@ import {plural} from "../../lib/text.ts"
 import {useDragReorder} from "../../hooks/useDragReorder.tsx"
 import {useFlowEditor} from "../../hooks/useFlowEditor.ts"
 import type {FlowEditorOptions} from "../../hooks/useFlowEditor.ts"
+import {reducedMotion} from "../../lib/motion.ts"
 import {ICON, SPACE} from "../../theme.ts"
 
 interface FlowCardProps extends Omit<FlowEditorOptions, "reveal"> {
@@ -40,19 +41,20 @@ export default function FlowCard({initiallyOpen, onOpenChange, isNew, showUrl, g
     const root = useRef<HTMLDivElement>(null)
     const stepsBox = useRef<HTMLDivElement>(null)
     const [open, setOpen] = useState(!!initiallyOpen)
+    const bodyId = useId() // the expand button's aria-controls
     const editor = useFlowEditor({...options, reveal: () => setOpen(true)})
     const {rows, setRows, name, autoSave, dirty, touch, update, save, flush, saveNow, checkUnique, flowTarget, error, warn} = editor
     const [ask, confirmDialog] = useConfirm()
     useEffect(() => { onOpenChange?.(open) }, [open])
     // A flow just added shows up at the end of the page: bring it into view.
     useEffect(() => {
-        if (isNew) root.current!.scrollIntoView({behavior: "smooth", block: "nearest"})
+        if (isNew) root.current!.scrollIntoView({behavior: reducedMotion() ? "auto" : "smooth", block: "nearest"})
     }, [isNew])
     // A failed step: bring it into view once the card has opened.
     useEffect(() => {
         if (!fix) return
         const timer = setTimeout(() => root.current!.querySelectorAll("[data-step-row]")[fix.index]
-            ?.scrollIntoView({behavior: "smooth", block: "center"}), 250)
+            ?.scrollIntoView({behavior: reducedMotion() ? "auto" : "smooth", block: "center"}), 250)
         return () => clearTimeout(timer)
     }, [])
     const steps = rows.length
@@ -152,7 +154,7 @@ export default function FlowCard({initiallyOpen, onOpenChange, isNew, showUrl, g
     }
     // Drag-and-drop reorder within this flow; only the handle starts a drag. A move is an edit,
     // saved at once with auto save.
-    const drag = useDragReorder({items: rows, keyOf: r => String(r.id), box: stepsBox, nested: true, onMove: next => {
+    const drag = useDragReorder({items: rows, keyOf: r => String(r.id), box: stepsBox, nested: true, noun: "Step", onMove: next => {
         setRows(next)
         touch(true)
     }})
@@ -161,12 +163,12 @@ export default function FlowCard({initiallyOpen, onOpenChange, isNew, showUrl, g
     const canPlay = !!tabUrl && rows.some(isComplete) && (autoSave === true || !dirty)
     return (
         <Stack ref={root} gap={0} className={"flow" + (open ? "" : " flow-closed")}>
-            <FlowHeader editor={editor} url={url} open={open} onToggle={() => setOpen(o => !o)} grip={grip} showUrl={showUrl}
+            <FlowHeader editor={editor} url={url} open={open} bodyId={bodyId} onToggle={() => setOpen(o => !o)} grip={grip} showUrl={showUrl}
                         canPlay={canPlay} playing={playing} canRecord={!!tabUrl}
                         onPlay={play} onDelete={askDeleteFlow} onAddStep={addStep} onRecord={askRecord}/>
             {/* The one spacing that can't be a gap: a gap stays even while the Collapse is closed (0px tall),
                 so the space below the header is padding inside it. */}
-            <Collapse in={open}>
+            <Collapse in={open} id={bodyId}>
                 <Stack gap={SPACE.cardP} pt={SPACE.cardP}>
                     <Stack gap={SPACE.cardP} ref={stepsBox}>
                         {!steps &&

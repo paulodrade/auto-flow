@@ -20,6 +20,7 @@ globalThis.autoFlowOverlay = globalThis.autoFlowOverlay || (() => {
         errorBg: "#c92a2a", // red.9: a failed step's box
         accent: "#228be6",  // blue.6: the picker's highlight
         accentBg: "rgba(34,139,230,.15)",
+        focus: "#74c0fc",   // blue.3: the keyboard focus ring, visible on the dark bar
     }
     const FONT = "14px/1.4 system-ui,sans-serif"
     // A dark pill centered at the top of the page, above everything the page has.
@@ -27,6 +28,9 @@ globalThis.autoFlowOverlay = globalThis.autoFlowOverlay || (() => {
         `color:${COLORS.text};font:${FONT};border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,.3)`
     // The step lists under the bar: 4 rows of 22px show at a time.
     const LIST = {row: 22, visible: 4, font: "12px/22px ui-monospace,SFMono-Regular,Menlo,monospace"}
+
+    /** Whether the system asks for less motion: the step list then jumps instead of sliding. */
+    const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 
     /** plural(1, "step") is "step", plural(2, "step") is "steps". */
     const plural = (n, word) => n === 1 ? word : word + "s"
@@ -43,6 +47,7 @@ globalThis.autoFlowOverlay = globalThis.autoFlowOverlay || (() => {
     function toast(text, ms) {
         const el = document.createElement("div")
         el.style.cssText = PILL + ";padding:8px 14px;max-width:90vw;overflow-wrap:anywhere"
+        el.setAttribute("role", "status") // read by screen readers when it shows or changes
         el.textContent = text
         document.documentElement.append(el)
         if (ms) setTimeout(() => el.remove(), ms)
@@ -68,13 +73,24 @@ globalThis.autoFlowOverlay = globalThis.autoFlowOverlay || (() => {
         return svg
     }
 
+    // "all:unset" drops the browser's focus outline too, and the page's CSP may refuse a <style>
+    // element, so the ring is set on the button itself while it has keyboard focus.
+    function focusRing(button) {
+        button.style.outlineOffset = "2px"
+        button.addEventListener("focus", () => {
+            if (button.matches(":focus-visible")) button.style.outline = `2px solid ${COLORS.focus}`
+        })
+        button.addEventListener("blur", () => { button.style.outline = "" })
+        return button
+    }
+
     /** A text button; css: its colors, padding and font. Clicks don't reach the page. */
     function textButton(text, css, onClick, once = false) {
         const button = document.createElement("button")
         button.textContent = text
         button.style.cssText = "all:unset;cursor:pointer;border-radius:4px;font-weight:600;" + css
         button.addEventListener("click", e => { e.stopPropagation(); onClick() }, {once})
-        return button
+        return focusRing(button)
     }
 
     /** A 28px square button with an icon (svgIcon) and its label as tooltip and accessible name. */
@@ -84,7 +100,7 @@ globalThis.autoFlowOverlay = globalThis.autoFlowOverlay || (() => {
             "border-radius:4px;display:flex;align-items:center;justify-content:center"
         setIcon(button, name, label)
         button.addEventListener("click", e => { e.stopPropagation(); onClick() })
-        return button
+        return focusRing(button)
     }
     function setIcon(button, name, label) {
         button.replaceChildren(svgIcon(name))
@@ -119,6 +135,7 @@ globalThis.autoFlowOverlay = globalThis.autoFlowOverlay || (() => {
         const top = document.createElement("div")
         top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:12px"
         const label = document.createElement("span")
+        label.setAttribute("role", "status") // the run's progress, read by screen readers as it changes
         const actions = document.createElement("div")
         actions.style.cssText = "display:flex;align-items:center;gap:12px"
         const stopButton = textButton("Stop", `background:${COLORS.stop};color:${COLORS.text};padding:4px 12px`, () => onStop())
@@ -207,5 +224,5 @@ globalThis.autoFlowOverlay = globalThis.autoFlowOverlay || (() => {
         }
     }
 
-    return {COLORS, LIST, plural, clock, toast, svgIcon, iconButton, textButton, stepRow, bar}
+    return {COLORS, LIST, reducedMotion, plural, clock, toast, svgIcon, iconButton, textButton, stepRow, bar}
 })()
