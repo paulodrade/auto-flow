@@ -1,12 +1,16 @@
 import {useCallback, useEffect, useState} from "react"
-import {ActionIcon, Alert, Box, Button, Container, FileInput, Group, Image, Menu, Modal, Paper, PasswordInput, Stack, Switch, Text, Tooltip} from "@mantine/core"
+import {ActionIcon, Box, Button, Container, FileInput, Group, Image, Menu, Modal, Paper, PasswordInput, Stack, Switch, Text, Tooltip} from "@mantine/core"
 import {
-    IconChevronRight, IconCircleX, IconDotsVertical, IconDownload, IconHelp, IconInfoCircle, IconListDetails,
+    IconChevronRight, IconDotsVertical, IconDownload, IconHelp, IconInfoCircle, IconListDetails,
     IconPlayerPauseFilled, IconPlayerPlayFilled, IconSettings, IconTrash, IconUpload, IconX,
 } from "@tabler/icons-react"
 import UrlFlows from "./UrlFlows.jsx"
 import {SiteTitle, ConfirmDialog} from "./FlowPanel.jsx"
 import {SettingsPage, HelpPage, AboutPage} from "./Pages.jsx"
+import StatusLine from "./components/StatusLine.tsx"
+import EmptyState from "./components/EmptyState.tsx"
+import Notice from "./components/Notice.tsx"
+import {ICON, MULTILINE_TOOLTIP, SPACE} from "./theme.ts"
 import {store, pageKey, listFlows, deleteUrl, importRecords, isRecords, updateRecords, useAutoSave, usePausedAll, usePlaying, stopPlaying, OPEN_FLOW_KEY, FIX_STEP_KEY, RECORDS_ACTION_KEY} from "./lib.js"
 import {encryptExport, decryptExport, MAX_IMPORT_BYTES} from "./crypto.js"
 import {plural} from "./lib/text.ts"
@@ -43,37 +47,37 @@ function AppHeader({isPopup, locked = false, page, onAction = openRecords}) {
                 <Text fw={700}>Auto Flow</Text>
             </Group>
             <Group gap={12} wrap="nowrap">
-            <Tooltip multiline w={260} position="bottom-end" label={autoSave
+            <Tooltip {...MULTILINE_TOOLTIP} position="bottom-end" label={autoSave
                 ? "Auto save on: every change to a flow is saved as you make it."
                 : "Auto save off: changes stay on screen until you click Save or Save all."}>
-                <Box style={{display: "flex"}}>
+                <Box display="flex">
                     <Switch size="xs" label="Auto save" checked={!!autoSave} disabled={autoSave === null || locked}
                             onChange={e => setAutoSave(e.currentTarget.checked)}/>
                 </Box>
             </Tooltip>
             <Menu position="bottom-end" withinPortal>
                 <Menu.Target>
-                    <ActionIcon variant="subtle" color="gray" size={32} aria-label="More" title="More">
-                        <IconDotsVertical size={18}/>
+                    <ActionIcon color="gray" aria-label="More" title="More">
+                        <IconDotsVertical size={ICON.lg}/>
                     </ActionIcon>
                 </Menu.Target>
                 <Menu.Dropdown>
                     {page !== "records" && <>
-                        <Menu.Item leftSection={<IconListDetails size={16}/>} onClick={() => onAction("records")}>
+                        <Menu.Item leftSection={<IconListDetails size={ICON.md}/>} onClick={() => onAction("records")}>
                             {isPopup ? "Manage all records" : "All records"}
                         </Menu.Item>
                         <Menu.Divider/>
                     </>}
-                    <Menu.Item leftSection={paused ? <IconPlayerPlayFilled size={16}/> : <IconPlayerPauseFilled size={16}/>}
+                    <Menu.Item leftSection={paused ? <IconPlayerPlayFilled size={ICON.md}/> : <IconPlayerPauseFilled size={ICON.md}/>}
                                disabled={paused === null || locked} onClick={() => setPaused(!paused)}>
                         {paused ? "Resume auto-runs" : "Pause all auto-runs"}
                     </Menu.Item>
                     <Menu.Divider/>
-                    <Menu.Item leftSection={<IconDownload size={16}/>} disabled={locked} onClick={() => onAction("export")}>Export…</Menu.Item>
-                    <Menu.Item leftSection={<IconUpload size={16}/>} disabled={locked} onClick={() => onAction("import")}>Import…</Menu.Item>
+                    <Menu.Item leftSection={<IconDownload size={ICON.md}/>} disabled={locked} onClick={() => onAction("export")}>Export…</Menu.Item>
+                    <Menu.Item leftSection={<IconUpload size={ICON.md}/>} disabled={locked} onClick={() => onAction("import")}>Import…</Menu.Item>
                     <Menu.Divider/>
                     {PAGES.filter(p => p.page !== page).map(({page, label, Icon}) =>
-                        <Menu.Item key={page} leftSection={<Icon size={16}/>} onClick={() => onAction(page)}>{label}</Menu.Item>)}
+                        <Menu.Item key={page} leftSection={<Icon size={ICON.md}/>} onClick={() => onAction(page)}>{label}</Menu.Item>)}
                 </Menu.Dropdown>
             </Menu>
             </Group>
@@ -86,15 +90,10 @@ function PausedNotice({locked = false}) {
     const [paused, setPaused] = usePausedAll()
     if (!paused) return null
     return (
-        <Alert className="paused-notice" color="yellow" radius={0} p="xs" px={20}>
-            <Group justify="space-between" wrap="nowrap" gap={16}>
-                <Text size="sm">Auto-runs are paused on every site. Play still works.</Text>
-                <Button size="xs" color="yellow" disabled={locked} leftSection={<IconPlayerPlayFilled size={14}/>}
-                        onClick={() => setPaused(false)}>
-                    Resume
-                </Button>
-            </Group>
-        </Alert>
+        <Notice className="paused-notice" color="yellow" disabled={locked}
+                actionLabel="Resume" actionIcon={IconPlayerPlayFilled} onAction={() => setPaused(false)}>
+            Auto-runs are paused on every site. Play still works.
+        </Notice>
     )
 }
 
@@ -129,10 +128,9 @@ function Popup() {
                 ? <UrlFlows url={pageKey(state.tabUrl)} tabUrl={state.tabUrl} openFlow={state.openFlow} fix={state.fix}
                             playing={playing} onStop={() => stopPlaying(state.tabId)}/>
                 : <Box className="flows">
-                    <div className="empty">
-                        <Text fw={700}>Not a web page</Text>
-                        <Text size="sm" c="dimmed">Open a web page to see and build its flows, or use <strong>Manage all records</strong> in the menu.</Text>
-                    </div>
+                    <EmptyState title="Not a web page">
+                        Open a web page to see and build its flows, or use <strong>Manage all records</strong> in the menu.
+                    </EmptyState>
                 </Box>}
         </div>
     )
@@ -210,34 +208,30 @@ function RecordsPage() {
                 {page === "help" && <HelpPage onBack={() => act("records")}/>}
                 {page === "about" && <AboutPage onBack={() => act("records")} onHelp={() => act("help")}/>}
                 {page === "records" &&
-                <Stack gap={12}>
+                <Stack gap="sm">
                     <Text fw={700} size="lg">All records</Text>
                     {notice && <Text c="green" fw={700} size="sm">{notice}</Text>}
                     {records?.error &&
-                        <Text c="red" fw={700} size="sm" style={{display: "flex", alignItems: "center", gap: 8}}>
-                            <IconCircleX size={18}/>
+                        <StatusLine kind="error">
                             Couldn't read the saved records. Reload the page to try again. ({records.error})
-                        </Text>}
+                        </StatusLine>}
                     {records?.data && !urls.length &&
-                        <div className="empty">
-                            <Text fw={700}>No records yet</Text>
-                            <Text size="sm" c="dimmed">Open the popup on a page and add steps to build its flow.</Text>
-                        </div>}
+                        <EmptyState title="No records yet">Open the popup on a page and add steps to build its flow.</EmptyState>}
                     {urls.map(url => (
-                        <Paper key={url} withBorder radius="md" p={15} bg="white" className="url-row" role="button" tabIndex={0}
+                        <Paper key={url} withBorder radius="md" p={SPACE.cardP} bg="white" className="url-row" role="button" tabIndex={0}
                                onClick={e => { if (!e.target.closest("button, a")) setOpenUrl(url) }}
                                onKeyDown={e => { if (e.key === "Enter" && e.target === e.currentTarget) setOpenUrl(url) }}>
-                            <Group justify="space-between" wrap="nowrap" gap={16}>
-                                <Box style={{flex: 1, minWidth: 0}}><SiteTitle url={url}/></Box>
+                            <Group justify="space-between" wrap="nowrap" gap="md">
+                                <Box flex={1} miw={0}><SiteTitle url={url}/></Box>
                                 <Group gap={8} wrap="nowrap">
-                                    <Text size="sm" c="dimmed" style={{whiteSpace: "nowrap"}}>
+                                    <Text size="sm" c="dimmed" className="nowrap">
                                         {counts[url]} {plural(counts[url], "flow")}
                                     </Text>
-                                    <ActionIcon variant="subtle" color="danger" size={32} aria-label="Delete URL" title="Delete URL"
+                                    <ActionIcon color="danger" aria-label="Delete URL" title="Delete URL"
                                                 onClick={() => askDeleteUrl(url)}>
-                                        <IconTrash size={16}/>
+                                        <IconTrash size={ICON.md}/>
                                     </ActionIcon>
-                                    <IconChevronRight size={18} className="chevron"/>
+                                    <IconChevronRight size={ICON.lg} className="chevron"/>
                                 </Group>
                             </Group>
                         </Paper>
@@ -260,8 +254,8 @@ function RecordsPage() {
                    classNames={{content: "url-modal", body: "url-modal-body"}}>
                 {openUrl &&
                     <UrlFlows url={openUrl} extra={
-                        <ActionIcon variant="subtle" color="gray" size={32} title="Close" aria-label="Close" onClick={close}>
-                            <IconX size={18}/>
+                        <ActionIcon color="gray" title="Close" aria-label="Close" onClick={close}>
+                            <IconX size={ICON.lg}/>
                         </ActionIcon>}/>}
             </Modal>
         </div>
@@ -310,7 +304,7 @@ function ExportForm({onClose}) {
             {error && <Text c="red" size="sm">{error}</Text>}
             <Group justify="flex-end">
                 <Button variant="default" onClick={onClose}>Cancel</Button>
-                <Button leftSection={<IconDownload size={16}/>} loading={busy} disabled={!passphrase || passphrase !== again}
+                <Button leftSection={<IconDownload size={ICON.md}/>} loading={busy} disabled={!passphrase || passphrase !== again}
                         onClick={run}>Export</Button>
             </Group>
         </Stack>
@@ -358,7 +352,7 @@ function ImportForm({onClose, onImported}) {
             {error && <Text c="red" size="sm">{error}</Text>}
             <Group justify="flex-end">
                 <Button variant="default" onClick={onClose}>Cancel</Button>
-                <Button leftSection={<IconUpload size={16}/>} loading={busy} disabled={!file || !passphrase} onClick={run}>Import</Button>
+                <Button leftSection={<IconUpload size={ICON.md}/>} loading={busy} disabled={!file || !passphrase} onClick={run}>Import</Button>
             </Group>
         </Stack>
     )

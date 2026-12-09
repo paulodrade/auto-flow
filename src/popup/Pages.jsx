@@ -1,15 +1,17 @@
 // The extension tab's Settings, Help and About pages (RecordsPage in App.jsx switches between them).
 import {useCallback, useEffect, useState} from "react"
 import {ActionIcon, Anchor, Button, Group, List, NumberInput, Paper, Stack, Switch, Text, Title} from "@mantine/core"
-import {IconArrowLeft, IconCircleCheck, IconCircleX, IconDeviceFloppy, IconRefresh} from "@tabler/icons-react"
+import {IconArrowLeft, IconDeviceFloppy, IconRefresh} from "@tabler/icons-react"
 import {DEFAULT_SETTINGS, HOST_REPO_URL, settings, saveSettings, hostStatus} from "./lib.js"
+import StatusLine from "./components/StatusLine.tsx"
+import {ACTION_SIZE, ICON} from "./theme.ts"
 
 // A page's title with the way back to All records above it.
 function PageTitle({title, onBack}) {
     return (
         <Group gap={8} wrap="nowrap">
-            <ActionIcon variant="subtle" size={36} onClick={onBack} aria-label="Back to all records" title="Back to all records">
-                <IconArrowLeft size={22}/>
+            <ActionIcon size={ACTION_SIZE.lg} onClick={onBack} aria-label="Back to all records" title="Back to all records">
+                <IconArrowLeft size={22}/>{/* bigger than ICON.lg: it stands next to a heading */}
             </ActionIcon>
             <Title order={2} size="h3">{title}</Title>
         </Group>
@@ -17,8 +19,8 @@ function PageTitle({title, onBack}) {
 }
 
 const Section = ({title, children}) => (
-    <Paper withBorder radius="md" p={20} bg="white">
-        <Stack gap={12}>
+    <Paper withBorder radius="md" p="lg" bg="white">
+        <Stack gap="sm">
             <Title order={3} size="h4">{title}</Title>
             {children}
         </Stack>
@@ -79,15 +81,15 @@ export function SettingsPage({onBack}) {
     }
 
     return (
-        <Stack gap={16}>
+        <Stack gap="md">
             <PageTitle title="Settings" onBack={onBack}/>
             <Section title="Defaults">
                 {FIELDS.map(([key, label, description, min]) =>
                     <NumberInput key={key} label={label} description={description} w={360} min={min}
                                  allowDecimal={false} allowNegative={false} placeholder={String(DEFAULT_SETTINGS[key])}
                                  value={values[key]} error={errors[key]} onChange={value => set(key, value)}/>)}
-                <Group gap={12}>
-                    <Button leftSection={<IconDeviceFloppy size={16}/>} disabled={!valid} onClick={save}>Save</Button>
+                <Group gap="sm">
+                    <Button leftSection={<IconDeviceFloppy size={ICON.md}/>} disabled={!valid} onClick={save}>Save</Button>
                     {saved && <Text c="green" size="sm" fw={700}>Saved</Text>}
                 </Group>
             </Section>
@@ -98,9 +100,9 @@ export function SettingsPage({onBack}) {
                 </Text>
                 <Switch label="Share flows between profiles" checked={!!granted} disabled={granted === null}
                         onChange={e => toggleShare(e.currentTarget.checked)}/>
-                <Group gap={12}>
+                <Group gap="sm">
                     <HostStatusLine status={status}/>
-                    <Button size="xs" variant="default" leftSection={<IconRefresh size={14}/>} loading={status === null}
+                    <Button size="xs" variant="default" leftSection={<IconRefresh size={ICON.sm}/>} loading={status === null}
                             onClick={check}>Test again</Button>
                 </Group>
                 <Text size="sm">
@@ -114,21 +116,17 @@ export function SettingsPage({onBack}) {
 
 function HostStatusLine({status}) {
     if (status === null) return <Text size="sm" c="dimmed">Checking the local app…</Text>
-    const [ok, text] = {
-        ok: [true, "Local app installed"],
-        missing: [false, "Local app not found"],
-        denied: [false, "Permission not granted"],
+    const [kind, text] = {
+        ok: ["success", "Local app installed"],
+        missing: ["off", "Local app not found"],
+        denied: ["off", "Permission not granted"],
     }[status]
-    return (
-        <Text size="sm" fw={700} c={ok ? "green" : "dimmed"} style={{display: "flex", alignItems: "center", gap: 6}}>
-            {ok ? <IconCircleCheck size={16}/> : <IconCircleX size={16}/>} {text}
-        </Text>
-    )
+    return <StatusLine kind={kind}>{text}</StatusLine>
 }
 
 export function HelpPage({onBack}) {
     return (
-        <Stack gap={16}>
+        <Stack gap="md">
             <PageTitle title="Help" onBack={onBack}/>
             <Section title="Flows">
                 <Text size="sm">
@@ -187,7 +185,7 @@ export function AboutPage({onBack, onHelp}) {
     const {name, version} = chrome.runtime.getManifest()
     const [status] = useHostStatus()
     return (
-        <Stack gap={16}>
+        <Stack gap="md">
             <PageTitle title="About" onBack={onBack}/>
             <Section title={name}>
                 <Text size="sm">Version {version}</Text>
@@ -195,7 +193,7 @@ export function AboutPage({onBack, onHelp}) {
                     Storage: {status === null ? "checking…" : status === "ok"
                         ? "Shared between profiles (local app active)" : "This profile only (Chrome sync)"}
                 </Text>
-                <Group gap={16}>
+                <Group gap="md">
                     <Anchor size="sm" href={HOST_REPO_URL} target="_blank">GitHub</Anchor>
                     <Anchor size="sm" component="button" onClick={onHelp}>Help</Anchor>
                 </Group>

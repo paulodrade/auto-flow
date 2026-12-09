@@ -2,16 +2,18 @@ import {useEffect, useLayoutEffect, useRef, useState} from "react"
 import {
     ActionIcon, Box, Button, Collapse, Group, Loader, Modal, NativeSelect, NumberInput,
     PasswordInput, Stack, Switch, Text, TextInput, Tooltip,
-    Input,
 } from "@mantine/core"
 import {
-    IconAlertTriangle, IconArrowDown, IconCheck, IconChevronRight, IconCircleCheck, IconCircleX,
+    IconArrowDown, IconChevronRight,
     IconDeviceFloppy, IconEraser, IconExternalLink, IconFocus2, IconGripVertical, IconPlayerPlayFilled, IconPlayerRecordFilled, IconPlus, IconTrash,
 } from "@tabler/icons-react"
 import {normalize, applyEditor, deleteFlow, originOf, isSecret, urlMatches, playOnTab, updateRecords, settings, OPEN_FLOW_KEY} from "./lib.js"
 import {toRow, readRow, missingFields, isComplete} from "./lib/steps.ts"
 import {dropIndex, moveItem} from "./lib/reorder.ts"
 import {plural} from "./lib/text.ts"
+import StatusLine from "./components/StatusLine.tsx"
+import EmptyState from "./components/EmptyState.tsx"
+import {CARD_ACTION, ICON, MULTILINE_TOOLTIP, SPACE} from "./theme.ts"
 // How long auto save waits after the last keystroke in a text field.
 const AUTO_SAVE_DELAY = 500
 // CSS can only put the "…" at the end of a text. This keeps as much of the URL as
@@ -41,19 +43,17 @@ export function SiteTitle({url, link = true}) {
     // the whole URL back before measuring, so the box first grows to the room it really has.
     return (
         <Group gap={6} wrap="nowrap">
-            <Box style={{flex: "0 1 auto", minWidth: 0}}>
+            <Box flex="0 1 auto" miw={0}>
                 <Text ref={ref} className="site-title" fw={700} title={url}>{url}</Text>
             </Box>
             {link && /^https?:\/\/[^*]+$/.test(url) &&
-                <ActionIcon variant="subtle" size="sm" title="Open in a new tab" aria-label="Open in a new tab"
+                <ActionIcon size="sm" title="Open in a new tab" aria-label="Open in a new tab"
                             onClick={() => chrome.tabs.create({url})}>
-                    <IconExternalLink size={16}/>
+                    <IconExternalLink size={ICON.md}/>
                 </ActionIcon>}
         </Group>
     )
 }
-const FEEDBACK_ICONS = {message: IconCircleCheck, error: IconCircleX, warn: IconAlertTriangle, saved: IconCheck}
-const FEEDBACK_COLORS = {message: "green.8", error: "red.7", warn: "orange.8", saved: "dimmed"}
 // Every delete or clear asks first. confirm = {title, text, label, Icon, run}, or null when closed.
 // Above other modals (it also opens from the records page's URL modal).
 export function ConfirmDialog({confirm, onClose}) {
@@ -64,7 +64,7 @@ export function ConfirmDialog({confirm, onClose}) {
                     <Text size="sm" style={{overflowWrap: "anywhere"}}>{confirm.text}</Text>
                     <Group justify="flex-end">
                         <Button variant="default" onClick={onClose}>Cancel</Button>
-                        <Button color="danger" leftSection={<confirm.Icon size={16}/>}
+                        <Button color="danger" leftSection={<confirm.Icon size={ICON.md}/>}
                                 onClick={() => { onClose(); confirm.run() }}>{confirm.label}</Button>
                     </Group>
                 </Stack>}
@@ -110,7 +110,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
     const [open, setOpen] = useState(!!initiallyOpen)
     // Tells the list, which remounts the cards after a reload (e.g. a reorder), so it can keep each one as it was.
     useEffect(() => { onOpenChange?.(open) }, [open])
-    const [feedback, setFeedback] = useState(null) // {kind, text}
+    const [feedback, setFeedback] = useState(null) // {kind, text}: kind as in StatusLine
     const [confirm, setConfirm] = useState(null)
     // Step drag-and-drop, like the flow cards: the dragged step fades in place, a placeholder marks
     // where it lands ({id, at}, at = index into rows), and on drop the steps slide into the new order.
@@ -167,7 +167,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
             setDirty(currentRows.length !== steps.length)
             if (keepAttempts) setAttemptsChanged(false)
         }
-        setFeedback(done ? {kind: "message", text: done} : {kind: "saved", text: "Saved", at: Date.now()})
+        setFeedback(done ? {kind: "success", text: done} : {kind: "saved", text: "Saved", at: Date.now()})
         return true
     }
     // Auto save: after every edit while there is something to save. Text edits wait for typing
@@ -410,25 +410,24 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
     function onHeaderClick(e) {
         if (!e.target.closest("input, button, label, select, a, .mantine-NumberInput-root, .mantine-TextInput-root, .flow-grip")) setOpen(o => !o)
     }
-    const FeedbackIcon = feedback && FEEDBACK_ICONS[feedback.kind]
     const steps = rows.length
     // Play runs the saved steps: with auto save they are the complete ones on screen.
     const canPlay = tabUrl && rows.some(isComplete) && (autoSave === true || !dirty)
     // Sits with the actions on the right of the header, open or closed.
-    const stepCount = <Text size="sm" c="dimmed" style={{whiteSpace: "nowrap"}}>{steps} {plural(steps, "step")}</Text>
+    const stepCount = <Text size="sm" c="dimmed" className="nowrap">{steps} {plural(steps, "step")}</Text>
     return (
         <Stack ref={root} gap={0} className={"flow" + (open ? "" : " flow-closed")}>
             <Group className="flow-header" justify="space-between" wrap="nowrap" gap={40}
                    onClick={onHeaderClick}>
                 {/* [drag grip] | chevron | switch | name (+ the URL of a wildcard flow) */}
-                <Group gap={8} wrap="nowrap" align="center" style={{flex: 1, minWidth: 0}}>
+                <Group gap={8} wrap="nowrap" align="center" flex={1} miw={0}>
                         {grip}
-                        <IconChevronRight size={18} className={"chevron" + (open ? " open" : "")}/>
+                        <IconChevronRight size={ICON.lg} className={"chevron" + (open ? " open" : "")}/>
                         {/* No visible label: the tooltip says what it does, like the icon buttons. */}
-                        <Tooltip multiline w={260} label={enabled
+                        <Tooltip {...MULTILINE_TOOLTIP} label={enabled
                             ? "Auto-run on: this flow runs by itself when the page loads."
                             : "Auto-run off: this flow only runs with Play."}>
-                            <Box style={{display: "flex"}}>
+                            <Box display="flex">
                                 <Switch checked={enabled} aria-label="Auto-run"
                                         onChange={e => {
                                             setEnabled(e.currentTarget.checked)
@@ -437,7 +436,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
                                         }}/>
                             </Box>
                         </Tooltip>
-                        <Stack gap={2} style={{flex: 1, minWidth: 0}}>
+                        <Stack gap={2} flex={1} miw={0}>
                             <Group gap={8} wrap="nowrap">
                                 <TextInput size="xs" w={220} value={name} aria-label="Flow name"
                                            placeholder="Flow name" spellCheck={false}
@@ -457,26 +456,26 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
                 {/* A closed card offers Play (popup only, saved steps only, as in the footer) and deleting.
                     Record needs the page under the popup. */}
                 {!open
-                    ? <Group gap={16} wrap="nowrap">
+                    ? <Group gap="md" wrap="nowrap">
                         {stepCount}
                         {canPlay &&
                             <Tooltip label={playing ? "Playing…" : "Play this flow"}>
-                                <ActionIcon variant="outline" size={36} aria-label={playing ? "Playing…" : "Play this flow"}
+                                <ActionIcon {...CARD_ACTION} aria-label={playing ? "Playing…" : "Play this flow"}
                                             loading={playing} onClick={play}>
-                                    <IconPlayerPlayFilled size={18}/>
+                                    <IconPlayerPlayFilled size={ICON.lg}/>
                                 </ActionIcon>
                             </Tooltip>}
                         <Tooltip label="Delete flow">
-                            <ActionIcon variant="outline" color="danger" size={36} aria-label="Delete flow" onClick={askDeleteFlow}>
-                                <IconTrash size={18}/>
+                            <ActionIcon {...CARD_ACTION} color="danger" aria-label="Delete flow" onClick={askDeleteFlow}>
+                                <IconTrash size={ICON.lg}/>
                             </ActionIcon>
                         </Tooltip>
                     </Group>
-                    : <Group gap={16} wrap="nowrap">
+                    : <Group gap="md" wrap="nowrap">
                     {stepCount}
                     {origin &&
                         <Group gap={8} wrap="nowrap" title="How many times in a row the flow may run in one tab before it stops (e.g. a failed login that keeps reloading)">
-                            <Text component="label" size="sm" c="dimmed" style={{whiteSpace: "nowrap"}}>Max attempts</Text>
+                            <Text component="label" size="sm" c="dimmed" className="nowrap">Max attempts</Text>
                             <NumberInput w={70} min={1} step={1} value={attempts} aria-label="Max attempts"
                                          hideControls
                                          onChange={value => {
@@ -492,14 +491,14 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
                                          }}/>
                         </Group>}
                     <Tooltip label="Add step">
-                        <ActionIcon variant="outline" size={36} aria-label="Add step" onClick={addStep}>
-                            <IconPlus size={18}/>
+                        <ActionIcon {...CARD_ACTION} aria-label="Add step" onClick={addStep}>
+                            <IconPlus size={ICON.lg}/>
                         </ActionIcon>
                     </Tooltip>
                     {tabUrl &&
                         <Tooltip label="Record steps">
-                            <ActionIcon variant="outline" color="red" size={36} aria-label="Record steps" onClick={askRecord}>
-                                <IconPlayerRecordFilled size={18}/>
+                            <ActionIcon {...CARD_ACTION} color="record" aria-label="Record steps" onClick={askRecord}>
+                                <IconPlayerRecordFilled size={ICON.lg}/>
                             </ActionIcon>
                         </Tooltip>}
                 </Group>}
@@ -507,22 +506,21 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
             {/* The one spacing that can't be a gap: a gap stays even while the Collapse is closed (0px tall),
                 so the space below the header is padding inside it. */}
             <Collapse in={open}>
-                <Stack gap={15} pt={15}>
-                    <Stack gap={15} ref={stepsBox}>
+                <Stack gap={SPACE.cardP} pt={SPACE.cardP}>
+                    <Stack gap={SPACE.cardP} ref={stepsBox}>
                         {!steps &&
-                            <div className="empty">
-                                <Text fw={700} c="gray.7">No steps yet</Text>
-                                <Text size="sm" c="dimmed">Click <strong>Add step</strong> to build the flow for this page.</Text>
-                            </div>}
+                            <EmptyState title="No steps yet" titleColor="gray.7">
+                                Click <strong>Add step</strong> to build the flow for this page.
+                            </EmptyState>}
                         {rows.map((row, i) => {
                             const fill = row.action === "fill"
                             const ValueInput = fill && isSecret(row.selector) ? PasswordInput : TextInput
                             return (
                                 <div key={row.id}>
                                     {dropAt === i && stepPlaceholder}
-                                    {i > 0 && <div className="step-arrow"><IconArrowDown size={20}/></div>}
+                                    {i > 0 && <div className="step-arrow"><IconArrowDown size={ICON.xl}/></div>}
                                     <Group className={"option" + (drag?.id === row.id ? " dragging" : "")} data-id={row.id}
-                                           gap={15} align="flex-start" wrap="nowrap"
+                                           gap={SPACE.cardP} align="flex-start" wrap="nowrap"
                                            onDragStart={e => {
                                                if (e.target !== e.currentTarget) return
                                                // Stops here: the flow card around it has its own drag.
@@ -553,18 +551,18 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
                                         {/* Rows align at the top, so a field's error text grows it downwards;
                                             the handle and the delete button sit in a bottom-aligned group with the field next to them
                                             (Action and Delay never show an error), so they stay level with its input. */}
-                                        <Group gap={15} align="flex-end" wrap="nowrap">
+                                        <Group gap={SPACE.cardP} align="flex-end" wrap="nowrap">
                                             {steps > 1 &&
                                                 <div className="drag" title="Drag to reorder" aria-label="Drag to reorder"
                                                      onMouseDown={e => { e.currentTarget.closest(".option").draggable = true }}
                                                      onMouseUp={e => { e.currentTarget.closest(".option").draggable = false }}>
-                                                    <IconGripVertical size={18}/>
+                                                    <IconGripVertical size={ICON.lg}/>
                                                 </div>}
                                         <NativeSelect label="Action" w={90} value={row.action}
                                                       data={[{value: "click", label: "Click"}, {value: "fill", label: "Fill"}]}
                                                       onChange={e => update(row.id, {action: e.currentTarget.value}, true)}/>
                                         </Group>
-                                        <TextInput className="selector" label="CSS selector" style={{flex: 1, minWidth: 0}}
+                                        <TextInput className="selector" label="CSS selector" flex={1} miw={0}
                                                    placeholder="e.g. #login-button" spellCheck={false}
                                                    value={row.selector} error={row.invalid.selector || false}
                                                    onChange={e => update(row.id, {selector: e.currentTarget.value})}
@@ -574,24 +572,25 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
                                                    }}
                                                    leftSectionPointerEvents="all"
                                                    leftSection={tabUrl &&
-                                                       <ActionIcon variant="subtle" color="gray"
+                                                       // md (28): fits inside the input.
+                                                       <ActionIcon color="gray" size="md"
                                                                    title="Pick the element by clicking it on the page" aria-label="Pick element"
                                                                    onClick={() => pick(row)}>
-                                                           <IconFocus2 size={18}/>
+                                                           <IconFocus2 size={ICON.lg}/>
                                                        </ActionIcon>}/>
                                         {fill &&
-                                            <ValueInput className="value" label="Value" style={{flex: 1, minWidth: 0}}
+                                            <ValueInput className="value" label="Value" flex={1} miw={0}
                                                         placeholder="Text to type in" spellCheck={false} autoComplete="off"
                                                         value={row.value} error={row.invalid.value || false}
                                                         onChange={e => update(row.id, {value: e.currentTarget.value})}
                                                         onBlur={flush}/>}
-                                        <Group gap={15} align="flex-end" wrap="nowrap">
+                                        <Group gap={SPACE.cardP} align="flex-end" wrap="nowrap">
                                         <NumberInput label="Delay (ms)" w={110} min={0} step={100} placeholder="0"
                                                      value={row.delay} hideControls
                                                      title="Milliseconds to wait after the previous action (the first one counts from page load)"
                                                      onChange={value => update(row.id, {delay: value})}
                                                      onBlur={flush}/>
-                                        <ActionIcon variant="outline" color="danger" size={36} title="Remove rule" aria-label="Remove rule"
+                                        <ActionIcon {...CARD_ACTION} color="danger" title="Remove rule" aria-label="Remove rule"
                                                     tabIndex={-1}
                                                     onClick={() => {
                                                         const remove = () => {
@@ -607,7 +606,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
                                                         label: "Remove step", Icon: IconTrash, run: remove,
                                                         })
                                                     }}>
-                                            <IconTrash size={18}/>
+                                            <IconTrash size={ICON.lg}/>
                                         </ActionIcon>
                                         </Group>
                                     </Group>
@@ -616,17 +615,11 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
                         })}
                         {dropAt === rows.length && stepPlaceholder}
                     </Stack>
-                    <Group className="flow-footer" gap={16} wrap="nowrap">
-                        <Button variant="subtle" color="danger" leftSection={<IconTrash size={16}/>}
+                    <Group className="flow-footer" gap="md" wrap="nowrap">
+                        <Button variant="subtle" color="danger" leftSection={<IconTrash size={ICON.md}/>}
                                 onClick={askDeleteFlow}>Delete flow</Button>
-                        <Box style={{flex: 1, minWidth: 0}}>
-                            {feedback &&
-                                <Text key={feedback.at} size="sm" fw={feedback.kind === "saved" ? 400 : 700} c={FEEDBACK_COLORS[feedback.kind]}
-                                      className={feedback.kind === "saved" ? "saved-status" : undefined}
-                                      style={{display: "flex", alignItems: "center", gap: 8}}>
-                                    <FeedbackIcon size={18} style={{flex: "none"}}/>
-                                    {feedback.text}
-                                </Text>}
+                        <Box flex={1} miw={0}>
+                            {feedback && <StatusLine key={feedback.at} kind={feedback.kind}>{feedback.text}</StatusLine>}
                         </Box>
                         {/* Clear all and Play only show when the flow has steps. */}
                         {steps > 0 &&
@@ -635,17 +628,17 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
                                     text: <>All {steps} {plural(steps, "step")} of {name || "this flow"} for <strong>{url}</strong> will be removed and saved right away, in every profile. Do you want to continue?</>,
                                     label: "Clear all", Icon: IconEraser, run: clearAll,
                                 })}
-                                leftSection={<IconEraser size={16}/>}>
+                                leftSection={<IconEraser size={ICON.md}/>}>
                             Clear all
                         </Button>}
                         {/* Save needs a step to save; a new, empty flow is saved by Add step + Save. */}
                         {autoSave === false && dirty
-                            ? <Button leftSection={<IconDeviceFloppy size={16}/>} disabled={!steps} onClick={saveNow}
+                            ? <Button leftSection={<IconDeviceFloppy size={ICON.md}/>} disabled={!steps} onClick={saveNow}
                                       title={steps ? undefined : "Add a step to save this flow"}>
                                 Save
                             </Button>
                             : canPlay && <Button onClick={play}
-                                                 leftSection={playing ? <Loader size={14} color="currentColor"/> : <IconPlayerPlayFilled size={16}/>}>
+                                                 leftSection={playing ? <Loader size={ICON.md} color="currentColor"/> : <IconPlayerPlayFilled size={ICON.md}/>}>
                                 {playing ? "Playing…" : "Play"}
                             </Button>}
                     </Group>

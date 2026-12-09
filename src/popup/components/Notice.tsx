@@ -1,0 +1,33 @@
+import type {ComponentType, ReactNode} from "react"
+import {Alert, Button, Group, Text} from "@mantine/core"
+import type {MantineColor} from "@mantine/core"
+import {ICON, SPACE} from "../theme.ts"
+
+interface NoticeProps {
+    /** The bar's color; its button's too unless actionColor says otherwise. */
+    color: MantineColor
+    /** Sets the bottom border (options.css). */
+    className: string
+    /** The message. */
+    children: ReactNode
+    /** The button on the right: its label, icon and click. */
+    actionLabel: string
+    actionIcon: ComponentType<{size?: number}>
+    onAction: () => void
+    actionColor?: MantineColor
+    disabled?: boolean
+}
+
+/** A full-width bar under the header that says what is going on, with one button to change it. */
+export default function Notice({color, className, children, actionLabel, actionIcon: Icon, onAction, actionColor = color, disabled = false}: NoticeProps) {
+    return (
+        <Alert className={className} color={color} radius={0} p="xs" px={SPACE.pagePx}>
+            <Group justify="space-between" wrap="nowrap" gap="md">
+                <Text size="sm">{children}</Text>
+                <Button size="xs" color={actionColor} disabled={disabled} leftSection={<Icon size={ICON.sm}/>} onClick={onAction}>
+                    {actionLabel}
+                </Button>
+            </Group>
+        </Alert>
+    )
+}

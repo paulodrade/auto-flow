@@ -1,10 +1,14 @@
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from "react"
-import {Alert, Box, Button, Group, Loader, Paper, Stack, Text} from "@mantine/core"
-import {IconArrowDown, IconCircleX, IconDeviceFloppy, IconEraser, IconGripVertical, IconPlayerPlayFilled, IconPlayerStopFilled, IconPlus} from "@tabler/icons-react"
+import {Box, Button, Group, Loader, Paper, Stack, Text} from "@mantine/core"
+import {IconArrowDown, IconDeviceFloppy, IconEraser, IconGripVertical, IconPlayerPlayFilled, IconPlayerStopFilled, IconPlus} from "@tabler/icons-react"
 import FlowPanel, {ConfirmDialog, SiteTitle} from "./FlowPanel.jsx"
 import {store, urlMatches, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, playOnTab, updateRecords, useAutoSave} from "./lib.js"
 import {dropIndex, moveItem} from "./lib/reorder.ts"
 import {plural} from "./lib/text.ts"
+import StatusLine from "./components/StatusLine.tsx"
+import EmptyState from "./components/EmptyState.tsx"
+import Notice from "./components/Notice.tsx"
+import {ICON, SPACE} from "./theme.ts"
 
 // A flow that exists only on screen until it is saved: right away with auto save, else by its Save,
 // Save all, Record / Target (which save first) or a reorder.
@@ -67,7 +71,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
     // this keeps an open card open and a closed one closed, wherever it ends up.
     const openCards = useRef({})
     const flowsBox = useRef(null)
-    useScrollbarPadding(flowsBox, 20)
+    useScrollbarPadding(flowsBox, SPACE.pagePx) // .flows' padding, --af-page-px
     const [autoSave] = useAutoSave()
     // Cards with unsaved changes (key -> true), for the footer's Save all; saveAll bumps to run it.
     const [unsaved, setUnsaved] = useState({})
@@ -203,18 +207,14 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
     return (
         <div className="url-flows">
             {playing &&
-                <Alert className="playing-notice" color="blue" radius={0} p="xs" px={20}>
-                    <Group justify="space-between" wrap="nowrap" gap={16}>
-                        <Text size="sm">A flow is playing on this page. Stop it to edit, here or from the bar on the page.</Text>
-                        <Button size="xs" color="red" leftSection={<IconPlayerStopFilled size={14}/>} onClick={onStop}>
-                            Stop
-                        </Button>
-                    </Group>
-                </Alert>}
+                <Notice className="playing-notice" color="blue" actionColor="red"
+                        actionLabel="Stop" actionIcon={IconPlayerStopFilled} onAction={onStop}>
+                    A flow is playing on this page. Stop it to edit, here or from the bar on the page.
+                </Notice>}
             {/* display: contents, so the bar, the cards and the footer stay the column's own items. */}
             <fieldset className="lock" disabled={!!playing}>
-            <Group className="url-bar" justify="space-between" wrap="nowrap" gap={16}>
-                <Stack gap={2} style={{flex: 1, minWidth: 0}}>
+            <Group className="url-bar" justify="space-between" wrap="nowrap" gap="md">
+                <Stack gap={2} flex={1} miw={0}>
                     <Text size="xs" c="dimmed" fw={700} tt="uppercase">
                         {tabUrl ? "This page" : "Page"} · {count} {plural(count, "flow")}
                     </Text>
@@ -224,7 +224,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                 <Group gap={8} wrap="nowrap">
                     {/* Clear all and Play All Flows only show when there is a flow to act on. */}
                     {count > 0 &&
-                    <Button variant="subtle" color="danger" leftSection={<IconEraser size={16}/>}
+                    <Button variant="subtle" color="danger" leftSection={<IconEraser size={ICON.md}/>}
                             onClick={() => setConfirm({
                                 title: "Clear all flows?",
                                 text: <>All {count} {plural(count, "flow")} for <strong>{url}</strong> will be deleted from every profile. Do you want to continue?</>,
@@ -234,34 +234,28 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                     </Button>}
                     {tabUrl && count > 1 &&
                         <Button variant="outline" onClick={playAll}
-                                leftSection={playing === "all" ? <Loader size={14} color="currentColor"/> : <IconPlayerPlayFilled size={16}/>}
-                                title="Run the saved flows of this page that have Auto-run on, in order"
-                                style={{whiteSpace: "nowrap"}}>
+                                leftSection={playing === "all" ? <Loader size={ICON.md} color="currentColor"/> : <IconPlayerPlayFilled size={ICON.md}/>}
+                                title="Run the saved flows of this page that have Auto-run on, in order">
                             {playing === "all" ? "Playing…" : "Play All Flows"}
                         </Button>}
-                    <Button leftSection={<IconPlus size={16}/>} disabled={!data} onClick={addFlow}
-                            style={{whiteSpace: "nowrap"}}>
+                    <Button leftSection={<IconPlus size={ICON.md}/>} disabled={!data} onClick={addFlow}>
                         Add auto flow
                     </Button>
                     {extra}
                 </Group>
             </Group>
 
-            <Stack ref={flowsBox} className="flows" gap={12}>
+            <Stack ref={flowsBox} className="flows" gap="sm">
                 {(error || records?.error) &&
-                    <Text c="red" fw={700} size="sm" style={{display: "flex", alignItems: "center", gap: 8}}>
-                        <IconCircleX size={18} style={{flex: "none"}}/>
+                    <StatusLine kind="error">
                         {error || `Couldn't read the saved records, so editing is off. Reopen to try again. (${records.error})`}
-                    </Text>}
+                    </StatusLine>}
                 {data && !shown.length &&
-                    <div className="empty">
-                        <Text fw={700}>No flows for this page</Text>
-                        <Text size="sm" c="dimmed">Click <strong>Add auto flow</strong> to create one.</Text>
-                    </div>}
+                    <EmptyState title="No flows for this page">Click <strong>Add auto flow</strong> to create one.</EmptyState>}
                 {/* The flows run one after another, top to bottom: an arrow between each two. */}
                 {data && shown.map((flow, i) => [
                     dropAt === i && placeholder,
-                    i > 0 && <div key={`arrow:${keyOf(flow)}`} className="flow-arrow"><IconArrowDown size={20}/></div>,
+                    i > 0 && <div key={`arrow:${keyOf(flow)}`} className="flow-arrow"><IconArrowDown size={ICON.xl}/></div>,
                     <Group key={`${loadCount}:${keyOf(flow)}`} data-key={keyOf(flow)} gap={8} align="flex-start" wrap="nowrap"
                            className={"flow-row" + (drag?.key === keyOf(flow) ? " dragging" : "")}
                            onDragStart={e => {
@@ -277,7 +271,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                                e.currentTarget.draggable = false
                                setDrag(null)
                            }}>
-                        <Paper withBorder radius="md" p={15} bg="white" style={{flex: 1, minWidth: 0}}>
+                        <Paper withBorder radius="md" p={SPACE.cardP} bg="white" flex={1} miw={0}>
                             <FlowPanel flow={flow} data={data} tabUrl={tabUrl} isNew={drafts.includes(flow)} showUrl={flow.url !== url}
                                        playing={playing === keyOf(flow)}
                                        autoSave={autoSave} unsaved={added.includes(flow)} saveAllTick={saveAll}
@@ -289,7 +283,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                                            <Box className="flow-grip" title="Drag to change the run order"
                                                 onMouseDown={e => { e.currentTarget.closest(".flow-row").draggable = true }}
                                                 onMouseUp={e => { e.currentTarget.closest(".flow-row").draggable = false }}>
-                                               <IconGripVertical size={18}/>
+                                               <IconGripVertical size={ICON.lg}/>
                                            </Box>}
                                        initiallyOpen={openCards.current[keyOf(flow)] ??
                                            (drafts.includes(flow) || (openFlow ? openFlow.url === flow.url && openFlow.id === flow.id : i === 0))}
@@ -303,9 +297,9 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
 
             {/* Auto save off: Save all, for every card with changes (new flows included). */}
             {autoSave === false && unsavedCount > 0 &&
-                <Group className="url-footer" justify="space-between" wrap="nowrap" gap={16}>
+                <Group className="url-footer" justify="space-between" wrap="nowrap" gap="md">
                     <Text size="sm" c="dimmed">{unsavedCount} unsaved {plural(unsavedCount, "flow")}</Text>
-                    <Button leftSection={<IconDeviceFloppy size={16}/>} disabled={!shown.length}
+                    <Button leftSection={<IconDeviceFloppy size={ICON.md}/>} disabled={!shown.length}
                             onClick={() => setSaveAll(n => n + 1)}>
                         Save all
                     </Button>
