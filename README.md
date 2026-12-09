@@ -1,13 +1,5 @@
 <p align="center">
-  <img src="images/icon-128.png" width="96" height="96" alt="Auto Flow icon">
-</p>
-
-<h1 align="center">Auto Flow</h1>
-
-<p align="center"><strong>A Chrome extension</strong></p>
-
-<p align="center">
-  Record a few clicks and typed values once, and let Chrome replay them every time the page opens.
+  <img src="docs/assets/banner.svg" width="100%" alt="Auto Flow — Chrome extension">
 </p>
 
 <p align="center">
@@ -19,6 +11,37 @@
 A Chrome extension that records and plays back click and fill steps on the pages you visit often:
 buttons you always press, banners you always close, fields you always fill, any repetitive sequence
 of clicks and typed values.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/popup.png" width="100%" alt="The popup on a cart page with three flows, one open with its fill and click steps">
+      <p align="center"><sub><b>Popup</b>: the flows of the page you're on, with their steps</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/player.png" width="100%" alt="The on-page player bar playing a flow step by step on a demo shop page">
+      <p align="center"><sub><b>Player bar</b>: each step with its delay, Pause and Stop</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/recorder.png" width="100%" alt="The recorder bar listing the clicks and fills recorded so far">
+      <p align="center"><sub><b>Record</b>: clicks and typed values become steps as you go</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/records.png" width="100%" alt="The All records page listing every page that has flows">
+      <p align="center"><sub><b>All records</b>: every page with flows, in one list</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">
+      <img src="docs/assets/screenshots/settings.png" width="70%" alt="The Settings page with the default delay, max attempts, step timeout and profile sharing">
+      <p align="center"><sub><b>Settings</b>: defaults for new steps and sharing between Chrome profiles</sub></p>
+    </td>
+  </tr>
+</table>
 
 ## Features
 
