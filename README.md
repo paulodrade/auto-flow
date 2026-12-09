@@ -48,7 +48,7 @@ of clicks and typed values.
 - **Flows**: a flow is a list of steps saved for a page. Each step either clicks an element or fills a
   field with a value, and finds its element with a CSS selector. A step waits its delay after the previous
   one (the first counts from page load), then waits for its element and acts. A page can have several
-  flows, which run top to bottom (the order can be changed by dragging).
+  flows, which run top to bottom (the order can be changed by dragging, or with Alt+Arrow Up/Down on a focused grip).
 - **Auto-run vs Play**: a flow with Auto-run on runs by itself when its page loads, at most "max attempts"
   times in a row in one tab, so a login that keeps failing doesn't loop. Play runs the page's Auto-run flows,
   or a single flow, right away.
@@ -206,11 +206,12 @@ src/
   match.js             URL → page key and wildcard matching
   records-data.js      Pure record transforms (flows, migration, add-only merge); shared with the host
   store.js             Storage wrapper: native host when available, chrome.storage.sync otherwise
-  script.js            The runner: plays steps, on-page player bar
+  overlay.js           On-page toast, bar, buttons and step rows shared by the player, recorder and picker
+  selector.js          Counts a selector's matches and builds a unique CSS selector for an element
+  script.js            The runner: plays steps (manual runs show the step list under the bar)
   autorun.js           Content script: runs the page's Auto-run flows on load
   recorder.js          Record mode
   picker.js            Target (element picker)
-  selector.js          Builds a CSS selector for a clicked element
   service_worker.js    Relays storage for content scripts, Play state, "Open flow to fix", context menu
   popup/               React + Mantine UI in TSX (popup and the full records page), built by Vite into ui/
     pages/             Popup, All records, Settings, Help, About
