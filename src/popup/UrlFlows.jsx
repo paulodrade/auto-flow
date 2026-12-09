@@ -3,6 +3,8 @@ import {Alert, Box, Button, Group, Loader, Paper, Stack, Text} from "@mantine/co
 import {IconArrowDown, IconCircleX, IconDeviceFloppy, IconEraser, IconGripVertical, IconPlayerPlayFilled, IconPlayerStopFilled, IconPlus} from "@tabler/icons-react"
 import FlowPanel, {ConfirmDialog, SiteTitle} from "./FlowPanel.jsx"
 import {store, urlMatches, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, playOnTab, updateRecords, useAutoSave} from "./lib.js"
+import {dropIndex, moveItem} from "./lib/reorder.ts"
+import {plural} from "./lib/text.ts"
 
 // A flow that exists only on screen until it is saved: right away with auto save, else by its Save,
 // Save all, Record / Target (which save first) or a reorder.
@@ -112,8 +114,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
     // Drag-and-drop of whole flows; only the grip starts a drag. The order is saved on drop and
     // the cards reload, so unsaved edits in other cards are lost: save them first.
     const dragFrom = drag ? shown.findIndex(f => keyOf(f) === drag.key) : -1
-    // Landing right before or right after itself changes nothing: no placeholder there.
-    const dropAt = drag && drag.at !== null && drag.at !== dragFrom && drag.at !== dragFrom + 1 ? drag.at : null
+    const dropAt = drag ? dropIndex(drag.at, dragFrom) : null
 
     function onDragOver(e, i) {
         if (!drag) return
@@ -136,9 +137,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
         // The dropped card starts from the placeholder, where it was let go, not from its old slot.
         const slot = flowsBox.current.querySelector(".flow-drop")
         if (slot) before.current[drag.key] = slot.getBoundingClientRect().top
-        const order = [...shown]
-        const [moved] = order.splice(dragFrom, 1)
-        order.splice(at > dragFrom ? at - 1 : at, 0, moved)
+        const order = moveItem(shown, dragFrom, at)
         // New flows get saved (empty) too, so they can hold their place.
         const reorder = records => {
             let next = records
@@ -217,7 +216,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
             <Group className="url-bar" justify="space-between" wrap="nowrap" gap={16}>
                 <Stack gap={2} style={{flex: 1, minWidth: 0}}>
                     <Text size="xs" c="dimmed" fw={700} tt="uppercase">
-                        {tabUrl ? "This page" : "Page"} · {count} {count === 1 ? "flow" : "flows"}
+                        {tabUrl ? "This page" : "Page"} · {count} {plural(count, "flow")}
                     </Text>
                     {/* In the popup that page is the open tab: no link to open it again. */}
                     <SiteTitle url={url} link={!tabUrl}/>
@@ -228,7 +227,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                     <Button variant="subtle" color="danger" leftSection={<IconEraser size={16}/>}
                             onClick={() => setConfirm({
                                 title: "Clear all flows?",
-                                text: <>All {count} {count === 1 ? "flow" : "flows"} for <strong>{url}</strong> will be deleted from every profile. Do you want to continue?</>,
+                                text: <>All {count} {plural(count, "flow")} for <strong>{url}</strong> will be deleted from every profile. Do you want to continue?</>,
                                 label: "Clear all", Icon: IconEraser, run: clearUrl,
                             })}>
                         Clear all
@@ -305,7 +304,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
             {/* Auto save off: Save all, for every card with changes (new flows included). */}
             {autoSave === false && unsavedCount > 0 &&
                 <Group className="url-footer" justify="space-between" wrap="nowrap" gap={16}>
-                    <Text size="sm" c="dimmed">{unsavedCount} unsaved {unsavedCount === 1 ? "flow" : "flows"}</Text>
+                    <Text size="sm" c="dimmed">{unsavedCount} unsaved {plural(unsavedCount, "flow")}</Text>
                     <Button leftSection={<IconDeviceFloppy size={16}/>} disabled={!shown.length}
                             onClick={() => setSaveAll(n => n + 1)}>
                         Save all

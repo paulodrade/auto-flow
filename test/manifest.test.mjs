@@ -22,7 +22,7 @@ function referencedFiles() {
         ...manifest.content_scripts.flatMap(c => c.js || []),
     ]
     const sources = fs.readdirSync(path.join(root, "src"), {recursive: true})
-        .filter(f => /\.(js|jsx|mjs)$/.test(f)).map(f => path.join("src", f))
+        .filter(f => /\.(js|jsx|mjs|ts|tsx)$/.test(f)).map(f => path.join("src", f))
     for (const file of sources) {
         const text = fs.readFileSync(path.join(root, file), "utf8")
         for (const [, list] of text.matchAll(/files:\s*\[([^\]]*)\]/g))
@@ -40,6 +40,20 @@ test("every file the manifest and the scripts load exists", () => {
     assert.ok(files.includes("src/store.js"), "found the importScripts list")
     // ui/ is the build output (npm run build); the package check makes sure it is in the zip.
     assert.deepEqual(files.filter(f => !f.startsWith("ui/") && !exists(f)), [])
+})
+
+// script.js reads defaultSettings from records-data.js, so every way it gets into a page (the content
+// scripts, the popup's Play on a tab without them, Record) must load records-data.js before it.
+test("script.js always comes after records-data.js", () => {
+    const lists = manifest.content_scripts.map(c => c.js || [])
+    for (const file of fs.readdirSync(path.join(root, "src"), {recursive: true}).filter(f => /\.(js|jsx|ts|tsx)$/.test(f))) {
+        const text = fs.readFileSync(path.join(root, "src", file), "utf8")
+        for (const [, list] of text.matchAll(/files:\s*\[([^\]]*)\]/g)) lists.push([...list.matchAll(/"([^"]+)"/g)].map(m => m[1]))
+    }
+    const withScript = lists.filter(list => list.includes("src/script.js"))
+    assert.ok(withScript.length >= 3, "found the content scripts, Play and Record")
+    for (const list of withScript)
+        assert.ok(list.indexOf("src/records-data.js") > -1 && list.indexOf("src/records-data.js") < list.indexOf("src/script.js"), list.join(", "))
 })
 
 const zip = path.join(root, "auto-flow.zip")

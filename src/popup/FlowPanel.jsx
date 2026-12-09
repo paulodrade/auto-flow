@@ -9,26 +9,9 @@ import {
     IconDeviceFloppy, IconEraser, IconExternalLink, IconFocus2, IconGripVertical, IconPlayerPlayFilled, IconPlayerRecordFilled, IconPlus, IconTrash,
 } from "@tabler/icons-react"
 import {normalize, applyEditor, deleteFlow, originOf, isSecret, urlMatches, playOnTab, updateRecords, settings, OPEN_FLOW_KEY} from "./lib.js"
-let nextId = 0
-const toRow = rule => ({id: ++nextId, ...rule, delay: rule.delay || "", invalid: {}})
-// A row as stored: the value only matters when the step fills.
-function readRow(row) {
-    return {
-        action: row.action,
-        selector: row.selector,
-        value: row.action === "fill" ? row.value : "",
-        delay: Math.max(0, parseInt(row.delay, 10) || 0),
-    }
-}
-// The fields a step still needs: always a selector, and a value when it fills.
-function missingFields(row) {
-    const fields = []
-    if (!row.selector.trim()) fields.push("selector")
-    if (row.action === "fill" && !row.value) fields.push("value")
-    return fields
-}
-// Only complete steps are saved; an unfinished one stays on screen until it is.
-const isComplete = row => !missingFields(row).length
+import {toRow, readRow, missingFields, isComplete} from "./lib/steps.ts"
+import {dropIndex, moveItem} from "./lib/reorder.ts"
+import {plural} from "./lib/text.ts"
 // How long auto save waits after the last keystroke in a text field.
 const AUTO_SAVE_DELAY = 500
 // CSS can only put the "…" at the end of a text. This keeps as much of the URL as
@@ -303,7 +286,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
         if (!steps) return record()
         setConfirm({
             title: "Record new steps?",
-            text: <>Recording replaces this flow's steps: the {steps} existing {steps === 1 ? "step" : "steps"} will be deleted. Do you want to continue?</>,
+            text: <>Recording replaces this flow's steps: the {steps} existing {plural(steps, "step")} will be deleted. Do you want to continue?</>,
             label: "Delete and record", Icon: IconPlayerRecordFilled, run: record,
         })
     }
@@ -365,7 +348,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
     // Nothing to lose in a flow without steps: delete it without asking.
     const askDeleteFlow = () => rows.length === 0 ? removeFlow() : setConfirm({
         title: "Delete this flow?",
-        text: <>{name || "This flow"} and its {steps} {steps === 1 ? "step" : "steps"} for <strong>{url}</strong> will be deleted from every profile. Do you want to continue?</>,
+        text: <>{name || "This flow"} and its {steps} {plural(steps, "step")} for <strong>{url}</strong> will be deleted from every profile. Do you want to continue?</>,
         label: "Delete flow", Icon: IconTrash, run: removeFlow,
     })
     async function removeFlow() {
@@ -379,8 +362,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
     }
     // Drag-and-drop reorder within this flow; only the handle starts a drag.
     const dragFrom = drag ? rows.findIndex(r => r.id === drag.id) : -1
-    // Landing right before or right after itself changes nothing: no placeholder there.
-    const dropAt = drag && drag.at !== null && drag.at !== dragFrom && drag.at !== dragFrom + 1 ? drag.at : null
+    const dropAt = drag ? dropIndex(drag.at, dragFrom) : null
 
     function onStepDragOver(e, i) {
         if (!drag) return
@@ -400,10 +382,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
         // The dropped step starts from the placeholder, where it was let go.
         const slot = stepsBox.current.querySelector(".flow-drop")
         if (slot) before.current[drag.id] = slot.getBoundingClientRect().top
-        const next = [...rows]
-        const [moved] = next.splice(dragFrom, 1)
-        next.splice(at > dragFrom ? at - 1 : at, 0, moved)
-        setRows(next)
+        setRows(moveItem(rows, dragFrom, at))
         setDrag(null)
         setFlip(n => n + 1)
         touch(true)
@@ -436,7 +415,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
     // Play runs the saved steps: with auto save they are the complete ones on screen.
     const canPlay = tabUrl && rows.some(isComplete) && (autoSave === true || !dirty)
     // Sits with the actions on the right of the header, open or closed.
-    const stepCount = <Text size="sm" c="dimmed" style={{whiteSpace: "nowrap"}}>{steps} {steps === 1 ? "step" : "steps"}</Text>
+    const stepCount = <Text size="sm" c="dimmed" style={{whiteSpace: "nowrap"}}>{steps} {plural(steps, "step")}</Text>
     return (
         <Stack ref={root} gap={0} className={"flow" + (open ? "" : " flow-closed")}>
             <Group className="flow-header" justify="space-between" wrap="nowrap" gap={40}
@@ -653,7 +632,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
                         {steps > 0 &&
                         <Button variant="subtle" color="danger" onClick={() => setConfirm({
                                     title: "Clear all steps?",
-                                    text: <>All {steps} {steps === 1 ? "step" : "steps"} of {name || "this flow"} for <strong>{url}</strong> will be removed and saved right away, in every profile. Do you want to continue?</>,
+                                    text: <>All {steps} {plural(steps, "step")} of {name || "this flow"} for <strong>{url}</strong> will be removed and saved right away, in every profile. Do you want to continue?</>,
                                     label: "Clear all", Icon: IconEraser, run: clearAll,
                                 })}
                                 leftSection={<IconEraser size={16}/>}>

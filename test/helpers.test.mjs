@@ -1,0 +1,70 @@
+// The popup's pure helpers (src/popup/lib/*.ts, run by node's type stripping) and the default
+// settings shared by every runtime (defaultSettings in src/records-data.js).
+// Usage: node --test test/helpers.test.mjs
+import {test} from "node:test"
+import fs from "node:fs"
+import vm from "node:vm"
+import assert from "node:assert/strict"
+import {toRow, readRow, missingFields, isComplete} from "../src/popup/lib/steps.ts"
+import {dropIndex, moveItem} from "../src/popup/lib/reorder.ts"
+import {plural} from "../src/popup/lib/text.ts"
+
+const step = (action, selector, value = "", delay = 0) => ({action, selector, value, delay})
+
+test("rows: a saved step round-trips, ids are unique, an empty delay is blank on screen", () => {
+    const a = toRow(step("fill", "#user", "me", 300)), b = toRow(step("click", "#go"))
+    assert.notEqual(a.id, b.id)
+    assert.equal(b.delay, "")
+    assert.deepEqual(b.invalid, {})
+    assert.deepEqual(readRow(a), step("fill", "#user", "me", 300))
+})
+
+test("readRow: a click keeps no value; the delay becomes a whole number, never negative", () => {
+    const row = {...toRow(step("click", "#go")), value: "left over"}
+    assert.equal(readRow(row).value, "")
+    assert.equal(readRow({...row, delay: "250"}).delay, 250)
+    assert.equal(readRow({...row, delay: ""}).delay, 0)
+    assert.equal(readRow({...row, delay: -5}).delay, 0)
+    assert.equal(readRow({...row, delay: "abc"}).delay, 0)
+})
+
+test("missingFields and isComplete: a selector always, a value only to fill", () => {
+    assert.deepEqual(missingFields(toRow(step("click", "  "))), ["selector"])
+    assert.deepEqual(missingFields(toRow(step("fill", "", ""))), ["selector", "value"])
+    assert.deepEqual(missingFields(toRow(step("fill", "#a", ""))), ["value"])
+    assert.equal(isComplete(toRow(step("click", "#a"))), true)
+    assert.equal(isComplete(toRow(step("fill", "#a", "x"))), true)
+    assert.equal(isComplete(toRow(step("fill", "#a"))), false)
+})
+
+test("dropIndex: no slot right before or right after the dragged item", () => {
+    assert.equal(dropIndex(null, 2), null)
+    assert.equal(dropIndex(2, 2), null)
+    assert.equal(dropIndex(3, 2), null)
+    assert.equal(dropIndex(0, 2), 0)
+    assert.equal(dropIndex(4, 2), 4)
+})
+
+test("moveItem: forward and backward, without changing the list it got", () => {
+    const list = ["a", "b", "c", "d"]
+    assert.deepEqual(moveItem(list, 0, 3), ["b", "c", "a", "d"]) // slot 3: before "d"
+    assert.deepEqual(moveItem(list, 0, 4), ["b", "c", "d", "a"]) // after the last
+    assert.deepEqual(moveItem(list, 3, 0), ["d", "a", "b", "c"])
+    assert.deepEqual(moveItem(list, 2, 1), ["a", "c", "b", "d"])
+    assert.deepEqual(list, ["a", "b", "c", "d"])
+})
+
+test("plural", () => {
+    assert.equal(plural(1, "flow"), "flow")
+    assert.equal(plural(0, "flow"), "flows")
+    assert.equal(plural(2, "step"), "steps")
+    assert.equal(plural(1, "was", "were"), "was")
+    assert.equal(plural(3, "was", "were"), "were")
+})
+
+test("defaultSettings: the same values for every runtime, a fresh object each time", () => {
+    const r = vm.createContext({})
+    vm.runInContext(fs.readFileSync(new URL("../src/records-data.js", import.meta.url), "utf8"), r)
+    assert.deepEqual(JSON.parse(JSON.stringify(r.defaultSettings())), {defaultDelay: 100, maxAttempts: 3, stepTimeout: 10})
+    assert.notEqual(r.defaultSettings(), r.defaultSettings())
+})

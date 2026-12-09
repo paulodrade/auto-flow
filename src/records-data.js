@@ -151,6 +151,15 @@ function editSteps(steps, {clear, step: maybeStep, mergeFill, at, was}) {
     return i >= 0 ? steps.map((s, j) => j === i ? step : s) : [...steps, step]
 }
 
+// The Settings page's defaults, for whatever the user didn't set (chrome.storage.local "settings").
+// Here because every runtime that needs them loads this file: the popup UI, the content scripts,
+// and the Play on a tab without content scripts, where the popup injects it before script.js.
+// A function, not a const: see the top of this file.
+/** @returns {Settings} */
+function defaultSettings() {
+    return {defaultDelay: 100, maxAttempts: 3, stepTimeout: 10} // ms, runs, seconds
+}
+
 // The site a rule key belongs to, or null for a wildcard key that isn't a URL.
 /** @param {string} url @returns {Origin | null} */
 function originOf(url) {
@@ -238,5 +247,5 @@ function canonical(v) {
 // module, where declarations aren't global.
 Object.assign(globalThis, {
     normalize, migrate, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, changeSteps, editSteps, originOf, isSecret,
-    mergeRecords, importRecords, isRecords, isStep,
+    mergeRecords, importRecords, isRecords, isStep, defaultSettings,
 })

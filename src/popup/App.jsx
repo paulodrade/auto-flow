@@ -9,6 +9,7 @@ import {SiteTitle, ConfirmDialog} from "./FlowPanel.jsx"
 import {SettingsPage, HelpPage, AboutPage} from "./Pages.jsx"
 import {store, pageKey, listFlows, deleteUrl, importRecords, isRecords, updateRecords, useAutoSave, usePausedAll, usePlaying, stopPlaying, OPEN_FLOW_KEY, FIX_STEP_KEY, RECORDS_ACTION_KEY} from "./lib.js"
 import {encryptExport, decryptExport, MAX_IMPORT_BYTES} from "./crypto.js"
+import {plural} from "./lib/text.ts"
 
 // How long a "reopen with this card open" request from Target / Record stays valid.
 const OPEN_FLOW_TTL = 10 * 60 * 1000
@@ -183,7 +184,7 @@ function RecordsPage() {
     // Same as the URL screen's Clear all: every flow saved under that URL, in every profile.
     const askDeleteUrl = url => setConfirm({
         title: "Delete this URL?",
-        text: <>All {counts[url]} {counts[url] === 1 ? "flow" : "flows"} for <strong>{url}</strong> will be deleted from every profile. Do you want to continue?</>,
+        text: <>All {counts[url]} {plural(counts[url], "flow")} for <strong>{url}</strong> will be deleted from every profile. Do you want to continue?</>,
         label: "Delete", Icon: IconTrash,
         run: async () => {
             try {
@@ -230,7 +231,7 @@ function RecordsPage() {
                                 <Box style={{flex: 1, minWidth: 0}}><SiteTitle url={url}/></Box>
                                 <Group gap={8} wrap="nowrap">
                                     <Text size="sm" c="dimmed" style={{whiteSpace: "nowrap"}}>
-                                        {counts[url]} {counts[url] === 1 ? "flow" : "flows"}
+                                        {counts[url]} {plural(counts[url], "flow")}
                                     </Text>
                                     <ActionIcon variant="subtle" color="danger" size={32} aria-label="Delete URL" title="Delete URL"
                                                 onClick={() => askDeleteUrl(url)}>
@@ -341,8 +342,8 @@ function ImportForm({onClose, onImported}) {
                 return patch
             })
             const kept = listFlows(imported).length - added
-            onImported(`Imported ${added} new ${added === 1 ? "flow" : "flows"}`
-                + (kept ? `; ${kept} already existed and ${kept === 1 ? "was" : "were"} kept.` : "."))
+            onImported(`Imported ${added} new ${plural(added, "flow")}`
+                + (kept ? `; ${kept} already existed and ${plural(kept, "was", "were")} kept.` : "."))
         } catch (err) {
             setError(`${err.message}. Nothing was changed.`)
             setBusy(false)

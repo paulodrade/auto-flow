@@ -4,10 +4,6 @@
 // fills it. Wrapped in a block so the popup's Play button can inject this file again on
 // pages opened before the extension loaded, without redeclaring anything.
 if (!globalThis.autoFlowRun) {
-    // A step whose element never shows up is skipped after this many seconds; Settings can
-    // change it (chrome.storage.local "settings".stepTimeout, read when a run starts).
-    const STEP_TIMEOUT = 10
-
     // A disabled element swallows click() without dispatching an event at all.
     // aria-busy means the page is already working on it.
     function isClickable(element) {
@@ -74,7 +70,6 @@ if (!globalThis.autoFlowRun) {
     // and origin in sessionStorage, which survives reloads; a run that finds nothing
     // to do means the flow is no longer on screen, so the count starts over.
     const RUNS_KEY = "__autoFlowRuns"
-    const DEFAULT_MAX_ATTEMPTS = 3
 
     function notice(text) {
         const toast = document.createElement("div")
@@ -435,10 +430,13 @@ if (!globalThis.autoFlowRun) {
     // which: the Play that started a manual run ("all" or "<url>\n<flowId>"), reported to the
     // service worker so the popup shows that tab locked until the run ends.
     async function run(rules, maxAttempts, manual = false, which = "all") {
-        // The Settings page's defaults (DEFAULT_SETTINGS in popup/lib.js); a site's own max attempts wins.
+        // The Settings page's values over the defaults (defaultSettings in records-data.js, loaded
+        // before this file); a site's own max attempts wins. A step whose element never shows up
+        // is skipped after stepTimeout seconds.
+        const defaults = defaultSettings()
         const {settings} = await chrome.storage.local.get("settings").catch(() => ({}))
-        maxAttempts = maxAttempts || settings?.maxAttempts || DEFAULT_MAX_ATTEMPTS
-        const stepTimeout = (settings?.stepTimeout || STEP_TIMEOUT) * 1000
+        maxAttempts = maxAttempts || settings?.maxAttempts || defaults.maxAttempts
+        const stepTimeout = (settings?.stepTimeout || defaults.stepTimeout) * 1000
         let counted = manual
         // Only a run started from Play shows the bar and can be stopped; every wait races the Stop.
         let stopped = false, stop

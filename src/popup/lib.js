@@ -5,7 +5,7 @@ import "../match.js"
 import "../store.js"
 import "../records-data.js"
 
-export const {store, pageKey, urlMatches, normalize, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, originOf, isSecret, importRecords, isRecords} = globalThis
+export const {store, pageKey, urlMatches, normalize, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, originOf, isSecret, importRecords, isRecords, defaultSettings} = globalThis
 
 // Session key the popup leaves before Target / Record close it, so it reopens with that flow's card open.
 export const OPEN_FLOW_KEY = "openFlow"
@@ -24,7 +24,8 @@ export async function playOnTab(rules, which) {
     const [tab] = await chrome.tabs.query({active: true, currentWindow: true})
     // A tab opened before the extension (re)loaded has no content script; script.js
     // only defines the runner (it skips itself when already there), so injecting it is safe.
-    await chrome.scripting.executeScript({target: {tabId: tab.id}, files: ["src/script.js"]})
+    // records-data.js first: the runner reads its defaultSettings (and it is safe to inject again).
+    await chrome.scripting.executeScript({target: {tabId: tab.id}, files: ["src/records-data.js", "src/script.js"]})
     const [{result}] = await chrome.scripting.executeScript({
         target: {tabId: tab.id},
         func: (rules, which) => {
@@ -119,9 +120,9 @@ export const useAutoSave = () => useLocal("autoSave", v => v !== false)
 // Pause all: while on, autorun.js runs nothing on page load (Play still works). Per profile.
 export const usePausedAll = () => useLocal("pausedAll", v => v === true)
 
-// The Settings page's defaults, in chrome.storage.local "settings". The content scripts
-// (script.js) read the same key with the same fallbacks.
-export const DEFAULT_SETTINGS = {defaultDelay: 100, maxAttempts: 3, stepTimeout: 10} // ms, runs, seconds
+// The Settings page's values, in chrome.storage.local "settings", over the defaults shared with the
+// content scripts (defaultSettings in records-data.js; script.js reads the same key).
+export const DEFAULT_SETTINGS = defaultSettings()
 // Read once before the UI renders (main.jsx), so the editors can use it synchronously.
 export const settings = {...DEFAULT_SETTINGS}
 export const loadSettings = () => chrome.storage.local.get("settings")
