@@ -525,9 +525,9 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
             </Group>
             {/* The one spacing that can't be a gap: a gap stays even while the Collapse is closed (0px tall),
                 so the space below the header is padding inside it. */}
-            <Collapse in={open} className="flow-collapse">
-                <Stack className="flow-body" gap={15} pt={15}>
-                    <Stack className="steps" gap={15} ref={stepsBox}>
+            <Collapse in={open}>
+                <Stack gap={15} pt={15}>
+                    <Stack gap={15} ref={stepsBox}>
                         {!steps &&
                             <div className="empty">
                                 <Text fw={700} c="gray.7">No steps yet</Text>
@@ -537,7 +537,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
                             const fill = row.action === "fill"
                             const ValueInput = fill && isSecret(row.selector) ? PasswordInput : TextInput
                             return (
-                                <div key={row.id} className="step">
+                                <div key={row.id}>
                                     {dropAt === i && stepPlaceholder}
                                     {i > 0 && <div className="step-arrow"><IconArrowDown size={20}/></div>}
                                     <Group className={"option" + (drag?.id === row.id ? " dragging" : "")} data-id={row.id}
@@ -579,7 +579,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
                                                      onMouseUp={e => { e.currentTarget.closest(".option").draggable = false }}>
                                                     <IconGripVertical size={18}/>
                                                 </div>}
-                                        <NativeSelect className="action" label="Action" w={90} value={row.action}
+                                        <NativeSelect label="Action" w={90} value={row.action}
                                                       data={[{value: "click", label: "Click"}, {value: "fill", label: "Fill"}]}
                                                       onChange={e => update(row.id, {action: e.currentTarget.value}, true)}/>
                                         </Group>
@@ -605,7 +605,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
                                                         onChange={e => update(row.id, {value: e.currentTarget.value})}
                                                         onBlur={flush}/>}
                                         <Group gap={15} align="flex-end" wrap="nowrap">
-                                        <NumberInput className="delay" label="Delay (ms)" w={110} min={0} step={100} placeholder="0"
+                                        <NumberInput label="Delay (ms)" w={110} min={0} step={100} placeholder="0"
                                                      value={row.delay} hideControls
                                                      title="Milliseconds to wait after the previous action (the first one counts from page load)"
                                                      onChange={value => update(row.id, {delay: value})}
@@ -663,7 +663,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
                                       title={steps ? undefined : "Add a step to save this flow"}>
                                 Save
                             </Button>
-                            : canPlay && <Button onClick={play} className={playing ? "playing" : undefined}
+                            : canPlay && <Button onClick={play}
                                                  leftSection={playing ? <Loader size={14} color="currentColor"/> : <IconPlayerPlayFilled size={16}/>}>
                                 {playing ? "Playing…" : "Play"}
                             </Button>}

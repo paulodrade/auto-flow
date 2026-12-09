@@ -8,11 +8,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true // the answer is sent asynchronously
 })
 
-// lifecycle detection
-console.log("service launch")
-
 chrome.runtime.onInstalled.addListener(() => {
-    console.log("installed")
     // removeAll first: a reload runs onInstalled again and a duplicate id would throw.
     chrome.contextMenus.removeAll(() => chrome.contextMenus.create({
         id: "open-records", title: "Manage all records", contexts: ["action"],
@@ -22,9 +18,6 @@ chrome.runtime.onInstalled.addListener(() => {
 chrome.contextMenus.onClicked.addListener(info => {
     if (info.menuItemId === "open-records") chrome.runtime.openOptionsPage()
 })
-chrome.runtime.onStartup.addListener(() => console.log("startup"))
-chrome.runtime.onConnect.addListener(() => console.log("connected"))
-chrome.runtime.onConnectExternal.addListener(() => console.log("connected"))
 chrome.runtime.onMessage.addListener((message, sender) => {
     if (message?.type !== "reopen-popup") return
     chrome.action.openPopup({windowId: sender.tab.windowId})
@@ -68,7 +61,3 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         })
     return true
 })
-chrome.runtime.onRestartRequired.addListener(() => console.log("restart req"))
-chrome.runtime.onSuspend.addListener(() => console.log("suspend"))
-chrome.runtime.onSuspendCanceled.addListener(() => console.log("suspend cancel"))
-chrome.runtime.onUpdateAvailable.addListener(() => console.log("update available"))

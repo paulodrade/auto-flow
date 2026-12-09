@@ -1,4 +1,4 @@
-// Which page a rule belongs to. Shared by the popup (options.js) and the page (script.js).
+// Which page a rule belongs to. Shared by the popup UI (src/popup) and the content scripts.
 // A rule is keyed by a full page URL (origin + path, no query or hash) and only runs
 // on that exact page, so it can't click buttons on unrelated pages of the same site.
 // A "*" in the key still works as a wildcard for anyone who wants a broader rule.

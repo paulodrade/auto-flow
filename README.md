@@ -157,8 +157,8 @@ native/
   host.sh              Launcher Chrome runs
   install.sh           Registers the host in Chrome user-data-dirs
   test-host.mjs        Host self-test
-test/                  Node tests for records/store and the export crypto
-images/, styles/       Icons and CSS
+test/                  Node tests: records/store, storage compatibility, worker routing, manifest paths, export crypto
+images/                Icons
 ui/                    Build output (git-ignored)
 ```
 
@@ -168,13 +168,14 @@ ui/                    Build output (git-ignored)
 | --- | --- |
 | `npm run build` | Builds the popup/options UI into `ui/` |
 | `npm run watch` | Same, rebuilding on change |
-| `npm test` | `node test/records.test.mjs && node native/test-host.mjs` |
+| `npm test` | Every test in `test/` plus the native host self-test |
+| `npm run package` | Builds and writes `auto-flow.zip` for the Chrome Web Store, then checks its contents (stop `npm run watch` first: Vite allows one build at a time) |
 
 ### Tests
 
 ```sh
-node --test test/*.mjs      # record transforms, storage fallback, export encryption
-node native/test-host.mjs   # runs the host against a throwaway HOME (never touches ~/.config/auto-flow)
+node --test "test/*.test.mjs"   # records, storage compatibility, worker, manifest paths, export encryption
+node native/test-host.mjs       # runs the host against a throwaway HOME (never touches ~/.config/auto-flow)
 ```
 
 ### Reloading

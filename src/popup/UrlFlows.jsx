@@ -234,7 +234,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                         Clear all
                     </Button>}
                     {tabUrl && count > 1 &&
-                        <Button variant="outline" onClick={playAll} className={playing === "all" ? "playing" : undefined}
+                        <Button variant="outline" onClick={playAll}
                                 leftSection={playing === "all" ? <Loader size={14} color="currentColor"/> : <IconPlayerPlayFilled size={16}/>}
                                 title="Run the saved flows of this page that have Auto-run on, in order"
                                 style={{whiteSpace: "nowrap"}}>
