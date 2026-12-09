@@ -1,0 +1,20 @@
+// Which page a rule belongs to. Shared by the popup (options.js) and the page (script.js).
+// A rule is keyed by a full page URL (origin + path, no query or hash) and only runs
+// on that exact page, so it can't click buttons on unrelated pages of the same site.
+// A "*" in the key still works as a wildcard for anyone who wants a broader rule.
+
+function pageKey(url) {
+    const u = new URL(url)
+    return (u.origin + u.pathname).replace(/\/+$/, "")
+}
+
+function urlMatches(url, filter) {
+    const page = pageKey(url)
+    filter = filter.replace(/\/+$/, "")
+    if (!filter.includes("*")) return page === filter
+    const pattern = filter.split("*").map(part => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")
+    return new RegExp("^" + pattern + "$").test(page)
+}
+
+// Also loaded as a module by the bundled popup UI, where declarations aren't global.
+Object.assign(globalThis, {pageKey, urlMatches})

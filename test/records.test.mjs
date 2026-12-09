@@ -1,0 +1,181 @@
+// Checks the record transforms (src/records-data.js) and the storage wrapper's
+// fallback rules (src/store.js) with stubbed chrome APIs. Usage: node test/records.test.mjs
+import fs from "node:fs"
+import vm from "node:vm"
+import assert from "node:assert/strict"
+
+const src = name => fs.readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8")
+const plain = v => JSON.parse(JSON.stringify(v)) // vm objects come from another realm
+
+// records-data.js
+const r = vm.createContext({URL})
+vm.runInContext(src("match.js"), r)
+vm.runInContext(src("records-data.js"), r)
+const click = sel => ({action: "click", selector: sel, value: "", delay: 0})
+
+// Reorder: the new order becomes the run order; old records (all created 0) get spread out.
+{
+    const data = {
+        autos: {"https://p.com": [click("#old")]},
+        flows: {"https://p.com": {a: {name: "A", created: 10, steps: [click("#a")]}, b: {name: "B", created: 20, steps: [click("#b")]}}},
+    }
+    const patch = r.reorderFlows(data, [{url: "https://p.com", id: "b"}, {url: "https://p.com", id: "0"}, {url: "https://p.com", id: "a"}])
+    const after = plain(r.listFlows({...data, ...patch})).map(f => f.id)
+    assert.deepEqual(after, ["b", "0", "a"], "flows list in the new order")
+    assert.deepEqual(plain(r.autorunSteps({...data, ...patch}, "https://p.com")).map(s => s.selector), ["#b", "#old", "#a"], "and run in it")
+}
+
+// Old shape (one flow per page): each page becomes its flow "0", nothing lost.
+const old = {
+    autos: {
+        "https://b.com/login": ["#legacy", {action: "fill", selector: "#user", value: "me", delay: 200}],
+        "https://a.com": [click("#go")],
+    },
+    disabled: {"https://b.com/login": true},
+    maxAttempts: {"https://b.com": 5},
+}
+assert.deepEqual(plain(r.migrate(old)), {
+    flows: {
+        "https://b.com/login": {"0": {steps: old.autos["https://b.com/login"], created: 0, disabled: true}},
+        "https://a.com": {"0": {steps: old.autos["https://a.com"], created: 0}},
+    },
+    autos: {}, disabled: {}, maxAttempts: {"https://b.com": 5},
+})
+assert.deepEqual(plain(r.listFlows(old)), [
+    {url: "https://a.com", id: "0", name: "", steps: [click("#go")], disabled: false, created: 0},
+    {url: "https://b.com/login", id: "0", name: "", disabled: true, created: 0, steps: [
+        {action: "click", value: "", delay: 0, selector: "#legacy"},
+        {action: "fill", value: "me", delay: 200, selector: "#user"}]},
+])
+assert.deepEqual(plain(r.listFlows({})), [])
+// Mixed: a migrated page keeps its flows; an old record left for it doesn't replace flow "0".
+const mixed = {flows: {"https://a.com": {"0": {name: "Login", steps: [click("#x")], created: 0}}}, autos: {"https://a.com": [click("#old")]}}
+assert.deepEqual(plain(r.migrate(mixed).flows), mixed.flows)
+
+// New shape: several flows per page, listed in creation order.
+const data = {
+    flows: {
+        "https://a.com": {
+            "id-late": {name: "Second", steps: [click("#two")], created: 20},
+            "0": {steps: [click("#one")], created: 0},
+            "id-off": {name: "Off", steps: [click("#off")], created: 10, disabled: true},
+        },
+        "https://a.com*": {"id-wild": {name: "Wild", steps: [click("#wild")], created: 15}},
+        "https://other.com": {"id-other": {name: "Other", steps: [click("#other")], created: 5}},
+    },
+    autos: {"https://legacy.com": [click("#legacy")]},
+    maxAttempts: {"https://a.com": 2},
+}
+assert.deepEqual(plain(r.listFlows(data).map(f => f.url + " " + f.id)),
+    ["https://a.com 0", "https://a.com id-off", "https://a.com id-late", "https://a.com* id-wild", "https://legacy.com 0", "https://other.com id-other"])
+// Autorun: enabled flows matching the page only, in creation order across pages.
+assert.deepEqual(plain(r.autorunSteps(data, "https://a.com/?q=1")).map(s => s.selector), ["#one", "#wild", "#two"])
+assert.deepEqual(plain(r.autorunSteps(data, "https://legacy.com/")).map(s => s.selector), ["#legacy"], "old records still run")
+assert.deepEqual(plain(r.autorunSteps(data, "https://none.com/")), [])
+assert.deepEqual(plain(r.autorunSteps(old, "https://b.com/login")), [], "an old disabled page stays off")
+
+// Save in an editor writes that flow only, and migrates the old records it reads.
+const steps = [click("#x")]
+const saved = plain(r.applyEditor(data, "https://a.com", "id-late", {name: "Renamed", steps, enabled: false, created: 20, origin: "https://a.com", maxAttempts: null}))
+assert.deepEqual(saved.flows["https://a.com"]["id-late"], {name: "Renamed", steps, created: 20, disabled: true})
+assert.deepEqual(saved.flows["https://a.com"]["0"], data.flows["https://a.com"]["0"], "other flows of the page untouched")
+assert.deepEqual(saved.flows["https://legacy.com"], {"0": {steps: [click("#legacy")], created: 0}})
+assert.deepEqual([saved.autos, saved.disabled, saved.maxAttempts], [{}, {}, undefined])
+assert.deepEqual(plain(r.applyEditor(data, "https://a.com", "0", {name: "F", steps: [], enabled: true, created: 0, origin: "https://a.com", maxAttempts: 4})).maxAttempts,
+    {"https://a.com": 4}, "a changed limit is written per site")
+assert.deepEqual(plain(r.applyEditor(data, "https://a.com", "0", {name: "F", steps: [], enabled: true, created: 0})).flows["https://a.com"]["0"],
+    {name: "F", steps: [], created: 0}, "no steps keeps the flow")
+assert.deepEqual(plain(r.applyEditor({}, "https://new.com/p", "n1", {name: "Flow 1", steps, enabled: true, created: 7})),
+    {flows: {"https://new.com/p": {n1: {name: "Flow 1", steps, created: 7}}}, autos: {}, disabled: {}}, "works on an empty store")
+// Delete removes one flow; the page goes once it has none.
+assert.deepEqual(Object.keys(plain(r.deleteFlow(data, "https://a.com", "id-off")).flows["https://a.com"]).sort(), ["0", "id-late"])
+assert.equal(plain(r.deleteFlow(data, "https://other.com", "id-other")).flows["https://other.com"], undefined)
+assert.equal(plain(r.deleteFlow(old, "https://a.com", "0")).flows["https://a.com"], undefined, "deleting an old record's flow")
+// Clear all of a URL: all its flows go, wildcard keys and other pages stay, old records migrate.
+const cleared = plain(r.deleteUrl(data, "https://a.com"))
+assert.deepEqual(Object.keys(cleared.flows).sort(), ["https://a.com*", "https://legacy.com", "https://other.com"])
+assert.deepEqual([cleared.autos, cleared.disabled], [{}, {}])
+assert.equal(plain(r.deleteUrl(old, "https://b.com/login")).flows["https://b.com/login"], undefined, "an old record's page is cleared too")
+assert.deepEqual(plain(r.deleteUrl({}, "https://none.com")), {flows: {}, autos: {}, disabled: {}}, "works on an empty store")
+// Picker / recorder: change one flow's steps, recreating it if it was deleted meanwhile.
+const target = {url: "https://a.com", id: "id-late", name: "Second", created: 20, disabled: false}
+assert.deepEqual(plain(r.changeSteps(data, target, s => [...s, click("#new")])).flows["https://a.com"]["id-late"],
+    {name: "Second", created: 20, steps: [click("#two"), click("#new")]})
+assert.deepEqual(plain(r.changeSteps({}, {...target, disabled: true}, s => [...s, click("#new")])).flows,
+    {"https://a.com": {"id-late": {name: "Second", created: 20, disabled: true, steps: [click("#new")]}}})
+assert.deepEqual(plain(r.changeSteps(old, {url: "https://a.com", id: "0"}, s => [...s, click("#new")])).flows["https://a.com"]["0"],
+    {steps: [click("#go"), click("#new")], created: 0}, "the recorder appends to an old record's flow")
+assert.equal(r.originOf("https://b.com/login"), "https://b.com")
+assert.equal(r.originOf("*://b.com/*"), null)
+for (const selector of ["#password", "input[type=password]", "input[name=senha]", "#user_pwd", "#PASS"]) assert.ok(r.isSecret(selector), selector)
+assert.ok(!r.isSecret("#username"))
+assert.equal(old.autos["https://b.com/login"].length, 2, "input is not mutated")
+assert.equal(Object.keys(data.flows["https://a.com"]).length, 3, "input is not mutated")
+
+// store.js
+function loadStore(host, sync, {syncFails = false, local = {}} = {}) {
+    const ctx = {console: {warn() {}}, location: {protocol: "chrome-extension:"}, chrome: {
+        runtime: {sendNativeMessage: host},
+        storage: {
+            sync: {
+                get: async () => { if (syncFails) throw new Error("sync down"); return {...sync} },
+                set: async o => { if (syncFails) throw new Error("sync down"); Object.assign(sync, o) },
+            },
+            local: {get: async () => ({...local}), set: async o => Object.assign(local, o)},
+        },
+    }}
+    ctx.globalThis = ctx
+    vm.createContext(ctx)
+    vm.runInContext(src("store.js"), ctx)
+    loadStore.chrome = ctx.chrome // to grant the permission later
+    return ctx.store
+}
+// Stand-in host: merge is a plain spread here; the real union is tested in native/test-host.mjs.
+let file = {}
+const calls = []
+const host = async (_, m) => {
+    calls.push(m.op)
+    if (m.op === "get") return {ok: true, exists: true, data: file}
+    file = m.op === "merge" ? {...m.data, ...file} : {...file, ...m.data}
+    return {ok: true, data: file}
+}
+const local = {}
+let s = loadStore(host, {autos: {a: [1]}, disabled: {}}, {local})
+assert.deepEqual(plain(await s.get("autos")), {autos: {a: [1]}})
+assert.deepEqual(calls, ["merge"], "first contact merges this profile's records")
+assert.equal(local.migratedToShared, true)
+await s.get()
+assert.deepEqual(calls, ["merge", "get"], "only once per profile")
+await s.set({maxAttempts: {x: 2}})
+assert.deepEqual(plain(await s.get(["maxAttempts", "nope"])), {maxAttempts: {x: 2}})
+
+// Host error: read this profile's storage, nothing is merged.
+const sync = {autos: {b: [2]}}
+const failing = async () => { throw new Error("Specified native messaging host not found.") }
+s = loadStore(failing, sync)
+assert.deepEqual(plain(await s.get()), {autos: {b: [2]}})
+await s.set({disabled: {b: true}})
+assert.deepEqual(sync.disabled, {b: true})
+// A host error leaves the profile unmarked, so it merges once the host works.
+const unmarked = {}
+s = loadStore(async () => ({ok: false, error: "boom"}), {autos: {c: [3]}}, {local: unmarked})
+assert.deepEqual(plain(await s.get()), {autos: {c: [3]}})
+assert.equal(unmarked.migratedToShared, undefined)
+// Both down: the read rejects instead of looking like "no records".
+s = loadStore(failing, {}, {syncFails: true})
+await assert.rejects(s.get(), /sync down/)
+// Without the optional nativeMessaging permission sendNativeMessage is undefined: this profile's
+// storage, nothing marked. Granting it is seen on the next call (no stale state), which merges once.
+const later = {}
+s = loadStore(undefined, {autos: {d: [4]}}, {local: later})
+assert.deepEqual(plain(await s.get()), {autos: {d: [4]}})
+await assert.rejects(s.ping(), /not available/)
+assert.equal(later.migratedToShared, undefined)
+file = {}
+calls.length = 0
+loadStore.chrome.runtime.sendNativeMessage = async (h, m) => m.op === "ping" ? {ok: true, data: {version: 1}} : host(h, m)
+assert.deepEqual(plain(await s.ping()), {ok: true, data: {version: 1}})
+assert.deepEqual(plain(await s.get("autos")), {autos: {d: [4]}})
+assert.deepEqual(calls, ["merge"], "the first call after the grant merges this profile's records")
+assert.equal(later.migratedToShared, true)
+console.log("records + store checks PASS")

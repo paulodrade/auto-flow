@@ -1,0 +1,165 @@
+// Plain data transforms for the stored records, kept free of DOM and chrome.* so
+// they can be tested with node (test/records.test.mjs). Used by the popup UI (src/popup),
+// the content scripts (autorun, picker, recorder) and the native host's merge.
+// Shape: flows = {pageKey: {flowId: flow}}, flow = {name, steps, created, disabled?},
+// step = {action: "click"|"fill", selector, value, delay} (older steps are a bare selector
+// string); maxAttempts = {origin: n}, per site, so it is never tied to one flow's steps.
+// Flows are keyed by id inside their page rather than in a list, so the host's add-only
+// merge folds the same flow from two profiles together instead of keeping two copies.
+// Before 1.3 there was one flow per page: autos = {pageKey: [step, ...]}, disabled =
+// {pageKey: true}. migrate() turns that into the page's flow "0"; it is applied on every
+// write (and by the host's merge), so old records move over the first time anything is saved.
+// Only function declarations at the top: the picker and the recorder inject this file again
+// into pages that already have it as a content script, where a second const would throw.
+
+// Rules saved before actions existed are a bare selector string or {selector, delay}.
+function normalize(rule) {
+    if (typeof rule === "string") rule = {selector: rule}
+    return {action: "click", value: "", delay: 0, ...rule}
+}
+
+// The records with every old-shape page moved into flows; autos and disabled come back
+// empty so writing the result clears them. A page that already has flow "0" keeps it.
+function migrate(data) {
+    const flows = {...data.flows}
+    for (const [url, steps] of Object.entries(data.autos || {})) {
+        if (flows[url]?.["0"]) continue
+        const flow = {steps, created: 0}
+        if ((data.disabled || {})[url]) flow.disabled = true
+        flows[url] = {...flows[url], "0": flow}
+    }
+    return {...data, flows, autos: {}, disabled: {}}
+}
+
+// Every flow, one entry each, by page then creation order; steps normalized.
+function listFlows(data) {
+    const {flows} = migrate(data)
+    return Object.keys(flows).sort().flatMap(url => Object.entries(flows[url])
+        .map(([id, flow]) => ({
+            url, id,
+            name: flow.name || "",
+            steps: (flow.steps || []).map(normalize),
+            disabled: !!flow.disabled,
+            created: flow.created || 0,
+        }))
+        .sort((a, b) => a.created - b.created))
+}
+
+// What runs on page load: the steps of every enabled flow matching the page, flow after
+// flow in creation order, as one run so max attempts is counted once per load. Each step
+// carries source = {url, id, index}: the flow and position it came from, so a manual run
+// can point the popup at a failed step.
+function autorunSteps(data, pageUrl) {
+    return listFlows(data)
+        .filter(flow => !flow.disabled && urlMatches(pageUrl, flow.url))
+        .sort((a, b) => a.created - b.created) // stable: same-age flows keep page order
+        .flatMap(flow => flow.steps.map((step, index) => ({...step, source: {url: flow.url, id: flow.id, index}})))
+}
+
+// Each change returns the keys to write back with store.set (whole top-level values).
+function withFlow(data, url, id, flow) {
+    const patch = migrate(data)
+    const page = {...patch.flows[url]}
+    if (flow) page[id] = flow
+    else delete page[id]
+    if (Object.keys(page).length) patch.flows[url] = page
+    else delete patch.flows[url]
+    return {flows: patch.flows, autos: {}, disabled: {}}
+}
+
+function deleteFlow(data, url, id) {
+    return withFlow(data, url, id, null)
+}
+
+// The URL screen's Clear all: every flow saved under that exact key. Wildcard keys that
+// also match the page belong to other pages too, so they stay.
+function deleteUrl(data, url) {
+    const {flows} = migrate(data)
+    delete flows[url]
+    return {flows, autos: {}, disabled: {}}
+}
+
+// Puts flows in a new run order (order: [{url, id}], first runs first) by handing their
+// creation times back out in that order. Times only ever go up from the smallest one, so
+// flows outside the list keep their place relative to each other.
+function reorderFlows(data, order) {
+    const patch = migrate(data)
+    const times = order.map(({url, id}) => patch.flows[url]?.[id]?.created || 0).sort((a, b) => a - b)
+    let previous = -Infinity
+    order.forEach(({url, id}, i) => {
+        const flow = patch.flows[url]?.[id]
+        if (!flow) return
+        const created = Math.max(times[i], previous + 1) // same-age flows (old records are all 0) get spread out
+        patch.flows[url] = {...patch.flows[url], [id]: {...flow, created}}
+        previous = created
+    })
+    return {flows: patch.flows, autos: {}, disabled: {}}
+}
+
+// What an editor's Save writes for one flow: its name, steps, enabled state and, when
+// it was changed, the site's max attempts. A flow with no steps stays (Delete removes it).
+function applyEditor(data, url, id, {name, steps, enabled, created, origin, maxAttempts}) {
+    const flow = {name, steps, created}
+    if (!enabled) flow.disabled = true
+    const patch = withFlow(data, url, id, flow)
+    if (origin && maxAttempts) patch.maxAttempts = {...data.maxAttempts, [origin]: maxAttempts}
+    return patch
+}
+
+// The picker and the recorder change one flow's steps on their own: change gets the
+// saved steps (normalized) and returns the new list. target = {url, id, name, created,
+// disabled}, used to recreate the flow if it was deleted meanwhile.
+function changeSteps(data, target, change) {
+    const saved = migrate(data).flows[target.url]?.[target.id]
+    const flow = saved || {name: target.name, created: target.created, ...(target.disabled ? {disabled: true} : {})}
+    return withFlow(data, target.url, target.id, {...flow, steps: change((flow.steps || []).map(normalize))})
+}
+
+// The site a rule key belongs to, or null for a wildcard key that isn't a URL.
+function originOf(url) {
+    try { return new URL(url).origin } catch { return null }
+}
+
+// Fill steps aimed at a password field get their value masked in the editor.
+function isSecret(selector) {
+    return /pass|senha|pwd/i.test(selector)
+}
+
+// Folds extra into base without ever dropping or changing a record: lists are unioned
+// (base order first, then new items; identical items once), objects are merged key by key,
+// and where both hold a plain value base wins. Both sides are first moved to the multi-flow
+// shape (migrate), so an old one-flow-per-page record folds into that page's first flow
+// instead of beside it. Used by the native host (profiles folding into the shared file)
+// and by Import.
+function mergeRecords(base, extra) {
+    return union(migrate(base), migrate(extra))
+}
+
+function union(base, extra) {
+    if (base === undefined) return extra
+    if (Array.isArray(base) && Array.isArray(extra)) {
+        const seen = new Set(base.map(canonical))
+        return [...base, ...extra.filter(item => !seen.has(canonical(item)) && seen.add(canonical(item)))]
+    }
+    if (isObject(base) && isObject(extra)) {
+        const out = {...base}
+        for (const key of Object.keys(extra)) out[key] = union(base[key], extra[key])
+        return out
+    }
+    return base
+}
+
+function isObject(v) {
+    return v !== null && typeof v === "object" && !Array.isArray(v)
+}
+
+// JSON with sorted keys, so {a, b} and {b, a} count as the same step.
+function canonical(v) {
+    return JSON.stringify(v, (_, x) => isObject(x) ? Object.fromEntries(Object.entries(x).sort()) : x)
+}
+
+// Set on globalThis: the bundled popup UI and the native host import this file as a
+// module, where declarations aren't global.
+Object.assign(globalThis, {
+    normalize, migrate, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, changeSteps, originOf, isSecret, mergeRecords,
+})
