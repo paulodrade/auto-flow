@@ -30,13 +30,16 @@ export default function PopupPage() {
 
     useEffect(() => {
         (async () => {
-            const active = await activeTab()
+            // The three reads at once: the tab; the request Target / Record left so the popup comes
+            // back with that flow's card open; and a played step that failed, whose flow opens with
+            // the failing field marked.
+            const [active, {[OPEN_FLOW_KEY]: request}, {[FIX_STEP_KEY]: fixRequest}] = await Promise.all([
+                activeTab(),
+                chrome.storage.session.get<SessionStorage>(OPEN_FLOW_KEY).catch((): SessionStorage => ({})),
+                chrome.storage.local.get<LocalStorage>(FIX_STEP_KEY).catch((): LocalStorage => ({})),
+            ])
             const tabUrl = active?.url && /^https?:/.test(active.url) ? active.url : null
-            // Left by Target / Record so the popup comes back with that flow's card open.
-            const {[OPEN_FLOW_KEY]: request} = await chrome.storage.session.get<SessionStorage>(OPEN_FLOW_KEY).catch((): SessionStorage => ({}))
             if (request) chrome.storage.session.remove(OPEN_FLOW_KEY)
-            // Left by a played step that failed: open its flow with the failing field marked.
-            const {[FIX_STEP_KEY]: fixRequest} = await chrome.storage.local.get<LocalStorage>(FIX_STEP_KEY).catch((): LocalStorage => ({}))
             if (fixRequest) chrome.storage.local.remove(FIX_STEP_KEY)
             const fix = fixRequest && Date.now() - fixRequest.at < OPEN_FLOW_TTL ? fixRequest : null
             const openFlow = fix || (request && Date.now() - request.at < OPEN_FLOW_TTL ? request : null)

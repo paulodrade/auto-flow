@@ -1,17 +1,17 @@
 // The flows screen of one URL: the bar, one FlowCard per flow, and Save all. The popup shows it for
 // the page under it (tabUrl set: wildcard flows that also run there are listed too, and Play / Target /
 // Record work on that tab); the records page shows it in a modal (tabUrl null: those are hidden).
-import {useRef, useState} from "react"
+import {useCallback, useMemo, useRef, useState} from "react"
 import type {ReactNode} from "react"
-import {Box, Button, Group, Paper, Stack, Text} from "@mantine/core"
-import {IconArrowDown, IconDeviceFloppy, IconEraser, IconGripVertical, IconPlayerStopFilled} from "@tabler/icons-react"
+import {Button, Group, Paper, Stack, Text} from "@mantine/core"
+import {IconArrowDown, IconDeviceFloppy, IconEraser, IconPlayerStopFilled} from "@tabler/icons-react"
 import FlowCard from "./FlowCard.tsx"
 import UrlBar from "./UrlBar.tsx"
 import StatusLine from "../StatusLine.tsx"
 import EmptyState from "../EmptyState.tsx"
 import Notice from "../Notice.tsx"
 import {useConfirm} from "../ConfirmDialog.tsx"
-import {store, urlMatches, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, updateRecords} from "../../lib/records.ts"
+import {store, urlMatches, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, originOf, updateRecords} from "../../lib/records.ts"
 import {playOnTab} from "../../lib/tab.ts"
 import {plural} from "../../lib/text.ts"
 import {useAutoSave} from "../../hooks/useChromeStorage.ts"
@@ -40,15 +40,22 @@ interface UrlFlowsProps {
      * the button that started the run shows it playing. */
     playing?: PlayWhich | null
     onStop?: () => void
+    /** The records already read (the records page's): shown at once instead of read again. */
+    initialData?: Records
+    /** Called after anything here wrote the records, so the caller knows to read them again. */
+    onWrite?: () => void
 }
 
-export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = null, extra = null, playing = null, onStop}: UrlFlowsProps) {
+export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = null, extra = null, playing = null, onStop, initialData, onWrite}: UrlFlowsProps) {
     // New flows not read back from storage yet. A page with no flows shows the empty state,
     // never a placeholder flow, so deleting the last one really leaves none. A read drops them.
     const [drafts, setDrafts] = useState<Flow[]>([])
     // A failed read draws no editor at all, so nothing can be saved over the real records.
     // loadCount: the cards' keys, so they remount after every read.
-    const {records, setRecords, load, loads: loadCount, remove} = useRecords(() => setDrafts([]))
+    const {records, setRecords, load, loads: loadCount, remove} = useRecords(() => setDrafts([]), initialData)
+    const writeRef = useRef(onWrite)
+    writeRef.current = onWrite
+    const wrote = () => writeRef.current?.()
     const [error, setError] = useTimedMessage<string>(5000)
     const [ask, confirmDialog] = useConfirm()
     // Each card's open state by key. Cards remount after every reload (Clear all…);
@@ -62,7 +69,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
     const [saveAll, setSaveAll] = useState(0)
 
     const data = records?.data
-    const flows = data ? listFlows(data) : []
+    const flows = useMemo(() => data ? listFlows(data) : [], [data])
     const own = flows.filter(f => f.url === url)
     const added = drafts.filter(d => !own.some(f => f.id === d.id))
     // Saved flows in run order (creation order, wildcard flows that also run here included),
@@ -73,15 +80,25 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
     const canDrag = shown.length > 1
 
     const addFlow = () => setDrafts([...added, newDraft(url, own.length + added.length + 1)])
-    const removeFlow = (flow: Flow) => {
+    // The cards' callbacks: the same functions on every render (FlowCard is memoized), told which flow.
+    const removeFlow = useCallback((flow: Flow) => {
         setDrafts(ds => ds.filter(d => d.id !== flow.id))
         setRecords(r => ({...r, data: {...r!.data, ...deleteFlow(r!.data!, flow.url, flow.id)}}))
-    }
+        wrote()
+    }, [])
+    const onSaved = useCallback((written: Records) => {
+        setRecords({data: written})
+        wrote()
+    }, [])
+    const onDirtyChange = useCallback((flow: Flow, dirty: boolean) =>
+        setUnsaved(u => !!u[keyOf(flow)] === dirty ? u : {...u, [keyOf(flow)]: dirty}), [])
+    const onOpenChange = useCallback((flow: Flow, open: boolean) => { openCards.current[keyOf(flow)] = open }, [])
 
     // Drag-and-drop of whole flows; only the card's grip starts it. The new order shows in the same
     // frame as the drop (no reload in between, which flashed the old order), the cards slide into it,
     // and it is saved in the background. Cards don't remount, so open/closed state and unsaved edits stay.
     const drag = useDragReorder({items: shown, keyOf, box: flowsBox, noun: "Flow", onMove: order => {
+        wrote()
         // New flows get saved (empty) too, so they can hold their place.
         const reorder = (records: Records) => {
             let next = records
@@ -101,7 +118,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
     const askClearUrl = () => ask({
         title: "Clear all flows?",
         text: <>All {own.length} {plural(own.length, "flow")} for <strong>{url}</strong> will be deleted from every profile. Do you want to continue?</>,
-        label: "Clear all", Icon: IconEraser, run: () => remove(fresh => deleteUrl(fresh, url), setError),
+        label: "Clear all", Icon: IconEraser, run: () => remove(fresh => deleteUrl(fresh, url), setError).then(wrote),
     })
 
     // Same as a page load: the saved, enabled flows that match the page, in creation order.
@@ -144,22 +161,15 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                     <Group key={`${loadCount}:${keyOf(flow)}`} {...drag.itemProps(i, keyOf(flow))} gap={8} align="flex-start" wrap="nowrap"
                            className={"flow-row" + (drag.dragging === keyOf(flow) ? " dragging" : "")}>
                         <Paper withBorder radius="md" p={SPACE.cardP} bg="white" flex={1} miw={0}>
-                            <FlowCard flow={flow} data={data} tabUrl={tabUrl} isNew={drafts.includes(flow)} showUrl={flow.url !== url}
+                            <FlowCard flow={flow} siteAttempts={data.maxAttempts?.[originOf(flow.url) ?? ""]} tabUrl={tabUrl}
+                                      isNew={drafts.includes(flow)} showUrl={flow.url !== url}
                                       playing={playing === keyOf(flow)}
                                       autoSave={autoSave} unsaved={added.includes(flow)} saveAllTick={saveAll}
                                       fix={loadCount === 1 && fix?.url === flow.url && fix.id === flow.id ? fix : null}
-                                      onSaved={written => setRecords({data: written})}
-                                      onDirtyChange={dirty => setUnsaved(u => !!u[keyOf(flow)] === dirty ? u : {...u, [keyOf(flow)]: dirty})}
-                                      grip={canDrag &&
-                                          // Inside the card's header, left of the chevron; it makes the whole row draggable.
-                                          <Box className="flow-grip" title="Drag to change the run order" data-no-toggle {...drag.gripProps}
-                                               aria-label="Move flow (Alt+Arrow Up or Down)">
-                                              <IconGripVertical size={ICON.lg}/>
-                                          </Box>}
+                                      onSaved={onSaved} onDirtyChange={onDirtyChange} onOpenChange={onOpenChange} onDeleted={removeFlow}
+                                      gripProps={canDrag ? drag.gripProps : null}
                                       initiallyOpen={openCards.current[keyOf(flow)] ??
-                                          (drafts.includes(flow) || (openFlow ? openFlow.url === flow.url && openFlow.id === flow.id : i === 0))}
-                                      onOpenChange={open => { openCards.current[keyOf(flow)] = open }}
-                                      onDeleted={() => removeFlow(flow)}/>
+                                          (drafts.includes(flow) || (openFlow ? openFlow.url === flow.url && openFlow.id === flow.id : i === 0))}/>
                         </Paper>
                     </Group>,
                 ])}

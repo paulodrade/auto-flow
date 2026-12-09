@@ -1,7 +1,7 @@
 // The extension's tab (options page): All records, plus the Settings, Help and About pages, switched
 // with page (no router). All records has one row per URL; a click opens that URL's flows in a modal,
 // without Target / Record / Play (no page under it).
-import {useCallback, useEffect, useState} from "react"
+import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 import {ActionIcon, Container, Modal, Stack, Text} from "@mantine/core"
 import {IconTrash, IconX} from "@tabler/icons-react"
 import AppHeader from "../components/AppHeader.tsx"
@@ -50,8 +50,11 @@ export default function RecordsPage() {
         return onStorageChange("session", RECORDS_ACTION_KEY, action => { if (action) take() })
     }, [act])
 
-    const counts: Record<PageKey, number> = {}
-    for (const flow of records?.data ? listFlows(records.data) : []) counts[flow.url] = (counts[flow.url] || 0) + 1
+    const counts = useMemo(() => {
+        const counts: Record<PageKey, number> = {}
+        for (const flow of records?.data ? listFlows(records.data) : []) counts[flow.url] = (counts[flow.url] || 0) + 1
+        return counts
+    }, [records?.data])
     const urls = Object.keys(counts) // listFlows is already sorted by URL
     // Same as the URL screen's Clear all: every flow saved under that URL, in every profile.
     const askDeleteUrl = (url: PageKey) => ask({
@@ -60,9 +63,13 @@ export default function RecordsPage() {
         label: "Delete", Icon: IconTrash,
         run: () => remove(fresh => deleteUrl(fresh, url), error => setRecords(r => ({...r, error}))),
     })
+    // The modal starts from the records this page holds, and they are read again when it closes
+    // only if it wrote something (added, edited, reordered, deleted or cleared flows).
+    const modalWrote = useRef(false)
     const close = () => {
         setOpenUrl(null)
-        load() // the modal may have added, deleted or cleared flows
+        if (modalWrote.current) load()
+        modalWrote.current = false
     }
     const back = () => act("records")
 
@@ -99,7 +106,7 @@ export default function RecordsPage() {
             <Modal opened={!!openUrl} onClose={close} size="xl" padding={0} withCloseButton={false} centered
                    classNames={{content: "url-modal", body: "url-modal-body"}}>
                 {openUrl &&
-                    <UrlFlows url={openUrl} extra={
+                    <UrlFlows url={openUrl} initialData={records?.data} onWrite={() => { modalWrote.current = true }} extra={
                         <ActionIcon color="gray" title="Close" aria-label="Close" onClick={close}>
                             <IconX size={ICON.lg}/>
                         </ActionIcon>}/>}

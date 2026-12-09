@@ -20,8 +20,8 @@ export interface Feedback { kind: StatusKind; text: string; at?: number }
 export interface FlowEditorOptions {
     /** As listFlows gives it. */
     flow: Flow
-    /** The records it was read from (for the site's max attempts). */
-    data: Records
+    /** The site's own max attempts, if it has one (else the Settings default shows). */
+    siteAttempts?: number
     /** The page under the popup, or null (records page). */
     tabUrl: string | null
     autoSave: boolean | null
@@ -38,7 +38,7 @@ export interface FlowEditorOptions {
     reveal: () => void
 }
 
-export function useFlowEditor({flow, data, tabUrl, autoSave, unsaved, saveAllTick, fix, onSaved, onDirtyChange, reveal}: FlowEditorOptions) {
+export function useFlowEditor({flow, siteAttempts, tabUrl, autoSave, unsaved, saveAllTick, fix, onSaved, onDirtyChange, reveal}: FlowEditorOptions) {
     const {url, id, created} = flow
     const origin = originOf(url) // the attempts limit is per site, not per page
     const [rows, setRows] = useState<StepRow[]>(() => flow.steps.map(toRow)
@@ -48,7 +48,7 @@ export function useFlowEditor({flow, data, tabUrl, autoSave, unsaved, saveAllTic
     const savedName = useRef(flow.name || "Flow 1")
     const nameToSave = () => name.trim() || savedName.current // a cleared name keeps the last one
     // "" while the field is empty.
-    const [attempts, setAttempts] = useState<number | string>(() => (origin && (data.maxAttempts || {})[origin]) || settings.maxAttempts)
+    const [attempts, setAttempts] = useState<number | string>(() => siteAttempts || settings.maxAttempts)
     const [attemptsChanged, setAttemptsChanged] = useState(false)
     const [dirty, setDirty] = useState(!!unsaved)
     // Bumped on every edit, so a save that finishes after a newer edit doesn't mark it saved.

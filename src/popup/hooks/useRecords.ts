@@ -7,10 +7,11 @@ export type RecordsState = {data: Records, error?: string} | {data?: undefined, 
 
 /** The records, read on mount and by load(). loads counts the reads done. onLoad runs right before a
  * successful read's records show (in the same render). remove(change, report) deletes through
- * deleteRecords and reads the records again when it worked. */
-export function useRecords(onLoad?: () => void) {
-    const [records, setRecords] = useState<RecordsState>(null)
-    const [loads, setLoads] = useState(0)
+ * deleteRecords and reads the records again when it worked. initial: records already read
+ * elsewhere, shown at once (counted as the first read) instead of reading on mount. */
+export function useRecords(onLoad?: () => void, initial?: Records) {
+    const [records, setRecords] = useState<RecordsState>(initial ? {data: initial} : null)
+    const [loads, setLoads] = useState(initial ? 1 : 0)
     const loaded = useRef(onLoad)
     loaded.current = onLoad
     const load = useCallback(async () => {
@@ -23,7 +24,7 @@ export function useRecords(onLoad?: () => void) {
         }
         setLoads(n => n + 1)
     }, [])
-    useEffect(() => { load() }, [load])
+    useEffect(() => { if (!initial) load() }, [load])
     const remove = useCallback(async (change: (fresh: Records) => RecordsPatch, report: (text: string) => void) => {
         if (await deleteRecords(change, report)) load()
     }, [load])

@@ -1,10 +1,12 @@
 // One flow (a page can have several) as an accordion card: header, steps, footer. The URL screen
 // (UrlFlows) renders one per flow, in the popup and in the records page's modal. Without tabUrl (the
 // modal) Target, Record and Play are hidden, since they work on the tab under the popup.
-import {useEffect, useId, useRef, useState} from "react"
-import type {ReactNode} from "react"
-import {Collapse, Stack} from "@mantine/core"
-import {IconArrowDown, IconEraser, IconPlayerRecordFilled, IconTrash} from "@tabler/icons-react"
+// Memoized: the list re-renders on every save and drag-over, and a card only needs to when its own
+// props change (see sameProps).
+import {memo, useEffect, useId, useRef, useState} from "react"
+import type {HTMLAttributes} from "react"
+import {Box, Collapse, Stack} from "@mantine/core"
+import {IconArrowDown, IconEraser, IconGripVertical, IconPlayerRecordFilled, IconTrash} from "@tabler/icons-react"
 import FlowHeader from "./FlowHeader.tsx"
 import StepRow from "./StepRow.tsx"
 import FlowFooter from "./FlowFooter.tsx"
@@ -22,20 +24,26 @@ import type {FlowEditorOptions} from "../../hooks/useFlowEditor.ts"
 import {reducedMotion} from "../../lib/motion.ts"
 import {ICON, SPACE} from "../../theme.ts"
 
-interface FlowCardProps extends Omit<FlowEditorOptions, "reveal"> {
+// The list's callbacks get the flow, so it can pass the same functions to every card.
+interface FlowCardProps extends Omit<FlowEditorOptions, "reveal" | "onDirtyChange"> {
     initiallyOpen: boolean
     /** Tells the list, which remounts the cards after a reload, so it can keep each one as it was. */
-    onOpenChange?: (open: boolean) => void
+    onOpenChange?: (flow: Flow, open: boolean) => void
+    /** Tells the list what is unsaved. */
+    onDirtyChange?: (flow: Flow, dirty: boolean) => void
     /** Just added with Add auto flow: brought into view. */
     isNew: boolean
     showUrl: boolean
-    grip?: ReactNode
+    /** The list's drag grip props (useDragReorder), when the flows can be reordered: the grip shows
+     * in the header, left of the chevron, and makes the whole row draggable. */
+    gripProps?: HTMLAttributes<HTMLElement> | null
     /** This flow's Play is running on the tab; its Play buttons show it (the list disables the rest). */
     playing?: boolean
-    onDeleted: () => void
+    onDeleted: (flow: Flow) => void
 }
 
-export default function FlowCard({initiallyOpen, onOpenChange, isNew, showUrl, grip = null, playing = false, onDeleted, ...options}: FlowCardProps) {
+function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, isNew, showUrl, gripProps = null, playing = false, onDeleted, ...rest}: FlowCardProps) {
+    const options = {...rest, onDirtyChange: (dirty: boolean) => onDirtyChange?.(rest.flow, dirty)}
     const {flow, tabUrl, fix} = options
     const {url, id} = flow
     const root = useRef<HTMLDivElement>(null)
@@ -45,7 +53,7 @@ export default function FlowCard({initiallyOpen, onOpenChange, isNew, showUrl, g
     const editor = useFlowEditor({...options, reveal: () => setOpen(true)})
     const {rows, setRows, name, autoSave, dirty, touch, update, save, flush, saveNow, checkUnique, flowTarget, error, warn} = editor
     const [ask, confirmDialog] = useConfirm()
-    useEffect(() => { onOpenChange?.(open) }, [open])
+    useEffect(() => { onOpenChange?.(flow, open) }, [open])
     // A flow just added shows up at the end of the page: bring it into view.
     useEffect(() => {
         if (isNew) root.current!.scrollIntoView({behavior: reducedMotion() ? "auto" : "smooth", block: "nearest"})
@@ -136,7 +144,7 @@ export default function FlowCard({initiallyOpen, onOpenChange, isNew, showUrl, g
     })
     async function removeFlow() {
         editor.dropPending()
-        if (await deleteRecords(fresh => deleteFlow(fresh, url, id), error)) onDeleted()
+        if (await deleteRecords(fresh => deleteFlow(fresh, url, id), error)) onDeleted(flow)
     }
     function removeStep(row: Row, i: number) {
         const remove = () => {
@@ -159,6 +167,11 @@ export default function FlowCard({initiallyOpen, onOpenChange, isNew, showUrl, g
         touch(true)
     }})
 
+    const grip = gripProps &&
+        <Box className="flow-grip" title="Drag to change the run order" data-no-toggle {...gripProps}
+             aria-label="Move flow (Alt+Arrow Up or Down)">
+            <IconGripVertical size={ICON.lg}/>
+        </Box>
     // Play runs the saved steps: with auto save they are the complete ones on screen.
     const canPlay = !!tabUrl && rows.some(isComplete) && (autoSave === true || !dirty)
     return (
@@ -208,3 +221,15 @@ export default function FlowCard({initiallyOpen, onOpenChange, isNew, showUrl, g
         </Stack>
     )
 }
+
+// After a save the list reads its flows anew, so flow is a new object with the same flow in it. The
+// card only reads it when it mounts (its editor keeps the state since), except for url, id and
+// created, so those decide; every other prop must be the same value.
+function sameProps(prev: FlowCardProps, next: FlowCardProps) {
+    const keys = new Set([...Object.keys(prev), ...Object.keys(next)] as (keyof FlowCardProps)[])
+    keys.delete("flow")
+    return prev.flow.url === next.flow.url && prev.flow.id === next.flow.id && prev.flow.created === next.flow.created
+        && [...keys].every(k => Object.is(prev[k], next[k]))
+}
+
+export default memo(FlowCard, sameProps)
