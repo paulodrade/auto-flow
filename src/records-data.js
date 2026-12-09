@@ -56,11 +56,11 @@ function listFlows(data) {
 // What runs on page load: the steps of every enabled flow matching the page, flow after
 // flow in creation order, as one run so max attempts is counted once per load. Each step
 // carries source = {url, id, index}: the flow and position it came from, so a manual run
-// can point the popup at a failed step.
-/** @param {Records} data @param {string} pageUrl @returns {RunStep[]} */
-function autorunSteps(data, pageUrl) {
+// can point the popup at a failed step. skip: flows to leave out (locked ones, see vault.js).
+/** @param {Records} data @param {string} pageUrl @param {(flow: Flow) => boolean} [skip] @returns {RunStep[]} */
+function autorunSteps(data, pageUrl, skip = () => false) {
     return listFlows(data)
-        .filter(flow => !flow.disabled && urlMatches(pageUrl, flow.url))
+        .filter(flow => !flow.disabled && urlMatches(pageUrl, flow.url) && !skip(flow))
         .sort((a, b) => a.created - b.created) // stable: same-age flows keep page order
         .flatMap(flow => flow.steps.map((step, index) => ({...step, source: {url: flow.url, id: flow.id, index}})))
 }

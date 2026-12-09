@@ -7,6 +7,7 @@ import {IconTrash, IconX} from "@tabler/icons-react"
 import AppHeader from "../components/AppHeader.tsx"
 import type {RecordsPageName} from "../components/AppHeader.tsx"
 import PausedNotice from "../components/PausedNotice.tsx"
+import VaultBar from "../components/VaultBar.tsx"
 import StatusLine from "../components/StatusLine.tsx"
 import EmptyState from "../components/EmptyState.tsx"
 import UrlRow from "../components/UrlRow.tsx"
@@ -77,6 +78,7 @@ export default function RecordsPage() {
         <div className="app">
             <AppHeader page={page} onAction={act}/>
             <PausedNotice/>
+            <VaultBar/>
             <Container size="md" w="100%" py={24}>
                 {page === "settings" && <SettingsPage onBack={back}/>}
                 {page === "help" && <HelpPage onBack={back}/>}

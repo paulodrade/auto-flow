@@ -39,10 +39,12 @@ interface FlowCardProps extends Omit<FlowEditorOptions, "reveal" | "onDirtyChang
     gripProps?: HTMLAttributes<HTMLElement> | null
     /** This flow's Play is running on the tab; its Play buttons show it (the list disables the rest). */
     playing?: boolean
+    /** It fills values this profile can't decrypt: shown with a lock, nothing in it can be changed or run. */
+    locked?: boolean
     onDeleted: (flow: Flow) => void
 }
 
-function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, isNew, showUrl, gripProps = null, playing = false, onDeleted, ...rest}: FlowCardProps) {
+function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, isNew, showUrl, gripProps = null, playing = false, locked = false, onDeleted, ...rest}: FlowCardProps) {
     const options = {...rest, onDirtyChange: (dirty: boolean) => onDirtyChange?.(rest.flow, dirty)}
     const {flow, tabUrl, fix} = options
     const {url, id} = flow
@@ -173,11 +175,15 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, isNew, showUrl, g
             <IconGripVertical size={ICON.lg}/>
         </Box>
     // Play runs the saved steps: with auto save they are the complete ones on screen.
-    const canPlay = !!tabUrl && rows.some(isComplete) && (autoSave === true || !dirty)
+    const canPlay = !!tabUrl && !locked && rows.some(isComplete) && (autoSave === true || !dirty)
+    // Locked: one <fieldset disabled> turns every field and button off (the header still opens it).
+    // While the whole profile is locked, Record (it may record values) and Fill are off in every flow.
+    const profileLocked = options.vaultStatus === "locked"
     return (
+        <fieldset className="lock" disabled={locked}>
         <Stack ref={root} gap={0} className={"flow" + (open ? "" : " flow-closed")}>
             <FlowHeader editor={editor} url={url} open={open} bodyId={bodyId} onToggle={() => setOpen(o => !o)} grip={grip} showUrl={showUrl}
-                        canPlay={canPlay} playing={playing} canRecord={!!tabUrl}
+                        canPlay={canPlay} playing={playing} canRecord={!!tabUrl && !profileLocked} locked={locked}
                         onPlay={play} onDelete={askDeleteFlow} onAddStep={addStep} onRecord={askRecord}/>
             {/* The one spacing that can't be a gap: a gap stays even while the Collapse is closed (0px tall),
                 so the space below the header is padding inside it. */}
@@ -194,7 +200,7 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, isNew, showUrl, g
                                 <div key={row.id}>
                                     {drag.placeholder(i)}
                                     {i > 0 && <div className="step-arrow" {...drag.arrowProps}><IconArrowDown size={ICON.xl}/></div>}
-                                    <StepRow row={row} canPick={!!tabUrl}
+                                    <StepRow row={row} canPick={!!tabUrl} canFill={!profileLocked}
                                              dragProps={{...drag.itemProps(i, key), className: "option" + (drag.dragging === key ? " dragging" : "")}}
                                              gripProps={steps > 1 ? drag.gripProps : null}
                                              onChange={(patch, now) => update(row.id, patch, now)}
@@ -219,6 +225,7 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, isNew, showUrl, g
             </Collapse>
             {confirmDialog}
         </Stack>
+        </fieldset>
     )
 }
 

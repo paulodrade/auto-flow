@@ -53,8 +53,11 @@ globalThis.store = globalThis.store || (() => {
         }
     }
 
+    // sealForWrite (vault.js, loaded before any write in the worker and the extension pages)
+    // encrypts plain values once a vault exists, or refuses the write while locked.
     /** @param {RecordsPatch} obj */
     async function write(obj) {
+        obj = await sealForWrite(obj, async () => (await readAll()).vault)
         try {
             await call({op: "set", data: obj})
         } catch (err) {

@@ -1,6 +1,7 @@
 // The extension pages' work on the tab under the popup: Play, Stop, and starting the picker or the
 // recorder there. The file lists are "files: [...]" literals: test/manifest.test.mjs reads them.
 import {OPEN_FLOW_KEY, playingKey} from "./keys.ts"
+import {settings} from "./settings.ts"
 
 /** The tab the popup is over (on the records page, that page's own tab). */
 export async function activeTab(): Promise<chrome.tabs.Tab> {
@@ -8,7 +9,7 @@ export async function activeTab(): Promise<chrome.tabs.Tab> {
     return tab
 }
 
-/** Starts steps on the active tab and returns "started", or "busy" when it is already recording or
+/** Starts steps (values already decrypted) on the active tab and returns "started", or "busy" when it is already recording or
  * playing. The run outlives the popup: the page's bar shows it and has Stop.
  * which: the Play button that started it, "all" or "<url>\n<flowId>" (see usePlaying). */
 export async function playOnTab(steps: RunStep[], which: PlayWhich): Promise<"started" | "busy"> {
@@ -20,12 +21,13 @@ export async function playOnTab(steps: RunStep[], which: PlayWhich): Promise<"st
     await chrome.scripting.executeScript({target: {tabId}, files: ["src/records-data.js", "src/overlay.js", "src/selector.js", "src/script.js"]})
     const [{result}] = await chrome.scripting.executeScript({
         target: {tabId},
-        func: (steps: RunStep[], which: PlayWhich) => {
+        // settings: content scripts can't read chrome.storage.local (see service_worker.js).
+        func: (steps: RunStep[], which: PlayWhich, settings: Settings) => {
             if (window.__autoFlowRecording || window.__autoFlowPlaying) return "busy" as const
-            globalThis.autoFlowRun(steps, {manual: true, which}) // not awaited
+            globalThis.autoFlowRun(steps, {manual: true, which, settings}) // not awaited
             return "started" as const
         },
-        args: [steps, which],
+        args: [steps, which, {...settings}],
     })
     return result!
 }

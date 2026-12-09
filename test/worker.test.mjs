@@ -35,7 +35,7 @@ function loadWorker({openPopup = async () => {}} = {}) {
         scripting: {executeScript: async () => [{result: false}]},
         storage: {sync: area(sync), local: area(local), session: area(session)},
     }
-    const ctx = {chrome, console: {log() {}, warn() {}}, location: {protocol: "chrome-extension:"}, URL}
+    const ctx = {chrome, console: {log() {}, warn() {}}, location: {protocol: "chrome-extension:"}, URL, crypto, TextEncoder, TextDecoder, btoa, atob}
     ctx.globalThis = ctx
     ctx.importScripts = (...files) => files.forEach(f => vm.runInContext(src(f), ctx))
     vm.createContext(ctx)
@@ -50,7 +50,7 @@ function loadWorker({openPopup = async () => {}} = {}) {
             if (!open) resolve(undefined)
         }).then(plain)
     }
-    return {send, sync, local, session, popups}
+    return {send, sync, local, session, popups, ctx}
 }
 
 test("content scripts read and write records through the worker", async () => {
@@ -120,4 +120,38 @@ test("step edits from the picker and the recorder are applied one at a time", as
     assert.deepEqual(plain(w.sync.flows), {"https://a.com": {f: {name: "F", created: 1, steps: [step("#1"), step("#2"), step("#3")]}}})
     await w.send({type: "store", op: "edit-steps", target, edit: {step: step("#picked"), at: 1, was: "#2"}})
     assert.deepEqual(plain(w.sync.flows["https://a.com"].f.steps).map(s => s.selector), ["#1", "#picked", "#3"])
+})
+
+test("auto-run gets the decrypted steps of the page it runs on, never the locked flows", async () => {
+    const w = loadWorker()
+    const page = {id: "self-id", url: "https://a.com/form?x=1", tab: {id: 7, windowId: 3}}
+    const fill = (selector, value) => ({action: "fill", selector, value, delay: 0})
+    const click = selector => ({action: "click", selector, value: "", delay: 0})
+    w.sync.flows = {
+        "https://a.com/form": {f: {created: 1, steps: [fill("#n", "Ana")]}, c: {created: 2, steps: [click("#ok")]}},
+        "https://other.com": {o: {created: 3, steps: [click("#o")]}},
+    }
+    w.local.settings = {stepTimeout: 4}
+    w.sync.maxAttempts = {"https://a.com": 5}
+    // No vault yet: plain values run as before, with the site's attempts and the settings.
+    assert.deepEqual((await w.send({type: "autorun"}, page)).steps.map(s => [s.selector, s.value]), [["#n", "Ana"], ["#ok", ""]])
+    assert.deepEqual(await w.send({type: "autorun"}, page).then(r => [r.maxAttempts, r.settings]), [5, {stepTimeout: 4}])
+    // A vault set in this profile: what is stored is encrypted, what the page gets is not.
+    const {vault, raw} = await w.ctx.createVault("pw", 1000)
+    w.local.vaultKey = w.ctx.keyEntry(vault, raw)
+    assert.deepEqual(await w.send({type: "store", op: "set", obj: {vault, flows: w.sync.flows}}), {})
+    assert.match(w.sync.flows["https://a.com/form"].f.steps[0].value, /^enc:v1:/, "the worker's writes encrypt")
+    assert.deepEqual((await w.send({type: "autorun"}, page)).steps.map(s => s.value), ["Ana", ""])
+    // Locked: the fill flow is left out, the click-only one still runs; a plain value can't be written.
+    delete w.local.vaultKey
+    assert.deepEqual((await w.send({type: "autorun"}, page)).steps.map(s => s.selector), ["#ok"])
+    const edit = {type: "store", op: "edit-steps", target: {url: "https://a.com/form", id: "c"}, edit: {step: fill("#x", "typed"), mergeFill: true}}
+    assert.match((await w.send(edit)).error, /locked/)
+    assert.equal(JSON.stringify(w.sync).includes("typed"), false)
+    // Paused, from another extension, or from a page that isn't a web page: nothing.
+    w.local.pausedAll = true
+    assert.deepEqual(await w.send({type: "autorun"}, page), {steps: []})
+    delete w.local.pausedAll
+    assert.deepEqual(await w.send({type: "autorun"}, {...page, id: "other"}), {steps: []})
+    assert.deepEqual(await w.send({type: "autorun"}, {...page, url: "chrome://settings"}), {steps: []})
 })

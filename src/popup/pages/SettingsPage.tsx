@@ -1,11 +1,13 @@
-// The records page's Settings page: the defaults and sharing flows between profiles.
+// The records page's Settings page: the defaults, the unlock phrase and sharing flows between profiles.
 import {useEffect, useState} from "react"
 import {Anchor, Button, Group, NumberInput, Stack, Switch, Text} from "@mantine/core"
-import {IconDeviceFloppy, IconRefresh} from "@tabler/icons-react"
+import {IconDeviceFloppy, IconKey, IconLock, IconRefresh} from "@tabler/icons-react"
 import {DEFAULT_SETTINGS, settings, saveSettings} from "../lib/settings.ts"
 import {HOST_REPO_URL, useHostStatus} from "../hooks/useHostStatus.ts"
 import {PageTitle, Section} from "../components/PageLayout.tsx"
 import HostStatusLine from "../components/HostStatusLine.tsx"
+import {askPhrase} from "../components/VaultDialog.tsx"
+import {lockProfile, useVault} from "../lib/vault.ts"
 import {ICON} from "../theme.ts"
 
 // The defaults' fields: [key, label, description, minimum].
@@ -22,6 +24,7 @@ export default function SettingsPage({onBack}: {onBack: () => void}) {
     const [saved, setSaved] = useState(false)
     const [granted, setGranted] = useState<boolean | null>(null)
     const [status, check] = useHostStatus()
+    const vault = useVault()
 
     useEffect(() => { chrome.permissions.contains({permissions: ["nativeMessaging"]}).then(setGranted) }, [])
 
@@ -65,6 +68,24 @@ export default function SettingsPage({onBack}: {onBack: () => void}) {
                     {saved && <Text c="green" size="sm" fw={700}>Saved</Text>}
                 </Group>
             </Section>
+            <Section title="Unlock phrase">
+                <Text size="sm">
+                    {vault?.status === "none" && "No phrase set yet. Fill values are encrypted once you set one; flows that only click never need it."}
+                    {vault?.status === "locked" && "This profile is locked. Enter the phrase in the bar above to edit and run the flows that fill values."}
+                    {vault?.status === "unlocked" && "Fill values are encrypted with a key derived from your unlock phrase. The key is kept only in this Chrome profile; your other profiles and computers ask for the phrase once."}
+                </Text>
+                <Group gap="sm">
+                    {vault?.status === "none" &&
+                        <Button leftSection={<IconKey size={ICON.md}/>} onClick={() => askPhrase("set")}>Set unlock phrase</Button>}
+                    {vault?.status === "unlocked" && <>
+                        <Button variant="default" leftSection={<IconKey size={ICON.md}/>} onClick={() => askPhrase("change")}>Change unlock phrase</Button>
+                        <Button variant="default" leftSection={<IconLock size={ICON.md}/>} onClick={() => lockProfile()}
+                                title="Forget the key in this profile: its values can't be read until the phrase is entered again">
+                            Lock this profile
+                        </Button>
+                    </>}
+                </Group>
+            </Section>
             <Section title="Share flows between profiles">
                 <Text size="sm">
                     With the local app installed, every Chrome profile on this computer reads and saves the same flows.
@@ -80,7 +101,7 @@ export default function SettingsPage({onBack}: {onBack: () => void}) {
                 <Text size="sm">
                     The local app is installed separately. See the installation details on <Anchor href={HOST_REPO_URL} target="_blank">GitHub</Anchor>.
                 </Text>
-                <Text size="xs" c="dimmed">Values are stored unencrypted in this profile's storage / the local app's file.</Text>
+                <Text size="xs" c="dimmed">Once an unlock phrase is set, values are stored encrypted in this profile's storage and in the local app's file.</Text>
             </Section>
         </Stack>
     )

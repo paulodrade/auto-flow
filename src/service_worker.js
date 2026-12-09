@@ -1,7 +1,14 @@
 // @ts-check
 // The extension's service worker: storage for the content scripts, the Play state per tab,
-// "Open flow to fix" and the context menu. Loads store.js and records-data.js as classic scripts.
-importScripts("store.js", "records-data.js")
+// "Open flow to fix", the context menu and the decrypted steps a page's auto-run gets.
+// Loads store.js, records-data.js and vault.js as classic scripts.
+importScripts("store.js", "records-data.js", "match.js", "vault.js")
+
+// chrome.storage.local holds the vault key (vault.js): only the extension's pages and this worker
+// may read it, not content scripts. Set on every start; content scripts get what they need from
+// here (the "autorun" message) or from the popup's Play.
+chrome.storage.local.setAccessLevel?.({accessLevel: "TRUSTED_CONTEXTS"})
+    .catch((/** @type {Error} */ err) => console.warn("Could not restrict local storage", err))
 
 // Content scripts can't reach the native host, so they read and write through here.
 // Writes run one at a time, each reading what the previous one wrote, so the picker, the
@@ -49,6 +56,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         : serial(message.op === "set" ? () => store.set(message.obj) : () => editStoredSteps(message.target, message.edit))
     done.then(data => sendResponse({data}), err => sendResponse({error: String(err?.message || err)}))
     return true // the answer is sent asynchronously
+})
+
+// autorun.js on page load: the steps of the enabled flows saved for the page the message came
+// from (the browser's sender.url, not a URL the page could choose), decrypted, with the site's max
+// attempts and the Settings page's values. Nothing while "Pause all auto-runs" is on.
+/** @param {string} url */
+async function autorunFor(url) {
+    const {pausedAll, settings} = await chrome.storage.local.get(["pausedAll", "settings"])
+    if (pausedAll) return {steps: []}
+    const data = await store.get()
+    return {steps: await openRunSteps(data, url), maxAttempts: (data.maxAttempts || {})[new URL(url).origin], settings}
+}
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message?.type !== "autorun") return
+    if (sender.id !== chrome.runtime.id || !sender.url || !/^https?:/.test(sender.url)) return sendResponse({steps: []})
+    autorunFor(sender.url).then(sendResponse, err => {
+        console.warn("Auto Flow: auto-run failed", err)
+        sendResponse({steps: []})
+    })
+    return true
 })
 
 chrome.runtime.onInstalled.addListener(() => {

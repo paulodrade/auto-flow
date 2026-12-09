@@ -263,12 +263,13 @@ if (!globalThis.autoFlowRun) {
 
     // which: the Play that started a manual run ("all" or "<url>\n<flowId>"), reported to the
     // service worker so the popup shows that tab locked until the run ends.
-    async function run(steps, maxAttempts, manual = false, which = "all") {
+    // settings: the Settings page's values, handed in by the service worker (auto-run) or the popup
+    // (Play), since content scripts can't read chrome.storage.local (see service_worker.js).
+    async function run(steps, maxAttempts, manual = false, which = "all", settings = {}) {
         // The Settings page's values over the defaults (defaultSettings in records-data.js, loaded
         // before this file); a site's own max attempts wins. A step whose element never shows up
         // is skipped after stepTimeout seconds.
         const defaults = defaultSettings()
-        const {settings} = await chrome.storage.local.get("settings").catch(() => ({}))
         maxAttempts = maxAttempts || settings?.maxAttempts || defaults.maxAttempts
         const stepTimeout = (settings?.stepTimeout || defaults.stepTimeout) * 1000
         let counted = manual
@@ -390,6 +391,6 @@ if (!globalThis.autoFlowRun) {
 
     // The one entry point: autorun.js and the popup's Play button ({manual: true}, same isolated
     // world as executeScript) call this, since everything above is scoped to this block.
-    globalThis.autoFlowRun = (steps, {manual = false, maxAttempts, which} = {}) =>
-        run(steps, maxAttempts, manual, which)
+    globalThis.autoFlowRun = (steps, {manual = false, maxAttempts, which, settings} = {}) =>
+        run(steps, maxAttempts, manual, which, settings)
 }

@@ -25,7 +25,13 @@ interface Records {
     maxAttempts?: Record<Origin, number>
     autos?: Record<PageKey, StoredStep[]>
     disabled?: Record<PageKey, boolean>
+    /** Set once an unlock phrase exists: fill values are then encrypted (vault.js). */
+    vault?: Vault
 }
+/** The synced half of the per-profile unlock (vault.js): enough to check a phrase, not to decrypt. */
+interface Vault { v: 1; salt: string; iterations: number; check: string }
+/** chrome.storage.local "vaultKey": this profile's raw key (base64), for the vault with that salt. */
+interface VaultKeyEntry { salt: string; key: string }
 /** Records after migrate(): flows always there, the pre-1.3 keys emptied. */
 interface MigratedRecords extends Records { flows: Record<PageKey, StoredPage>; autos: {}; disabled: {} }
 /** What a transform returns for store.set: whole top-level keys. */
@@ -69,7 +75,7 @@ type HostStatus = "ok" | "missing" | "denied"
 /** chrome.storage.local, per profile. */
 interface LocalStorage {
     autoSave?: boolean; pausedAll?: boolean; settings?: Partial<Settings>
-    migratedToShared?: boolean; fixStep?: FixRequest
+    migratedToShared?: boolean; fixStep?: FixRequest; vaultKey?: VaultKeyEntry
 }
 /** chrome.storage.session. */
 interface SessionStorage {

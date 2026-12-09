@@ -5,6 +5,8 @@
 import {useEffect, useRef, useState} from "react"
 import {applyEditor, originOf, updateRecords, urlMatches} from "../lib/records.ts"
 import {settings} from "../lib/settings.ts"
+import {ensureVault} from "../lib/vault.ts"
+import type {VaultStatus} from "../lib/vault.ts"
 import {activeTab} from "../lib/tab.ts"
 import {isComplete, missingFields, readRow, toRow} from "../lib/steps.ts"
 import type {StepRow} from "../lib/steps.ts"
@@ -36,6 +38,8 @@ export interface FlowEditorOptions {
     onDirtyChange?: (dirty: boolean) => void
     /** Opens the card, so a message about it shows. */
     reveal: () => void
+    /** The unlock phrase's state in this profile (lib/vault.ts), null until read. */
+    vaultStatus?: VaultStatus | null
 }
 
 export function useFlowEditor({flow, siteAttempts, tabUrl, autoSave, unsaved, saveAllTick, fix, onSaved, onDirtyChange, reveal}: FlowEditorOptions) {
@@ -75,9 +79,20 @@ export function useFlowEditor({flow, siteAttempts, tabUrl, autoSave, unsaved, sa
     // Saves the complete steps in on-screen order; unfinished ones stay on screen, still unsaved.
     // done: a message to show; without it, a quiet "Saved" that fades.
     // currentRows: the rows to save when the state update that set them hasn't rendered yet.
-    async function save(done?: string, currentRows = rows) {
+    // auto: an auto save, which doesn't ask for an unlock phrase again once the user declined.
+    async function save(done?: string, currentRows = rows, auto = false) {
         const at = revision.current
         const steps = currentRows.filter(isComplete).map(readRow)
+        // Values are only saved encrypted: the first one asks for the unlock phrase.
+        try {
+            if (steps.some(s => s.action === "fill") && !await ensureVault(auto)) {
+                warn("Not saved: values are saved once an unlock phrase is set.")
+                return false
+            }
+        } catch (err) {
+            error("Couldn't save: " + (err as Error).message)
+            return false
+        }
         const keepAttempts = attemptsChanged && attempts !== "" // an emptied field isn't saved as the default
         const limit = keepAttempts ? Math.max(1, parseInt(String(attempts), 10) || settings.maxAttempts) : null
         const savedAs = nameToSave()
@@ -104,7 +119,7 @@ export function useFlowEditor({flow, siteAttempts, tabUrl, autoSave, unsaved, sa
         const run = () => {
             clearTimeout(timer)
             pending.current = null
-            save()
+            save(undefined, rows, true)
         }
         const timer = setTimeout(run, urgent.current ? 0 : AUTO_SAVE_DELAY)
         urgent.current = false

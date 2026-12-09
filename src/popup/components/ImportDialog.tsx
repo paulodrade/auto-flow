@@ -6,6 +6,7 @@ import {IconUpload} from "@tabler/icons-react"
 import {ICON} from "../theme.ts"
 import {importRecords, isRecords, listFlows, updateRecords} from "../lib/records.ts"
 import {decryptExport, MAX_IMPORT_BYTES} from "../lib/crypto.ts"
+import {ensureVault, hasPlainValues, refreshVault} from "../lib/vault.ts"
 import {plural} from "../lib/text.ts"
 
 interface ImportDialogProps {
@@ -40,6 +41,12 @@ function ImportForm({onClose, onImported}: Omit<ImportDialogProps, "opened">) {
             try { envelope = JSON.parse(await file!.text()) } catch { throw new Error("Not an Auto Flow export") }
             const imported = await decryptExport(envelope, passphrase)
             if (!isRecords(imported)) throw new Error("The file holds no Auto Flow records")
+            // The file's values are stored encrypted with this profile's key (the write does it, see
+            // sealForWrite); with no phrase yet, one is set first.
+            if (hasPlainValues(imported)) {
+                await refreshVault()
+                if (!await ensureVault()) throw new Error("Set an unlock phrase to import values")
+            }
             let added = 0
             await updateRecords(fresh => {
                 const patch = importRecords(fresh, imported)

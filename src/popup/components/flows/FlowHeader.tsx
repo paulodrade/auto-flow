@@ -1,7 +1,7 @@
 // A flow card's header: what the card shows open or closed. Runs in the popup and the URL modal.
 import type {MouseEvent, ReactNode} from "react"
 import {ActionIcon, Box, Group, NumberInput, Stack, Switch, Text, TextInput, Tooltip, UnstyledButton} from "@mantine/core"
-import {IconChevronRight, IconPlayerPlayFilled, IconPlayerRecordFilled, IconPlus, IconTrash} from "@tabler/icons-react"
+import {IconChevronRight, IconLock, IconPlayerPlayFilled, IconPlayerRecordFilled, IconPlus, IconTrash} from "@tabler/icons-react"
 import SiteTitle from "../SiteTitle.tsx"
 import {plural} from "../../lib/text.ts"
 import {settings} from "../../lib/settings.ts"
@@ -24,6 +24,8 @@ interface FlowHeaderProps {
     playing: boolean
     /** Record is offered: it needs the page under the popup. */
     canRecord: boolean
+    /** Fills values this profile can't decrypt: a lock says why everything is off. */
+    locked: boolean
     onPlay: () => void
     onDelete: () => void
     onAddStep: () => void
@@ -32,7 +34,7 @@ interface FlowHeaderProps {
 
 /** [grip] | chevron | Auto-run switch | name (+ URL), then the step count and the card's actions:
  * Play and Delete while closed; max attempts, Add step and Record while open. */
-export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, showUrl, canPlay, playing, canRecord, onPlay, onDelete, onAddStep, onRecord}: FlowHeaderProps) {
+export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, showUrl, canPlay, playing, canRecord, locked, onPlay, onDelete, onAddStep, onRecord}: FlowHeaderProps) {
     const {name, setName, nameToSave, enabled, setEnabled, attempts, setAttempts, attemptsChanged, setAttemptsChanged, origin, rows, touch, flush, warn} = editor
     // The header area itself opens and closes the card; its controls keep their own clicks.
     function onHeaderClick(e: MouseEvent) {
@@ -44,6 +46,10 @@ export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, s
         <Group className="flow-header" justify="space-between" wrap="nowrap" gap={40} onClick={onHeaderClick}>
             <Group gap={8} wrap="nowrap" align="center" flex={1} miw={0}>
                     {grip}
+                    {locked &&
+                        <Tooltip label="Unlock to edit or run">
+                            <Box display="flex" c="orange.7" aria-label="Locked: unlock to edit or run" role="img"><IconLock size={ICON.lg}/></Box>
+                        </Tooltip>}
                     {/* The header itself toggles on click; this is the same for the keyboard and screen readers. */}
                     <UnstyledButton className="flow-toggle" aria-expanded={open} aria-controls={bodyId}
                                     aria-label={open ? "Collapse flow" : "Expand flow"} onClick={onToggle}>

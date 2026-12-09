@@ -113,7 +113,7 @@ assert.equal(Object.keys(data.flows["https://a.com"]).length, 3, "input is not m
 
 // store.js
 function loadStore(host, sync, {syncFails = false, local = {}} = {}) {
-    const ctx = {console: {warn() {}}, location: {protocol: "chrome-extension:"}, chrome: {
+    const ctx = {console: {warn() {}}, location: {protocol: "chrome-extension:"}, crypto, TextEncoder, TextDecoder, btoa, atob, chrome: {
         runtime: {sendNativeMessage: host},
         storage: {
             sync: {
@@ -126,6 +126,7 @@ function loadStore(host, sync, {syncFails = false, local = {}} = {}) {
     ctx.globalThis = ctx
     vm.createContext(ctx)
     vm.runInContext(src("store.js"), ctx)
+    vm.runInContext(src("vault.js"), ctx) // every write goes through sealForWrite
     loadStore.chrome = ctx.chrome // to grant the permission later
     return ctx.store
 }

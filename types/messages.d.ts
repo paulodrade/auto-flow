@@ -13,6 +13,10 @@ type ToWorker =
     | { type: "play-started"; which: PlayWhich }                           // script.js
     | { type: "play-ended" }                                               // script.js
     | { type: "fix-step"; fix: Omit<FixRequest, "at"> }                    // answers {opened: boolean}
+    | { type: "autorun" }                                                  // autorun.js; answers AutorunReply
+
+/** The page's auto-run: decrypted steps of its enabled, unlocked flows (empty while paused). */
+type AutorunReply = { steps: RunStep[]; maxAttempts?: number; settings?: Partial<Settings> }
 
 type StoreReply<T> = { data: T } | { error: string }
 

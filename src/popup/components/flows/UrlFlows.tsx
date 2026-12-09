@@ -11,8 +11,9 @@ import StatusLine from "../StatusLine.tsx"
 import EmptyState from "../EmptyState.tsx"
 import Notice from "../Notice.tsx"
 import {useConfirm} from "../ConfirmDialog.tsx"
-import {store, urlMatches, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, originOf, updateRecords} from "../../lib/records.ts"
+import {store, urlMatches, listFlows, deleteFlow, deleteUrl, reorderFlows, applyEditor, originOf, updateRecords} from "../../lib/records.ts"
 import {playOnTab} from "../../lib/tab.ts"
+import {isLockedFlow, openRunSteps, useVault} from "../../lib/vault.ts"
 import {plural} from "../../lib/text.ts"
 import {useAutoSave} from "../../hooks/useChromeStorage.ts"
 import {useRecords} from "../../hooks/useRecords.ts"
@@ -64,6 +65,9 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
     const flowsBox = useRef<HTMLDivElement>(null)
     useScrollbarPadding(flowsBox, SPACE.pagePx) // .flows' padding, --af-page-px
     const [autoSave] = useAutoSave()
+    // Locked: this profile has no key, so flows that fill values can't be edited or run.
+    const vaultStatus = useVault()?.status ?? null
+    const locked = vaultStatus === "locked"
     // Cards with unsaved changes (key -> true), for the footer's Save all; saveAll bumps to run it.
     const [unsaved, setUnsaved] = useState<Record<string, boolean>>({})
     const [saveAll, setSaveAll] = useState(0)
@@ -125,8 +129,10 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
     // Manual, so it isn't counted against max attempts.
     async function playAll() {
         try {
-            const steps = autorunSteps(await store.get(), tabUrl!)
-            if (!steps.length) return setError("No flow with Auto-run on and saved steps to play on this page.")
+            const steps = await openRunSteps(await store.get(), tabUrl!) // locked flows left out, values decrypted
+            if (!steps.length) return setError(locked
+                ? "No flow to play: unlock this profile to run the flows that fill values."
+                : "No flow with Auto-run on and saved steps to play on this page.")
             if (await playOnTab(steps, "all") === "busy") return setError("Auto Flow is already recording or playing on this page.")
             window.close()
         } catch (err) {
@@ -163,7 +169,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                         <Paper withBorder radius="md" p={SPACE.cardP} bg="white" flex={1} miw={0}>
                             <FlowCard flow={flow} siteAttempts={data.maxAttempts?.[originOf(flow.url) ?? ""]} tabUrl={tabUrl}
                                       isNew={drafts.includes(flow)} showUrl={flow.url !== url}
-                                      playing={playing === keyOf(flow)}
+                                      playing={playing === keyOf(flow)} locked={isLockedFlow(flow, locked)} vaultStatus={vaultStatus}
                                       autoSave={autoSave} unsaved={added.includes(flow)} saveAllTick={saveAll}
                                       fix={loadCount === 1 && fix?.url === flow.url && fix.id === flow.id ? fix : null}
                                       onSaved={onSaved} onDirtyChange={onDirtyChange} onOpenChange={onOpenChange} onDeleted={removeFlow}
