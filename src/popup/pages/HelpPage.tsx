@@ -2,7 +2,7 @@
 import {List, Stack, Text} from "@mantine/core"
 import {PageTitle, Section} from "../components/PageLayout.tsx"
 
-/** What flows, Record, Target, URL matching, auto-run, Pause all and Export / Import are. Static copy. */
+/** What flows, Record, Target, URL matching, auto-run, the unlock phrase, Pause all and Export / Import are. Static copy. */
 export default function HelpPage({onBack}: {onBack: () => void}) {
     return (
         <Stack gap="md">
@@ -34,6 +34,9 @@ export default function HelpPage({onBack}: {onBack: () => void}) {
                     <List.Item>A saved address with <code>*</code> (e.g. in imported records) is a wildcard: each <code>*</code> matches
                         any text, slashes included, so <code>https://example.com/app/*</code> covers every page under <code>/app/</code>.
                         Those flows also show in the popup of every page they match.</List.Item>
+                    <List.Item>Auto-run asks for access to a flow's whole site. For a wildcard address that is its site
+                        (<code>https://*.example.com/…</code> covers the subdomains, <code>*://</code> both http and https);
+                        a <code>*</code> anywhere else in the site's name can't be turned into one, so that flow only runs with Play.</List.Item>
                 </List>
             </Section>
             <Section title="Auto-run and Play">
@@ -41,6 +44,19 @@ export default function HelpPage({onBack}: {onBack: () => void}) {
                     A flow with Auto-run on runs by itself when its page loads, at most the max attempts in a row in one tab
                     (so a page that keeps reloading doesn't loop). Play runs the page's Auto-run flows, or one flow, right now
                     and shows a bar with Pause and Stop.
+                </Text>
+                <Text size="sm">
+                    Auto-run starts off. Turning it on asks Chrome to let Auto Flow access that site; without it, the flow only
+                    runs with Play. Auto Flow has no access to any other site: Play, Record and Target work on the open tab
+                    when you click the icon. A site's access is given back when none of its flows has Auto-run on anymore.
+                </Text>
+            </Section>
+            <Section title="Unlock phrase">
+                <Text size="sm">
+                    Fill values are stored encrypted with a key derived from your unlock phrase, set the first time you save
+                    one. The key stays in this Chrome profile; on another profile or computer the flows that fill values
+                    arrive locked until you enter the phrase there once (flows that only click run anyway). The phrase
+                    can't be recovered. Settings can change it or lock this profile again.
                 </Text>
             </Section>
             <Section title="Pause all">
@@ -51,9 +67,10 @@ export default function HelpPage({onBack}: {onBack: () => void}) {
             </Section>
             <Section title="Export and Import">
                 <Text size="sm">
-                    Export saves every flow to one file encrypted with a passphrase. Without the passphrase the file can't
-                    be opened or recovered. Import adds the file's flows to the saved ones; nothing already saved is changed
-                    or removed.
+                    Export saves every flow to one file encrypted with a passphrase (the values are decrypted first, so the
+                    file opens on any profile with that passphrase alone). Without the passphrase the file can't be opened or
+                    recovered. Import adds the file's flows to the saved ones and encrypts their values with this profile's
+                    key; nothing already saved is changed or removed. Imported flows with Auto-run on ask for their sites.
                 </Text>
             </Section>
         </Stack>

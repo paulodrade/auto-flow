@@ -1,28 +1,32 @@
 # Chrome Web Store listing: Auto Flow
 
-Material for the Chrome Web Store Developer Dashboard. Everything here describes the extension
-**after Part 2 of [the roadmap](../roadmap.md)** lands. The privacy policy it links to is
+Material for the Chrome Web Store Developer Dashboard. It describes the extension as of Part 2 of
+[the roadmap](../roadmap.md) (1.5.50 and later). The privacy policy it links to is
 [docs/privacy.md](../privacy.md).
 
 ## Before publishing
 
-These claims are only true once Part 2 is merged. Check each one against the build you upload;
-if any is still false, either wait or edit the text that relies on it.
+Part 2 is merged, so these claims hold for the code on `main`. Check each one again against the build
+you upload; if any is false there, either fix it or edit the text that relies on it.
 
-- [ ] **Encrypted fill values.** Every fill value is encrypted (AES-GCM) before it is stored, with a
-      key derived from a per-profile unlock phrase and kept only in `chrome.storage.local`. Today
-      values are stored as plain text in `chrome.storage.sync` (and in the local app's file).
-- [ ] **Auto-run is off by default.** Today a new flow is created with Auto-run on
-      (`disabled: false` in `src/popup/UrlFlows.jsx`).
-- [ ] **No access to all sites.** `*://*/*` is removed from `host_permissions` and from the
-      `content_scripts` matches; host access is requested per site, only when Auto-run is turned on,
-      and auto-run scripts are registered per granted site with `chrome.scripting.registerContentScripts`.
-- [ ] **`activeTab` is in `permissions`.** It is not in `manifest.json` today (the all-sites host
-      permission covers Play, Record and Target for now).
+- [x] **Encrypted fill values.** Once the user sets an unlock phrase (asked the first time a value is
+      saved), every fill value is encrypted (AES-GCM) before it is stored, with a key derived from the
+      phrase and kept only in `chrome.storage.local` (`src/vault.js`). Values saved before the phrase stay
+      plain until it is set; setting it encrypts them, and nothing plain is written after that.
+- [x] **Auto-run is off by default.** A new flow is created with `disabled: true` (`newDraft` in
+      `src/popup/components/flows/UrlFlows.tsx`).
+- [x] **No access to all sites.** `manifest.json` has no `host_permissions` and no `content_scripts`;
+      `optional_host_permissions` is `*://*/*`, requested one site at a time when Auto-run is turned on, and
+      the auto-run script is registered per granted site with `chrome.scripting.registerContentScripts`.
+- [x] **`activeTab` is in `permissions`.**
 - [x] **No password or login wording.** The value masking by selector, the README and the UI texts
       no longer mention passwords or logins; values are just values.
-- [ ] **Existing users migrated**: plain values encrypted on first unlock, granted sites registered.
+- [x] **Existing users migrated**: the update gives back the old all-sites access once; flows keep
+      Auto-run on and a notice asks for their sites in one click; plain values are encrypted when the
+      phrase is set (a reminder bar offers it) or on unlock.
 - [ ] **Version bumped** in `manifest.json` and the zip built from that commit.
+- [ ] **Checked by hand on a real Chrome** (the per-site prompt can't be automated headless): the
+      manual checklist in the Part 2 report, in particular the Auto-run switch's prompt from the popup.
 
 Also confirm before writing anything about the optional local app in the listing: `native/install.sh`
 allows only the extension IDs derived from an unpacked folder, so it does not cover the Web Store ID
@@ -66,8 +70,8 @@ yet. The listing below mentions the local app only as optional and points to the
 > YOUR DATA STAYS WITH YOU
 > • Flows are stored in your Chrome profile (and synced by Chrome to your other devices if Chrome sync
 >   is on). Nothing is sent to the developer or to anyone else; there are no analytics.
-> • Fill values are encrypted with a key derived from an unlock phrase you choose. The key stays on
->   this computer; another device asks for the phrase once.
+> • Fill values are encrypted with a key derived from an unlock phrase you choose. The key stays in
+>   this Chrome profile; another profile or device asks for the phrase once.
 > • Auto Flow has no access to any site until you turn on Auto-run there.
 > • Export saves all your flows to one file encrypted with a passphrase; Import adds flows from such a
 >   file without changing the ones you have.
@@ -141,7 +145,7 @@ it keeps is what the user typed or picked:
 | --- | --- | --- |
 | Page addresses of saved flows (origin + path, no query or hash) | `chrome.storage.sync` | Only via Chrome sync to the user's own Google account, if the user has it on |
 | CSS selectors and delays of steps | `chrome.storage.sync` | Same as above |
-| Values for fill steps (encrypted after Part 2) | `chrome.storage.sync` | Same as above, as ciphertext |
+| Values for fill steps (encrypted once an unlock phrase is set) | `chrome.storage.sync` | Same as above, as ciphertext |
 | Unlock key derived from the phrase | `chrome.storage.local` | Never |
 | Settings, "Pause all", UI state | `chrome.storage.local` / `.session` | Never |
 | Flows when the optional local app is on | a file on the user's computer | Never |

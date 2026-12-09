@@ -52,6 +52,16 @@ of clicks and typed values.
 - **Auto-run vs Play**: a flow with Auto-run on runs by itself when its page loads, at most "max attempts"
   times in a row in one tab, so a page that keeps reloading doesn't loop. Play runs the page's Auto-run flows,
   or a single flow, right away.
+- **Site access only where you allow it**: Auto-run is off for a new flow. Turning it on asks Chrome for
+  access to that flow's site; if you decline, it stays off. Play, Record and Target need no site access:
+  they work on the open tab when you click the icon (`activeTab`). A site's access is given back when none
+  of its flows has Auto-run on anymore.
+- **Encrypted fill values**: the first time you save a value, you set an unlock phrase. Every fill value is
+  then stored encrypted (AES-GCM, 256-bit, a random IV per value) with a key derived from the phrase
+  (PBKDF2-SHA-256, 600,000 iterations). The key is kept only in this Chrome profile; another profile or
+  computer gets the flows locked until the phrase is entered there once. While locked, flows that fill
+  values can't be edited or run and Auto-run skips them; flows that only click run as usual. Settings can
+  change the phrase (every value is encrypted again) or lock the profile. The phrase can't be recovered.
 - **Record**: replaces a flow's steps with what you do on the page. Each click becomes a click step and
   each edited field a fill step with its final value. Stop with the bar's button or Esc.
 - **Target**: the target icon next to a step's selector lets you pick the element by clicking it on the
@@ -65,10 +75,11 @@ of clicks and typed values.
 - **Settings**: defaults for new steps' delay (100 ms), max attempts per site (3) and step timeout
   (10 s). A site can override max attempts.
 - **Encrypted Export / Import**: Export saves every flow to one `.json` file encrypted with AES-GCM
-  (256-bit) under a key derived from your passphrase (PBKDF2-SHA-256, 600,000 iterations). Without the
-  passphrase the file can't be opened or recovered. Import only adds: flows in the file that aren't saved yet
-  are added whole, and a flow already saved (same page and flow) is kept exactly as it is. Files over 5 MB,
-  or that don't hold Auto Flow records, are refused.
+  (256-bit) under a key derived from your passphrase (PBKDF2-SHA-256, 600,000 iterations); the values are
+  decrypted with this profile's key first, so the file needs only its passphrase. Without the passphrase the
+  file can't be opened or recovered. Import only adds: flows in the file that aren't saved yet are added whole
+  (their values encrypted with this profile's key), and a flow already saved (same page and flow) is kept
+  exactly as it is. Files over 5 MB, or that don't hold Auto Flow records, are refused.
 
 ### URL matching
 
@@ -81,6 +92,17 @@ From `src/match.js`:
 - A saved address containing `*` (e.g. in imported records) is a wildcard: each `*` matches any text,
   slashes included. `https://example.com/app/*` covers every page under `/app/`. Those flows also show in
   the popup of every page they match.
+- Auto-run's site access is per site, so a wildcard key asks for its whole site: `*` as the scheme means
+  http and https, `*.example.com` the domain and its subdomains, `*` alone every site. A `*` anywhere else in
+  the host (`https://ex*.com/…`) has no Chrome match pattern, so such a flow can only run with Play.
+
+### Updating from 1.5.49 or older
+
+Older versions had access to every site. On the update that access is given back. Flows keep their
+Auto-run switch, and the popup and the records page show "Auto-run is on for flows on N sites Auto Flow
+can't access yet" with **Allow auto-run on these sites**, which asks for all of them in one prompt. Until
+then those flows only run with Play. Fill values stay as they were until you set an unlock phrase (a
+reminder bar offers it); setting it encrypts every saved value.
 
 ## Installation
 
@@ -108,8 +130,8 @@ By default, flows live in each profile's `chrome.storage.sync`. The optional loc
 (`native/host.mjs`) that keeps the flows in one JSON file shared by every Chrome profile on the computer:
 
 - Data file: `~/.config/auto-flow/rules.json` (under your home folder on every OS), written atomically (temp file + rename).
-- **Values are stored unencrypted** in that file (and in the profile's storage), including every value a
-  fill step types.
+- Once an unlock phrase is set, fill values are stored encrypted in that file too; the host never sees the
+  phrase or the key (each profile decrypts with its own copy of the key).
 - The first time a profile reaches the host, it merges its own `chrome.storage.sync` flows into the file
   (add-only, nothing in the file is changed or removed). `chrome.storage.sync` is never cleared and stays
   the fallback: if the host is missing, the extension reads and writes the profile's storage. Once a profile
@@ -203,27 +225,28 @@ The shared data file is `.config/auto-flow/rules.json` in your home folder on ev
 manifest.json          MV3 manifest (content scripts, service worker, popup/options page)
 src/
   match.js             URL → page key and wildcard matching
-  records-data.js      Pure record transforms (flows, migration, add-only merge); shared with the host
+  records-data.js      Pure record transforms (flows, migration, add-only merge, auto-run sites); shared with the host
+  vault.js             Fill value encryption: the unlock phrase's check, per-value AES-GCM, the write guard
   store.js             Storage wrapper: native host when available, chrome.storage.sync otherwise
   overlay.js           On-page toast, bar, buttons and step rows shared by the player, recorder and picker
   selector.js          Counts a selector's matches and builds a unique CSS selector for an element
   script.js            The runner: plays steps (manual runs show the step list under the bar)
-  autorun.js           Content script: runs the page's Auto-run flows on load
+  autorun.js           Content script (registered per allowed site): asks the worker for the page's decrypted steps and runs them
   recorder.js          Record mode
   picker.js            Target (element picker)
-  service_worker.js    Relays storage for content scripts, Play state, "Open flow to fix", context menu
+  service_worker.js    Storage for content scripts, auto-run steps and per-site registration, Play state, "Open flow to fix", context menu
   popup/               React + Mantine UI in TSX (popup and the full records page), built by Vite into ui/
     pages/             Popup, All records, Settings, Help, About
     components/        Shared UI; flows/ holds the flows screen (UrlFlows, FlowCard, StepRow…)
     hooks/             useFlowEditor (editing and autosave), useDragReorder, storage and records hooks
-    lib/               Records, settings, tab actions, storage keys, pure helpers, crypto (export format)
+    lib/               Records, settings, tab actions, storage keys, pure helpers, crypto (export format), vault (unlock state)
 native/
   host.mjs             Native messaging host (shared rules file)
   host.sh              Launcher Chrome runs on Linux/macOS (Windows gets a generated host.bat)
   install.mjs          Registers the host with Chrome/Chromium on Linux, macOS and Windows
   install.sh           Checks for node and runs install.mjs
   test-host.mjs        Host self-test
-test/                  Node tests: records/store, storage compatibility, worker routing, manifest paths, export crypto, installer
+test/                  Node tests: records/store, storage compatibility, worker routing and registration, manifest paths, export crypto, vault, installer
 images/                Icons
 ui/                    Build output (git-ignored)
 ```
@@ -240,7 +263,7 @@ ui/                    Build output (git-ignored)
 ### Tests
 
 ```sh
-node --test "test/*.test.mjs"   # records, storage compatibility, worker, manifest paths, export encryption
+node --test "test/*.test.mjs"   # records, storage compatibility, worker, manifest paths, export encryption, vault
 node native/test-host.mjs       # runs the host against a throwaway HOME (never touches ~/.config/auto-flow)
 ```
 
@@ -255,11 +278,18 @@ node native/test-host.mjs       # runs the host against a throwaway HOME (never 
 ## Privacy
 
 Everything stays on your computer and in your browser profile. Flows are kept in `chrome.storage.sync`
-(or in the local app's file when sharing is on); Pause all, settings and UI state in `chrome.storage.local`
-/ `chrome.storage.session`. Auto Flow sends nothing to any server of its own.
+(or in the local app's file when sharing is on); Pause all, settings, the unlock key and UI state in
+`chrome.storage.local` / `chrome.storage.session`. Auto Flow sends nothing to any server of its own.
 
 Note that `chrome.storage.sync` is synced by Chrome itself to your Google account when Chrome sync is on.
-Fill values are stored unencrypted; only Export files are encrypted.
+Once an unlock phrase is set, fill values are synced as ciphertext; the key derived from the phrase stays in
+this profile's `chrome.storage.local`, which content scripts can't read. Since Chrome can only store it as
+plain bytes there, anyone who can read this profile's files can read the values; what the phrase protects
+is the synced copy, the local app's file, export files and your other profiles.
+
+Permissions: `storage`, `scripting`, `contextMenus` and `activeTab` (Play, Record and Target on the tab
+you clicked the icon on). Host access is optional and asked per site, only when you turn on Auto-run for a
+flow there. `nativeMessaging` is optional too, asked by "Share flows between profiles".
 
 A search of `src/` for `fetch(`, `XMLHttpRequest`, `WebSocket`, `sendBeacon` and `http(s)://` URLs finds
 no network calls. The only URLs are the SVG namespace, a placeholder GitHub link on the Settings/About

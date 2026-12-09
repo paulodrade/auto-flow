@@ -73,6 +73,9 @@ Each step ends with tests green, a version bump in `manifest.json` and a commit.
 
 ## Part 2: features
 
+**Status: done (2026-12-09).** Wording `ce32529` (1.5.48), encryption `f63873e` (1.5.49), per-site
+auto-run `5f3c3be` (1.5.50), docs in the commit after.
+
 1. **Encrypted fill values with per-profile unlock.**
    - Every fill value is encrypted (AES-GCM) before it is stored. The key is derived from an
      unlock phrase and kept only in `chrome.storage.local` (never synced). A small encrypted
@@ -84,7 +87,19 @@ Each step ends with tests green, a version bump in `manifest.json` and a commit.
      them entirely (flows with only clicks run normally).
    - No wording about passwords or logins anywhere: values are just values.
    - Existing plain values are migrated on the first unlock. Export/Import v1 files still import.
-2. **Auto-run off by default; per-site permission when turned on.**
+
+   *Done: `f63873e` (1.5.49).* `src/vault.js` (shared by the worker and the pages): values stored as
+   `enc:v1:<iv>:<data>`, the synced `vault` = {v, salt, iterations (600000), check}, the raw key in
+   `chrome.storage.local` "vaultKey" tagged with the vault's salt. Every write from a page or the worker
+   goes through `sealForWrite` in `store.js`: plain values are encrypted once a vault exists, refused
+   while locked. `chrome.storage.local` is restricted to trusted contexts, so content scripts get
+   decrypted steps from the worker (`autorun` message, the sender's own URL) or from the popup's Play.
+   The phrase is asked the first time a fill value is saved (or from the reminder bar, Settings, an
+   import); a recorder run without a phrase still saves plain values, and the bar then offers to encrypt
+   them. Limits: the key sits as raw bytes in the profile (chrome.storage can't hold a CryptoKey);
+   ciphertext is ~45 characters longer per value, which counts against chrome.storage.sync's 8 KB per item
+   (all flows are one item); two profiles setting a first phrase at the same moment would leave one of
+   them locked out of the other's values.2. **Auto-run off by default; per-site permission when turned on.**
    - Remove `*://*/*` from `host_permissions` and `content_scripts`; declare optional host
      permissions. Turning on a flow's auto-run (a click) calls `chrome.permissions.request` for
      that site; denied → the switch goes back off. Auto-run scripts are registered per granted
@@ -92,7 +107,17 @@ Each step ends with tests green, a version bump in `manifest.json` and a commit.
    - Play, Record, Target and editing work without it (clicking the icon grants `activeTab`).
    - Import asks once for the sites of imported flows with auto-run on. Deleting a URL releases
      its permission when no other flow needs it. Existing users keep working (migration).
-3. **Record button in a darker red** (theme color, distinct from `danger`).
+
+   *Done: `5f3c3be` (1.5.50).* One dynamic content script "autorun" (same files and order as the old
+   static one) whose matches are the sites with an enabled flow and a granted permission
+   (`autorunSites` in records-data.js, `autorunPlan` in the worker); re-synced on install/update,
+   startup, permission changes, sync storage changes and every write from the pages. A site wanted at the
+   last sync and not anymore gets `chrome.permissions.remove`. The update from 1.5.49 gives back
+   `*://*/*` once (unless a `*` flow needs it); a notice in the popup and the records page lists the sites
+   with Auto-run on but no access, with one button for all (and Not now). If the popup closes while
+   Chrome asks, the worker turns the flow on once the grant arrives. Wildcard keys map to match patterns
+   where Chrome has one (`*` scheme, `*.domain`, `*` host); other `*` hosts can't get auto-run.3. **Record button in a darker red** (theme color, distinct from `danger`). *Done in Part 1 (step 7):
+   the `record` color in `theme.ts`, used by the Record button.*
 
 ## Ideas (not scheduled)
 
