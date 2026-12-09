@@ -61,7 +61,11 @@ function subscribe(area: Area, key: string, notify: () => void) {
  * component (and page) that uses it follows changes made anywhere. set writes it. */
 export function useChromeStorage<T>(area: Area, key: string, read: (stored: unknown) => T): [T | null, (next: T) => void] {
     const watch = useCallback((notify: () => void) => subscribe(area, key, notify), [area, key])
-    const stored = useSyncExternalStore(watch, () => entries.get(`${area}:${key}`)?.value ?? UNREAD)
+    // An unset key reads as undefined, which is a real answer: only a missing entry means unread.
+    const stored = useSyncExternalStore(watch, () => {
+        const entry = entries.get(`${area}:${key}`)
+        return entry ? entry.value : UNREAD
+    })
     const set = useCallback((next: T) => {
         const entry = entries.get(`${area}:${key}`)
         if (entry) {
