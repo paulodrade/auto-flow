@@ -45,6 +45,9 @@ export default function SettingsPage({onBack}: {onBack: () => void}) {
     // permissions.request must run straight from the click (a user gesture), before any await.
     const toggleShare = (on: boolean) => {
         const done = (ok: boolean) => {
+            // Chrome adds chrome.runtime.sendNativeMessage only to pages opened after the grant, so
+            // without a reload this page would keep answering "Local app not found".
+            if (on && ok && typeof chrome.runtime.sendNativeMessage !== "function") return location.reload()
             setGranted(on ? ok : !ok)
             check()
         }
