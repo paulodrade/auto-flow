@@ -77,7 +77,7 @@ export default function RecordsPage() {
     const askDeleteUrl = (url: PageKey) => ask({
         title: "Delete this URL?",
         text: <>All {counts[url]} {plural(counts[url], "flow")} for <strong>{url}</strong> will be deleted from every profile.{lockedCounts[url] > 0 &&
-            <> {lockedCounts[url]} {plural(lockedCounts[url], "is", "are")} locked: if no profile you can reach has {plural(lockedCounts[url], "its", "their")} key, {plural(lockedCounts[url], "its", "their")} values can't be recovered.</>} Do you want to continue?</>,
+            <> {lockedCounts[url]} {plural(lockedCounts[url], "is", "are")} locked (encrypted on another profile): deleting {plural(lockedCounts[url], "it", "them")} here deletes {plural(lockedCounts[url], "it", "them")} on every profile and device that shares your flows, including ones that may still have the key.</>} Do you want to continue?</>,
         label: "Delete", Icon: IconTrash,
         run: () => remove(fresh => deleteUrl(fresh, url), error => setRecords(r => ({...r, error}))),
     })

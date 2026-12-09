@@ -132,7 +132,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
     const askClearUrl = () => ask({
         title: "Clear all flows?",
         text: <>All {own.length} {plural(own.length, "flow")} for <strong>{url}</strong> will be deleted from every profile.{lockedHere > 0 &&
-            <> {lockedHere} {plural(lockedHere, "is", "are")} locked: if no profile you can reach has {plural(lockedHere, "its", "their")} key, {plural(lockedHere, "its", "their")} values can't be recovered.</>} Do you want to continue?</>,
+            <> {lockedHere} {plural(lockedHere, "is", "are")} locked (encrypted on another profile): deleting {plural(lockedHere, "it", "them")} here deletes {plural(lockedHere, "it", "them")} on every profile and device that shares your flows, including ones that may still have the key.</>} Do you want to continue?</>,
         label: "Clear all", Icon: IconEraser, run: () => remove(fresh => deleteUrl(fresh, url), setError).then(wrote),
     })
 

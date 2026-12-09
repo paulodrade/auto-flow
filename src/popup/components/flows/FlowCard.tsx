@@ -143,7 +143,7 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, isNew, showUrl, g
     // copy of values nobody can decrypt anymore, or of a key another profile still holds.
     const askDeleteFlow = () => locked ? ask({
         title: "Delete this locked flow?",
-        text: <>No profile you can reach has this key: delete this flow? Its values can't be recovered.</>,
+        text: <>This flow is locked (encrypted on another profile). Deleting it here deletes it on every profile and device that shares your flows, including ones that may still have its key. Delete it?</>,
         label: "Delete flow", Icon: IconTrash, run: removeFlow,
     }) : rows.length === 0 ? removeFlow() : ask({
         title: "Delete this flow?",
