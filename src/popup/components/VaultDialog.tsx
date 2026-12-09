@@ -1,9 +1,10 @@
 // The unlock phrase dialog: sets the first phrase (opened by ensureVault before values are saved,
-// or from the bar and Settings) or a new one (Settings' Change unlock phrase). Mounted once per page.
+// or from Settings) or a new one (Settings' Change unlock phrase). Mounted once per page. While this
+// profile has no phrase yet it stays open and can't be dismissed: a phrase is required.
 import {useEffect, useRef, useState} from "react"
 import {Button, Group, Modal, PasswordInput, Stack, Text} from "@mantine/core"
 import {IconLock} from "@tabler/icons-react"
-import {changePhrase, registerSetup, setUpVault} from "../lib/vault.ts"
+import {changePhrase, registerSetup, setUpVault, useVault} from "../lib/vault.ts"
 import {ICON} from "../theme.ts"
 
 type Mode = "set" | "change"
@@ -13,6 +14,9 @@ export const askPhrase = (mode: Mode = "set") => openDialog ? openDialog(mode) :
 
 export default function VaultDialog() {
     const [mode, setMode] = useState<Mode | null>(null)
+    const vault = useVault()
+    const required = vault?.status === "none"
+    const shown = mode ?? (required ? "set" : null)
     const settle = useRef<((done: boolean) => void) | null>(null)
     useEffect(() => {
         openDialog = next => new Promise(resolve => {
@@ -26,21 +30,24 @@ export default function VaultDialog() {
             registerSetup(null)
         }
     }, [])
+    // The popup is only as tall as its content, and a fixed modal adds none: without room it gets cut off.
+    useEffect(() => { document.body.style.minHeight = shown ? "460px" : "" }, [shown])
     const close = (done: boolean) => {
         settle.current?.(done)
         settle.current = null
         setMode(null)
     }
     return (
-        <Modal opened={!!mode} onClose={() => close(false)} centered zIndex={300}
-               title={mode === "change" ? "Change unlock phrase" : "Set an unlock phrase"}>
-            {mode && <PhraseForm mode={mode} onDone={close}/>}
+        <Modal opened={!!shown} onClose={() => close(false)} centered zIndex={300}
+               withCloseButton={!required} closeOnClickOutside={!required} closeOnEscape={!required}
+               title={shown === "change" ? "Change unlock phrase" : "Set an unlock phrase"}>
+            {shown && <PhraseForm mode={shown} required={required} onDone={close}/>}
         </Modal>
     )
 }
 
 // Inside the modal, so every opening starts empty.
-function PhraseForm({mode, onDone}: {mode: Mode, onDone: (done: boolean) => void}) {
+function PhraseForm({mode, required, onDone}: {mode: Mode, required: boolean, onDone: (done: boolean) => void}) {
     const [phrase, setPhrase] = useState("")
     const [again, setAgain] = useState("")
     const [busy, setBusy] = useState(false)
@@ -58,6 +65,10 @@ function PhraseForm({mode, onDone}: {mode: Mode, onDone: (done: boolean) => void
     }
     return (
         <Stack gap="md">
+            {required && <Text size="sm" fw={700}>
+                Required before using Auto Flow. Flows can fill any field, passwords included, so every value
+                they fill is stored encrypted with this phrase.
+            </Text>}
             <Text size="sm">
                 {mode === "change"
                     ? "Every value is encrypted again with the new phrase. Your other Chrome profiles and computers ask for it once."
@@ -70,7 +81,7 @@ function PhraseForm({mode, onDone}: {mode: Mode, onDone: (done: boolean) => void
                            error={again && again !== phrase ? "The phrases don't match" : null}/>
             {error && <Text c="red" size="sm">{error}</Text>}
             <Group justify="flex-end">
-                <Button variant="default" onClick={() => onDone(false)}>Cancel</Button>
+                {!required && <Button variant="default" onClick={() => onDone(false)}>Cancel</Button>}
                 <Button leftSection={<IconLock size={ICON.md}/>} loading={busy} disabled={!phrase || phrase !== again} onClick={run}>
                     {mode === "change" ? "Change phrase" : "Set phrase"}
                 </Button>
