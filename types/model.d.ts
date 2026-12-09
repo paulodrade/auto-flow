@@ -25,13 +25,14 @@ interface Records {
     maxAttempts?: Record<Origin, number>
     autos?: Record<PageKey, StoredStep[]>
     disabled?: Record<PageKey, boolean>
-    /** Set once an unlock phrase exists: fill values are then encrypted (vault.js). */
+    /** Created with a generated key the first time a fill value is saved: values are then encrypted (vault.js). */
     vault?: Vault
 }
-/** The synced half of the per-profile unlock (vault.js): enough to check a phrase, not to decrypt. */
+/** The synced half of the encryption key (vault.js): enough to check a key, not to decrypt. */
 interface Vault { v: 1; salt: string; iterations: number; check: string }
-/** chrome.storage.local "vaultKey": this profile's raw key (base64), for the vault with that salt. */
-interface VaultKeyEntry { salt: string; key: string }
+/** chrome.storage.local "vaultKey": this profile's raw key (base64) for the vault with that salt, and
+ * code, the 8-character key itself (shown in Settings). Never synced. */
+interface VaultKeyEntry { salt: string; key: string; code: string }
 /** Records after migrate(): flows always there, the pre-1.3 keys emptied. */
 interface MigratedRecords extends Records { flows: Record<PageKey, StoredPage>; autos: {}; disabled: {} }
 /** What a transform returns for store.set: whole top-level keys. */
@@ -76,6 +77,8 @@ type HostStatus = "ok" | "missing" | "denied"
 interface LocalStorage {
     autoSave?: boolean; pausedAll?: boolean; settings?: Partial<Settings>
     migratedToShared?: boolean; fixStep?: FixRequest; vaultKey?: VaultKeyEntry
+    /** The "Enter the encryption key" dialog opened on its own once here and was closed. */
+    keyPromptDismissed?: boolean
     /** The sites auto-run wanted at the service worker's last sync (their access is given back once no flow needs it). */
     autorunSites?: string[]
     /** Sites the "Allow auto-run on these sites" notice was closed for (Not now). */

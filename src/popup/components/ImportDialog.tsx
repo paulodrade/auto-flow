@@ -6,7 +6,7 @@ import {IconUpload} from "@tabler/icons-react"
 import {ICON} from "../theme.ts"
 import {importRecords, isRecords, listFlows, updateRecords} from "../lib/records.ts"
 import {decryptExport, MAX_IMPORT_BYTES} from "../lib/crypto.ts"
-import {ensureVault, hasPlainValues, refreshVault} from "../lib/vault.ts"
+import {afterValuesSaved, hasPlainValues} from "../lib/vault.ts"
 import {plural} from "../lib/text.ts"
 
 interface ImportDialogProps {
@@ -42,17 +42,14 @@ function ImportForm({onClose, onImported}: Omit<ImportDialogProps, "opened">) {
             const imported = await decryptExport(envelope, passphrase)
             if (!isRecords(imported)) throw new Error("The file holds no Auto Flow records")
             // The file's values are stored encrypted with this profile's key (the write does it, see
-            // sealForWrite); with no phrase yet, one is set first.
-            if (hasPlainValues(imported)) {
-                await refreshVault()
-                if (!await ensureVault()) throw new Error("Set an unlock phrase to import values")
-            }
+            // sealForWrite, creating the key when there is none yet). Locked, the write is refused.
             let added = 0
             await updateRecords(fresh => {
                 const patch = importRecords(fresh, imported)
                 added = listFlows(patch).length - listFlows(fresh).length
                 return patch
             })
+            if (hasPlainValues(imported)) afterValuesSaved()
             const kept = listFlows(imported).length - added
             onImported(`Imported ${added} new ${plural(added, "flow")}`
                 + (kept ? `; ${kept} already existed and ${plural(kept, "was", "were")} kept.` : "."))

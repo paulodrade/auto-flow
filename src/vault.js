@@ -1,28 +1,65 @@
 // @ts-check
-// Fill values encrypted at rest, with a per-profile unlock. Loaded by the service worker
+// Fill values encrypted at rest, with a per-profile key. Loaded by the service worker
 // (importScripts) and the extension pages (lib/vault.ts); never by content scripts, which only
 // get the decrypted steps of the flows they run (the worker's "autorun-steps", the popup's Play).
 //
-// The records hold vault = {v: 1, salt, iterations, check}: a PBKDF2-SHA-256 salt and round count,
-// and check, a known text encrypted with the key, so any profile can tell whether a phrase is
-// right. It is synced with the flows. Each fill step's value is stored as "enc:v1:<iv>:<data>"
-// (AES-GCM, 256-bit key, random 12-byte IV per value, base64); a plain string is a value saved
-// before the vault existed and is encrypted by the next write (sealForWrite below).
+// The encryption key is generated, never chosen: 8 characters from a 32-symbol alphabet with no
+// look-alikes (no 0 O 1 I), shown as XXXX-XXXX. It is made silently the first time a fill value is
+// saved and no vault exists yet (sealForWrite below), from a page or the worker (the recorder), so a
+// value is never stored plain once it can be encrypted.
 //
-// The key itself lives only in this profile's chrome.storage.local under "vaultKey" =
-// {salt, key}: the raw key bytes, tagged with the vault's salt so a key left from an older vault
-// (the phrase was changed elsewhere) reads as locked instead of encrypting with the wrong key.
-// Trade-off: chrome.storage can only hold JSON, not a non-extractable CryptoKey, so the raw bytes
-// sit on disk in the profile (like a remembered password would); anyone who can read this
-// profile's files can read the values. What it protects is the synced copy, the shared file of the
-// local app and export files, and other profiles that don't know the phrase. The worker makes
-// chrome.storage.local readable by extension pages and the worker only (setAccessLevel), so the
-// key is out of reach of content scripts too.
+// The records hold vault = {v: 1, salt, iterations, check}: a PBKDF2-SHA-256 salt and round count,
+// and check, a known text encrypted with the key, so any profile can tell whether a key is right.
+// It is synced with the flows. Each fill step's value is stored as "enc:v1:<iv>:<data>" (AES-GCM,
+// 256-bit key, random 12-byte IV per value, base64); a plain string is a value saved before the
+// vault existed (or imported) and is encrypted by the next write.
+//
+// Why the slow KDF stays even though the key is random: 8 symbols of 32 is only 40 bits. Anyone
+// holding the synced records (sync, the local app's file) can try keys offline against check.
+// With a fast hash the whole space falls in minutes on one GPU; 600000 PBKDF2 rounds make every
+// guess that much slower (roughly a GPU-year for the whole space, days on a rented cluster). Raise
+// the rounds or the key length if that margin stops being enough.
+//
+// This profile's chrome.storage.local holds "vaultKey" = {salt, key, code}: the derived key bytes,
+// tagged with the vault's salt so a key left from an older vault (a new key generated elsewhere)
+// reads as locked instead of encrypting with the wrong key, and code, the 8-character key itself,
+// so Settings can show it for another profile. Neither is ever synced.
+// Trade-off: chrome.storage can only hold JSON, not a non-extractable CryptoKey, so both sit on disk
+// in the profile (like a remembered password would); anyone who can read this profile's files can
+// read the values. What it protects is the synced copy, the shared file of the local app and export
+// files, and other profiles that don't have the key. The worker makes chrome.storage.local readable
+// by extension pages and the worker only (setAccessLevel), so it is out of reach of content scripts.
 // Types: types/model.d.ts (Vault, VaultKeyEntry).
 
 const SEALED = "enc:v1:"
 const CHECK_TEXT = "auto-flow-vault"
 const VAULT_KEY = "vaultKey"
+const KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+const KEY_LENGTH = 8
+
+// A new random key: KEY_LENGTH symbols of KEY_ALPHABET. Rejection sampling keeps every symbol equally
+// likely for any alphabet size (with 32 symbols no byte is ever rejected).
+function generateKey() {
+    const limit = 256 - 256 % KEY_ALPHABET.length
+    let code = ""
+    while (code.length < KEY_LENGTH) {
+        for (const b of crypto.getRandomValues(new Uint8Array(16)))
+            if (b < limit && code.length < KEY_LENGTH) code += KEY_ALPHABET[b % KEY_ALPHABET.length]
+    }
+    return code
+}
+
+// The key as typed (any case, with or without the dash, spaces around): its 8 symbols, or null.
+/** @param {string} input */
+function parseKey(input) {
+    const code = String(input).trim().replace(/-/g, "").toUpperCase()
+    return code.length === KEY_LENGTH && [...code].every(c => KEY_ALPHABET.includes(c)) ? code : null
+}
+
+/** @param {string} code */
+function formatKey(code) {
+    return code.slice(0, 4) + "-" + code.slice(4)
+}
 
 /** @param {Uint8Array} bytes */
 function toB64(bytes) {
@@ -38,10 +75,10 @@ function isSealed(value) {
     return typeof value === "string" && value.startsWith(SEALED)
 }
 
-// The raw 256-bit key for a phrase.
-/** @param {string} phrase @param {Uint8Array<ArrayBuffer>} salt @param {number} iterations */
-async function deriveVaultBytes(phrase, salt, iterations) {
-    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(phrase), "PBKDF2", false, ["deriveBits"])
+// The raw 256-bit AES key for a key code (see the slow-KDF note at the top).
+/** @param {string} code @param {Uint8Array<ArrayBuffer>} salt @param {number} iterations */
+async function deriveVaultBytes(code, salt, iterations) {
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(code), "PBKDF2", false, ["deriveBits"])
     return new Uint8Array(await crypto.subtle.deriveBits({name: "PBKDF2", hash: "SHA-256", salt, iterations}, base, 256))
 }
 
@@ -64,28 +101,52 @@ async function openValue(key, sealed) {
     return new TextDecoder().decode(await crypto.subtle.decrypt({name: "AES-GCM", iv: fromB64(iv)}, key, fromB64(data || "")))
 }
 
-// A new vault for phrase, and its raw key (to keep in chrome.storage.local).
-/** @param {string} phrase @param {number} [iterations] @returns {Promise<{vault: Vault, raw: Uint8Array<ArrayBuffer>}>} */
-async function createVault(phrase, iterations = 600000) {
+// A new vault for code, and its raw key (to keep in chrome.storage.local).
+/** @param {string} code @param {number} [iterations] @returns {Promise<{vault: Vault, raw: Uint8Array<ArrayBuffer>}>} */
+async function createVault(code, iterations = 600000) {
     const salt = crypto.getRandomValues(new Uint8Array(16))
-    const raw = await deriveVaultBytes(phrase, salt, iterations)
+    const raw = await deriveVaultBytes(code, salt, iterations)
     const check = await sealValue(await aesKey(raw), CHECK_TEXT)
     return {vault: {v: 1, salt: toB64(salt), iterations, check}, raw}
 }
 
-// The raw key when phrase is the vault's, else throws "Wrong unlock phrase".
-/** @param {Vault} vault @param {string} phrase */
-async function unlockVault(vault, phrase) {
-    const raw = await deriveVaultBytes(phrase, fromB64(vault.salt), vault.iterations)
-    try {
-        if (await openValue(await aesKey(raw), vault.check) === CHECK_TEXT) return raw
-    } catch {}
-    throw new Error("Wrong unlock phrase")
+// {code, raw} when input is the vault's key (as typed), else throws "That key doesn't match".
+/** @param {Vault} vault @param {string} input */
+async function unlockVault(vault, input) {
+    const code = parseKey(input)
+    if (code) {
+        const raw = await deriveVaultBytes(code, fromB64(vault.salt), vault.iterations)
+        try {
+            if (await openValue(await aesKey(raw), vault.check) === CHECK_TEXT) return {code, raw}
+        } catch {}
+    }
+    throw new Error("That key doesn't match")
 }
 
-/** @param {Vault} vault @param {Uint8Array} raw @returns {VaultKeyEntry} */
-function keyEntry(vault, raw) {
-    return {salt: vault.salt, key: toB64(raw)}
+/** @param {Vault} vault @param {Uint8Array} raw @param {string} code @returns {VaultKeyEntry} */
+function keyEntry(vault, raw, code) {
+    return {salt: vault.salt, key: toB64(raw), code}
+}
+
+// A vault with a freshly generated key, its entry saved in this profile first, then the vault
+// written with save. Key first: the pages never see a vault this profile has no key for (which
+// would read as locked); a key whose vault never got written is just ignored and replaced.
+/** @param {(patch: RecordsPatch) => Promise<void>} save @param {number} [iterations] */
+async function newVault(save, iterations) {
+    const code = generateKey()
+    const {vault, raw} = await createVault(code, iterations)
+    await chrome.storage.local.set({[VAULT_KEY]: keyEntry(vault, raw, code)})
+    await save({vault})
+    return vault
+}
+
+// Runs job with the vault lock held: one vault creation at a time across this profile's pages and
+// its worker (Web Locks are shared by every context of the extension). Without navigator.locks
+// (tests) it just runs.
+/** @template T @param {() => Promise<T>} job @returns {Promise<T>} */
+function withVaultLock(job) {
+    const locks = globalThis.navigator?.locks
+    return locks ? locks.request("auto-flow-vault", job) : job()
 }
 
 // This profile's key for vault, or null (locked): none saved, or saved for another vault.
@@ -138,7 +199,7 @@ function sealRecords(data, key) {
 }
 
 // data with every value decrypted that key opens. strict: throws if one can't be (a value from
-// another vault, or damaged), for changing the phrase or exporting; otherwise it stays sealed and
+// another vault, or damaged), for a new key or exporting; otherwise it stays sealed and
 // its flow shows locked.
 /** @template {RecordsPatch} T @param {T} data @param {CryptoKey | null} key @param {boolean} [strict] @returns {Promise<T>} */
 async function openRecords(data, key, strict = false) {
@@ -153,19 +214,38 @@ async function openRecords(data, key, strict = false) {
     return {...data, ...opened}
 }
 
-// The guard on every write of the records from an extension page or the worker (store.js): once
-// a vault exists, no plain value is ever written. Plain values in patch are encrypted with this
-// profile's key; locked, the write is refused. Without a vault, values are written as they are
-// (records from before this feature, and the recorder's steps until a phrase is set).
-// readVault: the saved vault, read only when patch has plain values and doesn't carry one.
-/** @param {RecordsPatch} patch @param {() => Promise<Vault | undefined>} readVault @returns {Promise<RecordsPatch>} */
-async function sealForWrite(patch, readVault) {
+// The guard on every write of the records from an extension page or the worker (store.js):
+// - Locked (a vault exists, this profile has no key for it): a write that would change or remove a
+//   flow with a fill step, or replace the vault, is refused, so a profile without the key can never
+//   alter or delete those flows (delete, Clear all, reorder, edits, an import over them).
+// - No plain value is ever written: plain values in patch are encrypted with this profile's key
+//   (refused while locked). With no vault yet, one is created first with a generated key
+//   (newVault), under the vault lock and only after reading the records again, so a vault another
+//   profile just synced in is used instead of making a second one.
+// readRecords: the saved records, read fresh. save: writes a patch as it is (no guard), for the new
+// vault.
+/** @param {RecordsPatch} patch @param {() => Promise<Records>} readRecords @param {(patch: RecordsPatch) => Promise<void>} save @returns {Promise<RecordsPatch>} */
+async function sealForWrite(patch, readRecords, save) {
+    if (!("flows" in patch || "autos" in patch || "vault" in patch)) return patch
+    const current = await readRecords()
+    if (current.vault && !await vaultKeyFor(current.vault)) {
+        if ("vault" in patch && patch.vault?.salt !== current.vault.salt || !keepsLockedFlows(current, patch))
+            throw new Error("This profile is locked: flows that fill values can't be changed or removed here")
+    }
     if (!hasPlainValues(patch)) return patch
-    const vault = "vault" in patch ? patch.vault : await readVault()
-    if (!vault) return patch
+    const vault = patch.vault || current.vault
+        || await withVaultLock(async () => (await readRecords()).vault || newVault(save))
     const key = await vaultKeyFor(vault)
-    if (!key) throw new Error("This profile is locked: unlock it to save values")
+    if (!key) throw new Error("This profile is locked: enter the encryption key to save values")
     return {...patch, ...await sealRecords(patch, key)}
+}
+
+// Whether every flow of current with a fill step is still there, unchanged, once patch is written.
+/** @param {Records} current @param {RecordsPatch} patch */
+function keepsLockedFlows(current, patch) {
+    const id = (/** @type {Flow} */ f) => f.url + "\n" + f.id
+    const after = new Map(listFlows({...current, ...patch}).map(f => [id(f), JSON.stringify(f)]))
+    return listFlows(current).every(f => !isLockedFlow(f, true) || after.get(id(f)) === JSON.stringify(f))
 }
 
 // A flow that can't be edited or run here: it fills a value this profile can't read (locked: the
@@ -196,6 +276,6 @@ async function openRunSteps(data, pageUrl) {
 }
 
 Object.assign(globalThis, {
-    isSealed, createVault, unlockVault, keyEntry, aesKey, vaultKeyFor, hasPlainValues,
+    generateKey, parseKey, formatKey, newVault, isSealed, createVault, unlockVault, keyEntry, aesKey, vaultKeyFor, hasPlainValues,
     sealRecords, openRecords, sealForWrite, isLockedFlow, openRunSteps,
 })

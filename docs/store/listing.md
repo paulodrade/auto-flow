@@ -9,10 +9,9 @@ Material for the Chrome Web Store Developer Dashboard. It describes the extensio
 Part 2 is merged, so these claims hold for the code on `main`. Check each one again against the build
 you upload; if any is false there, either fix it or edit the text that relies on it.
 
-- [x] **Encrypted fill values.** Once the user sets an unlock phrase (asked the first time a value is
-      saved), every fill value is encrypted (AES-GCM) before it is stored, with a key derived from the
-      phrase and kept only in `chrome.storage.local` (`src/vault.js`). Values saved before the phrase stay
-      plain until it is set; setting it encrypts them, and nothing plain is written after that.
+- [x] **Encrypted fill values.** The first time a value is saved, an 8-character key is generated with no
+      prompt; every fill value is encrypted (AES-GCM) before it is stored, with a key derived from it and
+      kept only in `chrome.storage.local` (`src/vault.js`). Nothing plain is written once the key exists.
 - [x] **Auto-run is off by default.** A new flow is created with `disabled: true` (`newDraft` in
       `src/popup/components/flows/UrlFlows.tsx`).
 - [x] **No access to all sites.** `manifest.json` has no `host_permissions` and no `content_scripts`;
@@ -22,8 +21,8 @@ you upload; if any is false there, either fix it or edit the text that relies on
 - [x] **No password or login wording.** The value masking by selector, the README and the UI texts
       no longer mention passwords or logins; values are just values.
 - [x] **Existing users migrated**: the update gives back the old all-sites access once; flows keep
-      Auto-run on and a notice asks for their sites in one click; plain values are encrypted when the
-      phrase is set (a reminder bar offers it) or on unlock.
+      Auto-run on and a notice asks for their sites in one click; plain values are encrypted by the next
+      save or on unlock.
 - [ ] **Version bumped** in `manifest.json` and the zip built from that commit.
 - [ ] **Checked by hand on a real Chrome** (the per-site prompt can't be automated headless): the
       manual checklist in the Part 2 report, in particular the Auto-run switch's prompt from the popup.
@@ -70,8 +69,8 @@ yet. The listing below mentions the local app only as optional and points to the
 > YOUR DATA STAYS WITH YOU
 > • Flows are stored in your Chrome profile (and synced by Chrome to your other devices if Chrome sync
 >   is on). Nothing is sent to the developer or to anyone else; there are no analytics.
-> • Fill values are encrypted with a key derived from an unlock phrase you choose. The key stays in
->   this Chrome profile; another profile or device asks for the phrase once.
+> • Fill values are encrypted with a key Auto Flow makes for you. The key stays in this Chrome
+>   profile; another profile or device asks for it once.
 > • Auto Flow has no access to any site until you turn on Auto-run there.
 > • Export saves all your flows to one file encrypted with a passphrase; Import adds flows from such a
 >   file without changing the ones you have.
@@ -94,7 +93,7 @@ One paragraph per permission, as the Privacy practices tab asks for them.
 
 > Stores the user's flows (page address, CSS selectors, step delays and the values to fill) in
 > chrome.storage.sync so they follow the user's Chrome profile, and the settings, "Pause all
-> auto-runs" state, the unlock key and small UI state in chrome.storage.local and
+> auto-runs" state, the encryption key and small UI state in chrome.storage.local and
 > chrome.storage.session. Nothing stored is sent anywhere by the extension.
 
 **scripting**
@@ -145,8 +144,8 @@ it keeps is what the user typed or picked:
 | --- | --- | --- |
 | Page addresses of saved flows (origin + path, no query or hash) | `chrome.storage.sync` | Only via Chrome sync to the user's own Google account, if the user has it on |
 | CSS selectors and delays of steps | `chrome.storage.sync` | Same as above |
-| Values for fill steps (encrypted once an unlock phrase is set) | `chrome.storage.sync` | Same as above, as ciphertext |
-| Unlock key derived from the phrase | `chrome.storage.local` | Never |
+| Values for fill steps (encrypted) | `chrome.storage.sync` | Same as above, as ciphertext |
+| Encryption key (the generated key and the key derived from it) | `chrome.storage.local` | Never |
 | Settings, "Pause all", UI state | `chrome.storage.local` / `.session` | Never |
 | Flows when the optional local app is on | a file on the user's computer | Never |
 
@@ -181,7 +180,7 @@ data). The popup is small, so place it over the page at 1:1 and fill the rest wi
 | 2 | A Play run in progress: the on-page player bar at the top with the step list, current step highlighted, Pause and Stop | Play a flow and watch each step run |
 | 3 | Record mode on the demo page: the recording bar visible while the user fills a field | Record steps by just doing them |
 | 4 | Turning on Auto-run: Chrome's permission prompt for this one site next to the flow's Auto-run switch | Auto-run only where you allow it, one site at a time |
-| 5 | The records page (Manage all records) listing flows for several demo pages, with the unlock bar or the encrypted Export dialog | All your flows in one place, values encrypted |
+| 5 | The records page (Manage all records) listing flows for several demo pages, with the encrypted Export dialog | All your flows in one place, values encrypted |
 
 **Small promo tile (440×280):** the extension icon on the left; on the right three stacked step chips
 ("Click #accept", "Fill #search", "Click Submit") joined by a thin line ending in a play triangle;
@@ -201,7 +200,7 @@ main color, no screenshot inside the tile (it is too small to read).
 6. [ ] `npm test` and `npm run typecheck` pass.
 7. [ ] `npm run package` writes `auto-flow.zip` (stop `npm run watch` first); its content check passes.
 8. [ ] The zip tested on a clean Chrome profile: unzip, Load unpacked, then check Record, Target,
-       Play, Auto-run's site prompt, unlock phrase on a second profile, Export/Import, and that no
+       Play, Auto-run's site prompt, the encryption key on a second profile, Export/Import, and that no
        site access is listed in the extension's details before Auto-run is turned on.
 9. [ ] Store listing, Privacy practices (single purpose, permission justifications, data usage,
        certifications, policy URL) and Distribution (visibility, regions) filled from this file.

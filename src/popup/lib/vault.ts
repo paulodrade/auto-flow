@@ -1,26 +1,29 @@
-// The unlock phrase as the extension pages see it (popup and records page): whether a vault exists
+// The encryption key as the extension pages see it (popup and records page): whether a vault exists
 // and this profile holds its key, and the actions that change that. The crypto is in src/vault.js,
-// shared with the service worker. One state for the whole page, followed by every component.
+// shared with the service worker; the key itself is generated there on the first saved value.
+// One state for the whole page, followed by every component.
 import "../../vault.js"
 import {useSyncExternalStore} from "react"
 import {store} from "./records.ts"
 
 export const {
-    isSealed, createVault, unlockVault, keyEntry, aesKey, vaultKeyFor, hasPlainValues,
-    sealRecords, openRecords, isLockedFlow, openRunSteps,
+    parseKey, formatKey, isSealed, createVault, unlockVault, keyEntry, aesKey, vaultKeyFor, hasPlainValues,
+    sealRecords, openRecords, isLockedFlow, openRunSteps, generateKey,
 } = globalThis
 /** chrome.storage.local: this profile's key (VAULT_KEY in vault.js). */
 const VAULT_KEY = "vaultKey"
+/** chrome.storage.local: the key dialog opened on its own once and was closed. */
+const PROMPT_KEY = "keyPromptDismissed"
 
-/** none: no phrase set yet (values are plain); locked: a phrase exists but this profile hasn't
- * entered it; unlocked: this profile holds the key. */
+/** none: no key yet (made on the first saved value); locked: a key exists but this profile doesn't
+ * have it; unlocked: this profile holds the key. */
 export type VaultStatus = "none" | "locked" | "unlocked"
 interface VaultState {
     status: VaultStatus
-    /** No vault yet and the records hold plain values (saved before this feature, or recorded). */
-    plain: boolean
-    /** The user closed the first-use dialog without setting a phrase in this page. */
-    declined: boolean
+    /** The 8-character key, while unlocked. */
+    code: string | null
+    /** The key dialog already opened on its own in this profile. */
+    prompted: boolean
 }
 
 let state: VaultState | null = null
@@ -32,9 +35,10 @@ function set(next: VaultState) {
 
 /** Reads the vault and this profile's key again. */
 export async function refreshVault() {
-    const [data, {[VAULT_KEY]: entry}] = await Promise.all([store.get(), chrome.storage.local.get<LocalStorage>(VAULT_KEY)])
+    const [data, local] = await Promise.all([store.get(), chrome.storage.local.get<LocalStorage>([VAULT_KEY, PROMPT_KEY])])
+    const entry = local[VAULT_KEY]
     const status: VaultStatus = !data.vault ? "none" : entry?.salt === data.vault.salt ? "unlocked" : "locked"
-    set({status, plain: !data.vault && hasPlainValues(data), declined: state?.declined ?? false})
+    set({status, code: status === "unlocked" ? entry!.code ?? null : null, prompted: !!local[PROMPT_KEY]})
 }
 
 // While this page writes a new vault and then its key, the records briefly hold a vault this
@@ -51,8 +55,8 @@ async function whileWriting(job: () => Promise<void>) {
     }
 }
 
-// A key saved, forgotten or replaced here or in another page of this profile, or a vault that
-// arrived through Chrome sync.
+// A key saved, forgotten or replaced here or in another page of this profile (the worker's
+// recorder included), or a vault that arrived through Chrome sync.
 function onChanged(changes: Record<string, chrome.storage.StorageChange>, area: string) {
     if (writing) return
     if (area === "local" && VAULT_KEY in changes || area === "sync" && "vault" in changes) refreshVault().catch(() => {})
@@ -78,58 +82,53 @@ export async function readOpenRecords(): Promise<Records> {
     return openRecords(data, await vaultKeyFor(data.vault))
 }
 
-/** Sets the first unlock phrase: every plain value is encrypted, the check is synced, and the key
- * kept in this profile. Records first, key second: a key with no matching vault is just ignored. */
-export const setUpVault = (phrase: string) => whileWriting(async () => {
+/** A vault exists and this profile has no key for it, read fresh (not the page's state). */
+export async function isProfileLocked() {
     const data = await store.get()
-    if (data.vault) throw new Error("An unlock phrase is already set")
-    const {vault, raw} = await createVault(phrase)
-    const key = await aesKey(raw)
-    await store.set({...await sealRecords(data, key), vault})
-    await chrome.storage.local.set({[VAULT_KEY]: keyEntry(vault, raw)})
-})
+    return !!data.vault && !await vaultKeyFor(data.vault)
+}
 
-/** Checks phrase against the synced vault, keeps the key in this profile, then encrypts any plain
- * value still in the records (saved before the phrase, or by an older version on another device). */
-export async function unlock(phrase: string) {
+/** After values were saved: the write may have just created the vault (store.js), which the local
+ * app's file doesn't announce like Chrome sync does. */
+export function afterValuesSaved() {
+    if (state?.status === "none") refreshVault().catch(() => {})
+}
+
+/** Checks the key as typed against the synced vault, keeps it in this profile, then encrypts any plain
+ * value still in the records. Throws "That key doesn't match". */
+export async function unlock(input: string) {
     const data = await store.get()
-    if (!data.vault) throw new Error("No unlock phrase is set")
-    const raw = await unlockVault(data.vault, phrase)
-    await chrome.storage.local.set({[VAULT_KEY]: keyEntry(data.vault, raw)})
+    if (!data.vault) throw new Error("No encryption key exists yet")
+    const {code, raw} = await unlockVault(data.vault, input)
+    await chrome.storage.local.set({[VAULT_KEY]: keyEntry(data.vault, raw, code)})
     if (hasPlainValues(data)) await store.set(await sealRecords(data, await aesKey(raw)))
     await refreshVault()
 }
 
-/** Forgets this profile's key: its values can't be read, edited or run until it is unlocked again. */
+/** Forgets this profile's key: its values can't be read, edited or run until it is entered again. */
 export async function lockProfile() {
     await chrome.storage.local.remove(VAULT_KEY)
     await refreshVault()
 }
 
-/** A new phrase for every profile: all values are decrypted with this profile's key and encrypted
- * with the new one. Refused when one can't be decrypted, so no value is lost. Other profiles read
- * as locked until the new phrase is entered there. */
-export const changePhrase = (phrase: string) => whileWriting(async () => {
+/** The key dialog was closed after opening on its own: it doesn't open by itself again here. */
+export async function dismissKeyPrompt() {
+    await chrome.storage.local.set({[PROMPT_KEY]: true})
+    if (state) set({...state, prompted: true})
+}
+
+/** A new key for every profile: all values are decrypted with this profile's key and encrypted with
+ * the new one. Refused when one can't be decrypted, so no value is lost. Other profiles read as
+ * locked until the new key is entered there. */
+export const newKey = () => whileWriting(async () => {
     const data = await store.get()
     const key = await vaultKeyFor(data.vault)
-    if (!key) throw new Error("Unlock this profile first")
+    if (!key) throw new Error("Enter the encryption key first")
     const opened = await openRecords(data, key, true)
-    const {vault, raw} = await createVault(phrase)
+    const code = generateKey()
+    const {vault, raw} = await createVault(code)
+    // Records first, key second: if the write fails, the old key still opens the old values. The
+    // moment in between reads as locked; whileWriting hides it from this page.
     await store.set({...await sealRecords(opened, await aesKey(raw)), vault})
-    await chrome.storage.local.set({[VAULT_KEY]: keyEntry(vault, raw)})
+    await chrome.storage.local.set({[VAULT_KEY]: keyEntry(vault, raw, code)})
 })
-
-// The first-use dialog (VaultSetupDialog) registers here; ensureVault opens it.
-let opener: (() => Promise<boolean>) | null = null
-export function registerSetup(open: (() => Promise<boolean>) | null) { opener = open }
-
-/** Before values are saved: true once a phrase exists (asking for it when there is none). auto: an
- * auto save, which doesn't ask again once the user closed the dialog in this page. */
-export async function ensureVault(auto = false): Promise<boolean> {
-    if (!state) await refreshVault()
-    if (state!.status !== "none") return true
-    if (auto && state!.declined) return false
-    const done = opener ? await opener() : false
-    if (!done) set({...state!, declined: true})
-    return done
-}

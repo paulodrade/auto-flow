@@ -155,8 +155,8 @@ test("auto-run gets the decrypted steps of the page it runs on, never the locked
     assert.deepEqual((await w.send({type: "autorun"}, page)).steps.map(s => [s.selector, s.value]), [["#n", "Ana"], ["#ok", ""]])
     assert.deepEqual(await w.send({type: "autorun"}, page).then(r => [r.maxAttempts, r.settings]), [5, {stepTimeout: 4}])
     // A vault set in this profile: what is stored is encrypted, what the page gets is not.
-    const {vault, raw} = await w.ctx.createVault("pw", 1000)
-    w.local.vaultKey = w.ctx.keyEntry(vault, raw)
+    const {vault, raw} = await w.ctx.createVault("ABCDEFGH", 1000)
+    w.local.vaultKey = w.ctx.keyEntry(vault, raw, "ABCDEFGH")
     assert.deepEqual(await w.send({type: "store", op: "set", obj: {vault, flows: w.sync.flows}}), {})
     assert.match(w.sync.flows["https://a.com/form"].f.steps[0].value, /^enc:v1:/, "the worker's writes encrypt")
     assert.deepEqual((await w.send({type: "autorun"}, page)).steps.map(s => s.value), ["Ana", ""])
@@ -172,6 +172,19 @@ test("auto-run gets the decrypted steps of the page it runs on, never the locked
     delete w.local.pausedAll
     assert.deepEqual(await w.send({type: "autorun"}, {...page, id: "other"}), {steps: []})
     assert.deepEqual(await w.send({type: "autorun"}, {...page, url: "chrome://settings"}), {steps: []})
+})
+
+test("a recorded value with no key yet makes the key silently and is stored encrypted", async () => {
+    const w = loadWorker()
+    w.sync.flows = {"https://a.com": {r: {created: 1, steps: []}}}
+    const fill = {action: "fill", selector: "#n", value: "secret", delay: 0}
+    const reply = await w.send({type: "store", op: "edit-steps", target: {url: "https://a.com", id: "r"}, edit: {step: fill, mergeFill: true}})
+    assert.equal(reply.error, undefined)
+    assert.match(w.local.vaultKey.code, /^[A-HJ-NP-Z2-9]{8}$/)
+    assert.equal(w.sync.vault.salt, w.local.vaultKey.salt)
+    assert.match(w.sync.flows["https://a.com"].r.steps[0].value, /^enc:v1:/)
+    assert.equal(JSON.stringify(w.sync).includes("secret"), false)
+    assert.equal(JSON.stringify(w.sync).includes(w.local.vaultKey.code), false, "the key is never synced")
 })
 
 test("the auto-run registration plan: granted sites registered, sites no flow needs given back", async () => {

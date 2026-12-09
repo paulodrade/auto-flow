@@ -7,10 +7,10 @@ import {IconTrash, IconX} from "@tabler/icons-react"
 import AppHeader from "../components/AppHeader.tsx"
 import type {RecordsPageName} from "../components/AppHeader.tsx"
 import PausedNotice from "../components/PausedNotice.tsx"
-import VaultBar from "../components/VaultBar.tsx"
 import SiteAccessNotice from "../components/SiteAccessNotice.tsx"
 import StatusLine from "../components/StatusLine.tsx"
 import EmptyState from "../components/EmptyState.tsx"
+import {isLockedFlow, useVault} from "../lib/vault.ts"
 import UrlRow from "../components/UrlRow.tsx"
 import ExportDialog from "../components/ExportDialog.tsx"
 import ImportDialog from "../components/ImportDialog.tsx"
@@ -58,6 +58,10 @@ export default function RecordsPage() {
         return counts
     }, [records?.data])
     const urls = Object.keys(counts) // listFlows is already sorted by URL
+    // URLs with a flow this locked profile can't remove (Delete off).
+    const profileLocked = useVault()?.status === "locked"
+    const lockedUrls = useMemo(() => new Set((records?.data ? listFlows(records.data) : [])
+        .filter(f => isLockedFlow(f, profileLocked)).map(f => f.url)), [records?.data, profileLocked])
     // Same as the URL screen's Clear all: every flow saved under that URL, in every profile.
     const askDeleteUrl = (url: PageKey) => ask({
         title: "Delete this URL?",
@@ -79,7 +83,6 @@ export default function RecordsPage() {
         <div className="app">
             <AppHeader page={page} onAction={act}/>
             <PausedNotice/>
-            <VaultBar/>
             <SiteAccessNotice/>
             <Container size="md" w="100%" py={24}>
                 {page === "settings" && <SettingsPage onBack={back}/>}
@@ -96,7 +99,7 @@ export default function RecordsPage() {
                     {records?.data && !urls.length &&
                         <EmptyState title="No records yet">Open the popup on a page and add steps to build its flow.</EmptyState>}
                     {urls.map(url =>
-                        <UrlRow key={url} url={url} count={counts[url]} onOpen={() => setOpenUrl(url)} onDelete={() => askDeleteUrl(url)}/>)}
+                        <UrlRow key={url} url={url} count={counts[url]} onOpen={() => setOpenUrl(url)} onDelete={() => askDeleteUrl(url)} locked={lockedUrls.has(url)}/>)}
                 </Stack>}
             </Container>
 

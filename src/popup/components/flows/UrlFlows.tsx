@@ -82,7 +82,9 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
     const saved = [...own, ...(tabUrl ? flows.filter(f => f.url !== url && urlMatches(tabUrl, f.url)) : [])]
         .sort((a, b) => a.created - b.created)
     const shown = [...saved, ...added]
-    const canDrag = shown.length > 1
+    // Reordering rewrites every flow's place, locked ones included, which this profile can't change.
+    const anyLocked = shown.some(f => isLockedFlow(f, locked))
+    const canDrag = shown.length > 1 && !anyLocked
 
     const addFlow = () => setDrafts([...added, newDraft(url, own.length + added.length + 1)])
     // The cards' callbacks: the same functions on every render (FlowCard is memoized), told which flow.
@@ -132,7 +134,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
         try {
             const steps = await openRunSteps(await store.get(), tabUrl!) // locked flows left out, values decrypted
             if (!steps.length) return setError(locked
-                ? "No flow to play: unlock this profile to run the flows that fill values."
+                ? "No flow to play: enter the encryption key to run the flows that fill values."
                 : "No flow with Auto-run on and saved steps to play on this page.")
             if (await playOnTab(steps, "all") === "busy") return setError("Auto Flow is already recording or playing on this page.")
             window.close()
@@ -152,7 +154,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
             {/* display: contents, so the bar, the cards and the footer stay the column's own items. */}
             <fieldset className="lock" disabled={!!playing}>
             <UrlBar url={url} tabUrl={tabUrl} count={own.length} playingAll={playing === "all"} canAdd={!!data}
-                    onClearAll={askClearUrl} onPlayAll={playAll} onAdd={addFlow} extra={extra}/>
+                    onClearAll={askClearUrl} locked={own.some(f => isLockedFlow(f, locked))} onPlayAll={playAll} onAdd={addFlow} extra={extra}/>
 
             <Stack ref={flowsBox} className="flows" gap="sm">
                 {(error || records?.error) &&

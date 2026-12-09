@@ -1,88 +1,79 @@
-// The unlock phrase dialog: sets the first phrase (opened by ensureVault before values are saved,
-// or from Settings) or a new one (Settings' Change unlock phrase). Mounted once per page. While this
-// profile has no phrase yet it stays open and can't be dismissed: a phrase is required.
+// "Enter the encryption key": for a profile that got flows encrypted with a key it doesn't have (a
+// vault from another profile). Opens on its own once per profile, then from the header's lock icon
+// (askKey). Mounted once per page.
 import {useEffect, useRef, useState} from "react"
-import {Button, Group, Modal, PasswordInput, Stack, Text} from "@mantine/core"
-import {IconLock} from "@tabler/icons-react"
-import {changePhrase, registerSetup, setUpVault, useVault} from "../lib/vault.ts"
+import {Button, Group, Modal, Stack, Text, TextInput} from "@mantine/core"
+import {IconLockOpen} from "@tabler/icons-react"
+import {dismissKeyPrompt, unlock, useVault} from "../lib/vault.ts"
 import {ICON} from "../theme.ts"
 
-type Mode = "set" | "change"
-let openDialog: ((mode: Mode) => Promise<boolean>) | null = null
-/** Opens the dialog; resolves true once the phrase was saved, false when it was closed. */
-export const askPhrase = (mode: Mode = "set") => openDialog ? openDialog(mode) : Promise.resolve(false)
+let openDialog: (() => void) | null = null
+/** Opens the key dialog. */
+export const askKey = () => openDialog?.()
 
 export default function VaultDialog() {
-    const [mode, setMode] = useState<Mode | null>(null)
     const vault = useVault()
-    const required = vault?.status === "none"
-    const shown = mode ?? (required ? "set" : null)
-    const settle = useRef<((done: boolean) => void) | null>(null)
+    const [asked, setAsked] = useState(false)
+    const locked = vault?.status === "locked"
+    const shown = locked && asked
+    // At most once per page too: a read of the state racing the dismissal can't reopen it.
+    const autoOpened = useRef(false)
     useEffect(() => {
-        openDialog = next => new Promise(resolve => {
-            settle.current?.(false)
-            settle.current = resolve
-            setMode(next)
-        })
-        registerSetup(() => askPhrase("set"))
-        return () => {
-            openDialog = null
-            registerSetup(null)
-        }
+        openDialog = () => setAsked(true)
+        return () => { openDialog = null }
     }, [])
+    // The first time this profile reads as locked, the dialog opens on its own; never again after
+    // that (the header's lock icon stays). Unlocked: closed, ready for the next lock.
+    useEffect(() => {
+        if (!locked) return setAsked(false)
+        if (!vault.prompted && !autoOpened.current) {
+            autoOpened.current = true
+            setAsked(true)
+            dismissKeyPrompt()
+        }
+    }, [locked, vault?.prompted])
     // The popup is only as tall as its content, and a fixed modal adds none: without room it gets cut
     // off. "tall" (options.css) gives the popup the modal's height, its content stretched to fill it.
-    useEffect(() => { document.body.classList.toggle("tall", !!shown) }, [shown])
-    const close = (done: boolean) => {
-        settle.current?.(done)
-        settle.current = null
-        setMode(null)
-    }
+    useEffect(() => { document.body.classList.toggle("tall", shown) }, [shown])
+    const close = () => setAsked(false)
     return (
-        <Modal opened={!!shown} onClose={() => close(false)} centered zIndex={300} overlayProps={{backgroundOpacity: 0.3}}
-               withCloseButton={!required} closeOnClickOutside={!required} closeOnEscape={!required}
-               title={shown === "change" ? "Change unlock phrase" : "Set an unlock phrase"}>
-            {shown && <PhraseForm mode={shown} required={required} onDone={close}/>}
+        <Modal opened={shown} onClose={close} centered zIndex={300} overlayProps={{backgroundOpacity: 0.3}}
+               title="Enter the encryption key">
+            {shown && <KeyForm onCancel={close}/>}
         </Modal>
     )
 }
 
 // Inside the modal, so every opening starts empty.
-function PhraseForm({mode, required, onDone}: {mode: Mode, required: boolean, onDone: (done: boolean) => void}) {
-    const [phrase, setPhrase] = useState("")
-    const [again, setAgain] = useState("")
+function KeyForm({onCancel}: {onCancel: () => void}) {
+    const [input, setInput] = useState("")
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const run = async () => {
         setBusy(true)
         setError(null)
         try {
-            await (mode === "change" ? changePhrase(phrase) : setUpVault(phrase))
-            onDone(true)
+            await unlock(input) // unlocked: the dialog closes as the state changes
         } catch (err) {
-            setError(`Couldn't save the phrase: ${(err as Error).message}. Nothing was changed.`)
+            setError((err as Error).message)
             setBusy(false)
         }
     }
     return (
-        <Stack gap="md">
-            <Text size="sm">
-                {mode === "change"
-                    ? "Every value is encrypted again with the new phrase."
-                    : "Required: values your flows fill, passwords included, are stored encrypted."}
-                {" "}Asked once per Chrome profile. It can't be recovered.
-            </Text>
-            <PasswordInput label={mode === "change" ? "New unlock phrase" : "Unlock phrase"} value={phrase} data-autofocus
-                           onChange={e => setPhrase(e.currentTarget.value)}/>
-            <PasswordInput label="Confirm phrase" value={again} onChange={e => setAgain(e.currentTarget.value)}
-                           error={again && again !== phrase ? "The phrases don't match" : null}/>
-            {error && <Text c="red" size="sm">{error}</Text>}
-            <Group justify="flex-end">
-                {!required && <Button variant="default" onClick={() => onDone(false)}>Cancel</Button>}
-                <Button leftSection={<IconLock size={ICON.md}/>} loading={busy} disabled={!phrase || phrase !== again} onClick={run}>
-                    {mode === "change" ? "Change phrase" : "Set phrase"}
-                </Button>
-            </Group>
-        </Stack>
+        <form onSubmit={e => { e.preventDefault(); if (input.trim()) run() }}>
+            <Stack gap="md">
+                <Stack gap={4}>
+                    <Text size="sm">Your flows' fill values are encrypted.</Text>
+                    <Text size="sm">Enter the key shown in Settings on a profile that already has it.</Text>
+                </Stack>
+                <TextInput label="Encryption key" placeholder="XXXX-XXXX" value={input} error={error} data-autofocus
+                           autoComplete="off" spellCheck={false} styles={{input: {fontFamily: "monospace", textTransform: "uppercase"}}}
+                           onChange={e => { setInput(e.currentTarget.value); setError(null) }}/>
+                <Group justify="flex-end">
+                    <Button variant="default" onClick={onCancel}>Not now</Button>
+                    <Button type="submit" leftSection={<IconLockOpen size={ICON.md}/>} loading={busy} disabled={!input.trim()}>Unlock</Button>
+                </Group>
+            </Stack>
+        </form>
     )
 }

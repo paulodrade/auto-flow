@@ -4,7 +4,7 @@
    cards' box (.flows) scrolls, with the scrollbar's space always reserved. */
 body.popup { width: 780px; margin: 0; overflow: hidden; }
 body.popup .app { max-height: 600px; display: flex; flex-direction: column; }
-/* Room for the unlock phrase dialog (VaultDialog); the empty state then fills the space below the bar. */
+/* Room for the encryption key dialog (VaultDialog); the empty state then fills the space below the bar. */
 body.popup.tall .app { min-height: 460px; }
 .flows:has(> .empty) { display: flex; flex-direction: column; }
 .flows > .empty { flex: 1 1 auto; justify-content: center; }
@@ -98,7 +98,7 @@ body:not(.popup) .app-header { position: sticky; top: 0; z-index: 3; }
 .lock:disabled .drag, .lock:disabled .flow-grip { pointer-events: none; opacity: .4; }
 /* The "a flow is playing" and "auto-runs are paused" notices under the app header. */
 .paused-notice { flex: none; border-bottom: 1px solid var(--mantine-color-yellow-3); }
-.vault-notice, .site-notice { flex: none; border-bottom: 1px solid var(--mantine-color-gray-3); }
+.site-notice { flex: none; border-bottom: 1px solid var(--mantine-color-gray-3); }
 .playing-notice { flex: none; border-bottom: 1px solid var(--mantine-color-blue-2); }
 /* Read by screen readers only (the keyboard reorder's announcements). */
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;

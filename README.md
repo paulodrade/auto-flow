@@ -56,12 +56,16 @@ of clicks and typed values.
   access to that flow's site; if you decline, it stays off. Play, Record and Target need no site access:
   they work on the open tab when you click the icon (`activeTab`). A site's access is given back when none
   of its flows has Auto-run on anymore.
-- **Encrypted fill values**: the first time you save a value, you set an unlock phrase. Every fill value is
-  then stored encrypted (AES-GCM, 256-bit, a random IV per value) with a key derived from the phrase
-  (PBKDF2-SHA-256, 600,000 iterations). The key is kept only in this Chrome profile; another profile or
-  computer gets the flows locked until the phrase is entered there once. While locked, flows that fill
-  values can't be edited or run and Auto-run skips them; flows that only click run as usual. Settings can
-  change the phrase (every value is encrypted again) or lock the profile. The phrase can't be recovered.
+- **Encrypted fill values**: the first time a flow saves a value (by hand or recorded), Auto Flow makes an
+  encryption key for you, with no prompt: 8 characters (letters and digits, no 0/O/1/I), shown as
+  `XXXX-XXXX` in Settings with Show and Copy. Every fill value is stored encrypted (AES-GCM, 256-bit, a random
+  IV per value) with a key derived from it (PBKDF2-SHA-256, 600,000 iterations, a synced random salt; the
+  slow derivation stays because 8 characters are only ~40 bits against offline guessing). The key is kept
+  only in this Chrome profile. Another profile or computer asks for it once ("Enter the encryption key",
+  with Not now); until then a lock icon sits in the header and flows that fill values can't run, be edited
+  or be removed there, and Auto-run skips them; flows that only click work as usual. Settings can generate
+  a new key (every value is encrypted again; other profiles need the new key) or lock the profile. Keep a
+  copy of the key: it can't be recovered.
 - **Record**: replaces a flow's steps with what you do on the page. Each click becomes a click step and
   each edited field a fill step with its final value. Stop with the bar's button or Esc.
 - **Target**: the target icon next to a step's selector lets you pick the element by clicking it on the
@@ -101,8 +105,8 @@ From `src/match.js`:
 Older versions had access to every site. On the update that access is given back. Flows keep their
 Auto-run switch, and the popup and the records page show "Auto-run is on for flows on N sites Auto Flow
 can't access yet" with **Allow auto-run on these sites**, which asks for all of them in one prompt. Until
-then those flows only run with Play. Fill values stay as they were until you set an unlock phrase (a
-reminder bar offers it); setting it encrypts every saved value.
+then those flows only run with Play. Fill values saved before the key existed are encrypted by the next
+save.
 
 ## Installation
 
@@ -130,8 +134,8 @@ By default, flows live in each profile's `chrome.storage.sync`. The optional loc
 (`native/host.mjs`) that keeps the flows in one JSON file shared by every Chrome profile on the computer:
 
 - Data file: `~/.config/auto-flow/rules.json` (under your home folder on every OS), written atomically (temp file + rename).
-- Once an unlock phrase is set, fill values are stored encrypted in that file too; the host never sees the
-  phrase or the key (each profile decrypts with its own copy of the key).
+- Fill values are stored encrypted in that file too; the host never sees the key (each profile decrypts
+  with its own copy of it).
 - The first time a profile reaches the host, it merges its own `chrome.storage.sync` flows into the file
   (add-only, nothing in the file is changed or removed). `chrome.storage.sync` is never cleared and stays
   the fallback: if the host is missing, the extension reads and writes the profile's storage. Once a profile
@@ -226,7 +230,7 @@ manifest.json          MV3 manifest (content scripts, service worker, popup/opti
 src/
   match.js             URL → page key and wildcard matching
   records-data.js      Pure record transforms (flows, migration, add-only merge, auto-run sites); shared with the host
-  vault.js             Fill value encryption: the unlock phrase's check, per-value AES-GCM, the write guard
+  vault.js             Fill value encryption: the generated key and its check, per-value AES-GCM, the write guard
   store.js             Storage wrapper: native host when available, chrome.storage.sync otherwise
   overlay.js           On-page toast, bar, buttons and step rows shared by the player, recorder and picker
   selector.js          Counts a selector's matches and builds a unique CSS selector for an element
@@ -239,7 +243,7 @@ src/
     pages/             Popup, All records, Settings, Help, About
     components/        Shared UI; flows/ holds the flows screen (UrlFlows, FlowCard, StepRow…)
     hooks/             useFlowEditor (editing and autosave), useDragReorder, storage and records hooks
-    lib/               Records, settings, tab actions, storage keys, pure helpers, crypto (export format), vault (unlock state)
+    lib/               Records, settings, tab actions, storage keys, pure helpers, crypto (export format), vault (key state)
 native/
   host.mjs             Native messaging host (shared rules file)
   host.sh              Launcher Chrome runs on Linux/macOS (Windows gets a generated host.bat)
@@ -278,14 +282,15 @@ node native/test-host.mjs       # runs the host against a throwaway HOME (never 
 ## Privacy
 
 Everything stays on your computer and in your browser profile. Flows are kept in `chrome.storage.sync`
-(or in the local app's file when sharing is on); Pause all, settings, the unlock key and UI state in
+(or in the local app's file when sharing is on); Pause all, settings, the encryption key and UI state in
 `chrome.storage.local` / `chrome.storage.session`. Auto Flow sends nothing to any server of its own.
 
 Note that `chrome.storage.sync` is synced by Chrome itself to your Google account when Chrome sync is on.
-Once an unlock phrase is set, fill values are synced as ciphertext; the key derived from the phrase stays in
-this profile's `chrome.storage.local`, which content scripts can't read. Since Chrome can only store it as
-plain bytes there, anyone who can read this profile's files can read the values; what the phrase protects
-is the synced copy, the local app's file, export files and your other profiles.
+Fill values are synced as ciphertext. The encryption key (the 8 characters, so Settings can show them, and
+the key derived from them) stays in this profile's `chrome.storage.local`, never synced, and content
+scripts can't read it. Since Chrome can only store it as plain bytes there, anyone who can read this
+profile's files can read the values; what the key protects is the synced copy, the local app's file,
+export files and your other profiles.
 
 Permissions: `storage`, `scripting`, `contextMenus` and `activeTab` (Play, Record and Target on the tab
 you clicked the icon on). Host access is optional and asked per site, only when you turn on Auto-run for a

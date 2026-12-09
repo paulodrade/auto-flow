@@ -202,7 +202,7 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, isNew, showUrl, g
                                     {i > 0 && <div className="step-arrow" {...drag.arrowProps}><IconArrowDown size={ICON.xl}/></div>}
                                     <StepRow row={row} canPick={!!tabUrl} canFill={!profileLocked}
                                              dragProps={{...drag.itemProps(i, key), className: "option" + (drag.dragging === key ? " dragging" : "")}}
-                                             gripProps={steps > 1 ? drag.gripProps : null}
+                                             gripProps={steps > 1 && !locked ? drag.gripProps : null}
                                              onChange={(patch, now) => update(row.id, patch, now)}
                                              onSelectorBlur={() => {
                                                  flush()

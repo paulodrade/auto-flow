@@ -14,20 +14,18 @@ Auto Flow stores only what you create in it:
   steps' CSS selectors and delays, and the values for fill steps.
 - **Settings and state**: your settings (default delay, max attempts, step timeout), whether
   auto-runs are paused, and small interface state.
-- **Unlock key**: a key derived from the unlock phrase you choose, used to encrypt and decrypt fill
-  values.
+- **Encryption key**: a random 8-character key Auto Flow makes for you, and the key derived from it,
+  used to encrypt and decrypt fill values.
 
 ## Where it is stored
 
 - **In this Chrome profile.** Flows are kept in Chrome's extension sync storage; settings and state
-  in the profile's local storage. Once you set an unlock phrase (Auto Flow asks the first time you save a
-  value), fill values are encrypted before they are stored, and the unlock key is kept only in this
-  profile's local storage, never synced. Values saved before you set the phrase are encrypted when you set
-  it.
+  in the profile's local storage. Fill values are encrypted before they are stored. The encryption key
+  is made the first time a value is saved and kept only in this profile's local storage, never synced.
 - **In your Google account, if Chrome sync is on.** Chrome itself syncs the extension's sync storage
   to your other devices signed in to the same account. This is handled by Chrome under your sync
   settings; Auto Flow does not run or control it. Synced fill values stay encrypted and need the
-  unlock phrase on each device.
+  encryption key (shown in Settings) once on each device.
 - **In a file on your computer, only if you use the optional local app.** When "Share flows between
   profiles" is on, flows are kept in one file on your computer (`~/.config/auto-flow/rules.json` on
   Linux) so every Chrome profile there can use them. The local app makes no network connections.

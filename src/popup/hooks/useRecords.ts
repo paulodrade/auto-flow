@@ -27,7 +27,7 @@ export function useRecords(onLoad?: () => void, initial?: Records) {
     }, [])
     useEffect(() => { if (!initial) load() }, [load])
     // Locking or unlocking changes which values can be shown: read them again. Not on setting the
-    // first phrase, where the values on screen stay the same and a read would drop unsaved edits.
+    // first key, where the values on screen stay the same and a read would drop unsaved edits.
     const status = useVault()?.status
     const shown = useRef(status)
     useEffect(() => {

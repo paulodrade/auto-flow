@@ -2,7 +2,7 @@
 import {List, Stack, Text} from "@mantine/core"
 import {PageTitle, Section} from "../components/PageLayout.tsx"
 
-/** What flows, Record, Target, URL matching, auto-run, the unlock phrase, Pause all and Export / Import are. Static copy. */
+/** What flows, Record, Target, URL matching, auto-run, the encryption key, Pause all and Export / Import are. Static copy. */
 export default function HelpPage({onBack}: {onBack: () => void}) {
     return (
         <Stack gap="md">
@@ -51,12 +51,13 @@ export default function HelpPage({onBack}: {onBack: () => void}) {
                     when you click the icon. A site's access is given back when none of its flows has Auto-run on anymore.
                 </Text>
             </Section>
-            <Section title="Unlock phrase">
+            <Section title="Encryption key">
                 <Text size="sm">
-                    Fill values are stored encrypted with a key derived from your unlock phrase, set the first time you save
-                    one. The key stays in this Chrome profile; on another profile or computer the flows that fill values
-                    arrive locked until you enter the phrase there once (flows that only click run anyway). The phrase
-                    can't be recovered. Settings can change it or lock this profile again.
+                    Fill values are stored encrypted. The key is made for you the first time a flow saves a value.<br/>
+                    Settings shows it: keep a copy somewhere safe, it can't be recovered.<br/>
+                    Another Chrome profile or computer asks for it once. Until then its flows that fill values are locked:
+                    they can't run, be edited or be removed there (flows that only click work as usual).<br/>
+                    Settings can also generate a new key or lock this profile again.
                 </Text>
             </Section>
             <Section title="Pause all">

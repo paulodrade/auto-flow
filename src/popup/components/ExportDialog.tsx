@@ -14,7 +14,7 @@ async function exportable() {
     const {vault, ...data} = await store.get()
     if (!vault) return data
     const key = await vaultKeyFor(vault)
-    if (!key) throw new Error("unlock this profile first, so its values can be exported")
+    if (!key) throw new Error("enter the encryption key first, so its values can be exported")
     return openRecords(data, key, true)
 }
 

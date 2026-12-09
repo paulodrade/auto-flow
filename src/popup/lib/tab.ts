@@ -2,6 +2,7 @@
 // recorder there. The file lists are "files: [...]" literals: test/manifest.test.mjs reads them.
 import {OPEN_FLOW_KEY, playingKey} from "./keys.ts"
 import {settings} from "./settings.ts"
+import {isProfileLocked} from "./vault.ts"
 
 /** The tab the popup is over (on the records page, that page's own tab). */
 export async function activeTab(): Promise<chrome.tabs.Tab> {
@@ -13,6 +14,10 @@ export async function activeTab(): Promise<chrome.tabs.Tab> {
  * playing. The run outlives the popup: the page's bar shows it and has Stop.
  * which: the Play button that started it, "all" or "<url>\n<flowId>" (see usePlaying). */
 export async function playOnTab(steps: RunStep[], which: PlayWhich): Promise<"started" | "busy"> {
+    // Flows that fill values never run in a locked profile (the page's runner also drops any value
+    // still encrypted, see autoFlowRun in script.js).
+    if (steps.some(s => s.action === "fill") && await isProfileLocked())
+        throw new Error("Locked: enter the encryption key to run flows that fill values")
     const tabId = (await activeTab()).id!
     // A tab opened before the extension (re)loaded has no content script; script.js
     // only defines the runner (it skips itself when already there), so injecting it is safe.

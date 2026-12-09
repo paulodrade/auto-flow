@@ -99,7 +99,23 @@ auto-run `5f3c3be` (1.5.50), docs in the commit after.
    them. Limits: the key sits as raw bytes in the profile (chrome.storage can't hold a CryptoKey);
    ciphertext is ~45 characters longer per value, which counts against chrome.storage.sync's 8 KB per item
    (all flows are one item); two profiles setting a first phrase at the same moment would leave one of
-   them locked out of the other's values.2. **Auto-run off by default; per-site permission when turned on.**
+   them locked out of the other's values.
+
+   *Replaced (1.5.56): generated key instead of a phrase.* No phrase anymore: the first write with a fill
+   value (from a page or the worker's recorder) generates an 8-character key (32-symbol alphabet, no
+   0/O/1/I, `XXXX-XXXX`) under a Web Lock, after reading the records again so a vault that just synced in
+   is used. PBKDF2 (600000 rounds) stays: 40 bits need the slow derivation against offline guesses on the
+   synced check. The 8 characters sit next to the derived key in `chrome.storage.local` "vaultKey" (never
+   synced) so Settings can show and copy them; Settings can also generate a new key. A profile without
+   the key gets "Enter the encryption key" once (Not now remembered) and a permanent lock icon in the
+   header instead of the bar. While locked, the write guard also refuses any write that changes or
+   removes a flow with a fill step (delete, Clear all, reorder, edits, an import over it) or replaces the
+   vault, and the page's runner drops any flow whose value is still encrypted. Remaining limit: two
+   profiles that both save their first value before either sees the other's vault (Chrome sync or the
+   local app's file, no lock across profiles) end with the last vault written; the other's values can't
+   be decrypted anymore.
+
+2. **Auto-run off by default; per-site permission when turned on.**
    - Remove `*://*/*` from `host_permissions` and `content_scripts`; declare optional host
      permissions. Turning on a flow's auto-run (a click) calls `chrome.permissions.request` for
      that site; denied → the switch goes back off. Auto-run scripts are registered per granted

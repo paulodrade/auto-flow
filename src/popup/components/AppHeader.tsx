@@ -1,12 +1,14 @@
 // The bar on top of the popup and of the records page.
 import {ActionIcon, Box, Group, Image, Menu, Switch, Text, Tooltip} from "@mantine/core"
 import {
-    IconDotsVertical, IconDownload, IconHelp, IconInfoCircle, IconListDetails,
+    IconDotsVertical, IconDownload, IconHelp, IconInfoCircle, IconListDetails, IconLock,
     IconPlayerPauseFilled, IconPlayerPlayFilled, IconSettings, IconUpload,
 } from "@tabler/icons-react"
 import {ICON, MULTILINE_TOOLTIP} from "../theme.ts"
 import {RECORDS_ACTION_KEY} from "../lib/keys.ts"
 import {useAutoSave, usePausedAll} from "../hooks/useChromeStorage.ts"
+import {useVault} from "../lib/vault.ts"
+import {askKey} from "./VaultDialog.tsx"
 
 /** The records page's pages besides "records" (All records), each opened from the menu. */
 export type RecordsPageName = "records" | "settings" | "help" | "about"
@@ -35,10 +37,12 @@ interface AppHeaderProps {
     onAction?: (action: RecordsAction) => void
 }
 
-/** Icon and name, the Auto save switch and the "more" menu (a short one in the popup). */
+/** Icon and name, the lock icon while this profile lacks the encryption key, the Auto save switch
+ * and the "more" menu (a short one in the popup). */
 export default function AppHeader({isPopup = false, locked = false, page, onAction = openRecords}: AppHeaderProps) {
     const [autoSave, setAutoSave] = useAutoSave()
     const [paused, setPaused] = usePausedAll()
+    const vaultLocked = useVault()?.status === "locked"
     return (
         <Group className="app-header" justify="space-between" wrap="nowrap">
             <Group gap={8} wrap="nowrap">
@@ -46,6 +50,16 @@ export default function AppHeader({isPopup = false, locked = false, page, onActi
                 <Text fw={700}>Auto Flow</Text>
             </Group>
             <Group gap={12} wrap="nowrap">
+            {vaultLocked &&
+                <Tooltip {...MULTILINE_TOOLTIP} position="bottom-end" label={<>
+                    Locked: enter the encryption key.<br/>
+                    Flows that fill values can't run, be edited or be removed here until then.<br/>
+                    The key is in Settings on a profile that has it. Click to enter it.
+                </>}>
+                    <ActionIcon color="orange" variant="light" aria-label="Locked: enter the encryption key" onClick={askKey}>
+                        <IconLock size={ICON.lg}/>
+                    </ActionIcon>
+                </Tooltip>}
             <Tooltip {...MULTILINE_TOOLTIP} position="bottom-end" label={autoSave
                 ? "Auto save on: every change to a flow is saved as you make it."
                 : "Auto save off: changes stay on screen until you click Save or Save all."}>
