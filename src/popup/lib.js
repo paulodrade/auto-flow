@@ -5,7 +5,7 @@ import "../match.js"
 import "../store.js"
 import "../records-data.js"
 
-export const {store, pageKey, urlMatches, normalize, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, originOf, isSecret, mergeRecords} = globalThis
+export const {store, pageKey, urlMatches, normalize, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, originOf, isSecret, importRecords, isRecords} = globalThis
 
 // Session key the popup leaves before Target / Record close it, so it reopens with that flow's card open.
 export const OPEN_FLOW_KEY = "openFlow"

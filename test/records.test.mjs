@@ -178,4 +178,16 @@ assert.deepEqual(plain(await s.ping()), {ok: true, data: {version: 1}})
 assert.deepEqual(plain(await s.get("autos")), {autos: {d: [4]}})
 assert.deepEqual(calls, ["merge"], "the first call after the grant merges this profile's records")
 assert.equal(later.migratedToShared, true)
+// Sharing on (permission granted, host answered before) and the host fails a write: the error
+// reaches the caller and nothing lands in this profile's storage, which the next read wouldn't show.
+// Reads still fall back.
+const shared = {autos: {e: [5]}}
+s = loadStore(failing, shared, {local: {migratedToShared: true}})
+await assert.rejects(s.set({flows: {x: {}}}), /Shared storage unavailable: Specified native messaging host not found/)
+assert.deepEqual(shared, {autos: {e: [5]}}, "no silent write to sync")
+assert.deepEqual(plain(await s.get()), {autos: {e: [5]}}, "reads still fall back")
+// Marked once but the permission removed since: this profile's storage is the normal place again.
+s = loadStore(undefined, shared, {local: {migratedToShared: true}})
+await s.set({maxAttempts: {y: 1}})
+assert.deepEqual(shared.maxAttempts, {y: 1})
 console.log("records + store checks PASS")

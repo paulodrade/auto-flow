@@ -57,18 +57,16 @@
     }
 
     async function save(selector) {
-        const rule = {action: target.action, selector, value: target.value, delay: target.delay}
+        const step = {action: target.action, selector, value: target.value, delay: target.delay}
         // The popup saved the flow just before picking and sent the row's position in it
-        // (-1 for a new row); the selector double-checks it, in case the list changed since.
-        await store.set(changeSteps(await store.get(), target.flow, rules => {
-            let i = target.index ?? -1
-            if (i < 0 || rules[i]?.selector !== target.selector)
-                i = target.selector ? rules.findIndex(r => r.selector === target.selector) : -1
-            if (i >= 0) rules[i] = rule
-            else rules.push(rule)
-            return rules
-        }))
-        flash("Auto Flow saved: " + selector)
+        // (-1 for a new row) and its old selector, which double-checks it in case the list
+        // changed since. The service worker applies it (editSteps in records-data.js).
+        try {
+            await store.editSteps(target.flow, {step, at: target.index, was: target.selector})
+            flash("Auto Flow saved: " + selector)
+        } catch (err) {
+            flash("Auto Flow: couldn't save the step: " + err.message)
+        }
     }
 
     // Every way out of picking ends here: show the outcome and bring the popup back,

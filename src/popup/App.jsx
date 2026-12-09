@@ -7,8 +7,8 @@ import {
 import UrlFlows from "./UrlFlows.jsx"
 import {SiteTitle, ConfirmDialog} from "./FlowPanel.jsx"
 import {SettingsPage, HelpPage, AboutPage} from "./Pages.jsx"
-import {store, pageKey, listFlows, deleteUrl, mergeRecords, updateRecords, useAutoSave, usePausedAll, usePlaying, stopPlaying, OPEN_FLOW_KEY, FIX_STEP_KEY, RECORDS_ACTION_KEY} from "./lib.js"
-import {encryptExport, decryptExport} from "./crypto.js"
+import {store, pageKey, listFlows, deleteUrl, importRecords, isRecords, updateRecords, useAutoSave, usePausedAll, usePlaying, stopPlaying, OPEN_FLOW_KEY, FIX_STEP_KEY, RECORDS_ACTION_KEY} from "./lib.js"
+import {encryptExport, decryptExport, MAX_IMPORT_BYTES} from "./crypto.js"
 
 // How long a "reopen with this card open" request from Target / Record stays valid.
 const OPEN_FLOW_TTL = 10 * 60 * 1000
@@ -316,8 +316,9 @@ function ExportForm({onClose}) {
     )
 }
 
-// Import dialog: decrypts an export and adds its records to the saved ones with the same
-// add-only merge the profiles use (mergeRecords): nothing already saved is changed or removed.
+// Import dialog: decrypts an export and adds the flows the saved records lack (importRecords):
+// a flow already saved is kept as it is, so nothing saved is changed or removed. The result
+// counts the flows actually added and the ones skipped because they already existed.
 function ImportForm({onClose, onImported}) {
     const [file, setFile] = useState(null)
     const [passphrase, setPassphrase] = useState("")
@@ -328,12 +329,20 @@ function ImportForm({onClose, onImported}) {
         setBusy(true)
         setError(null)
         try {
+            if (file.size > MAX_IMPORT_BYTES) throw new Error("The file is too large")
             let envelope
             try { envelope = JSON.parse(await file.text()) } catch { throw new Error("Not an Auto Flow export") }
             const imported = await decryptExport(envelope, passphrase)
-            await updateRecords(fresh => mergeRecords(fresh, imported))
-            const count = listFlows(imported).length
-            onImported(`Imported ${count} ${count === 1 ? "flow" : "flows"}.`)
+            if (!isRecords(imported)) throw new Error("The file holds no Auto Flow records")
+            let added = 0
+            await updateRecords(fresh => {
+                const patch = importRecords(fresh, imported)
+                added = listFlows(patch).length - listFlows(fresh).length
+                return patch
+            })
+            const kept = listFlows(imported).length - added
+            onImported(`Imported ${added} new ${added === 1 ? "flow" : "flows"}`
+                + (kept ? `; ${kept} already existed and ${kept === 1 ? "was" : "were"} kept.` : "."))
         } catch (err) {
             setError(`${err.message}. Nothing was changed.`)
             setBusy(false)

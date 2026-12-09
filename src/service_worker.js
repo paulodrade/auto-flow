@@ -1,9 +1,45 @@
-importScripts("store.js")
+importScripts("store.js", "records-data.js")
 
 // Content scripts can't reach the native host, so they read and write through here.
+// Writes run one at a time, each reading what the previous one wrote, so the picker, the
+// recorder and other tabs can't drop each other's change.
+let queue = Promise.resolve()
+function serial(job) {
+    const run = queue.then(job)
+    queue = run.catch(() => {})
+    return run
+}
+
+// Only this extension's own pages and content scripts, with the payload each op needs.
+// Returns what is wrong, or null. isObject and isStep come from records-data.js.
+function storeProblem(message, sender) {
+    if (sender.id !== chrome.runtime.id) return "unknown sender"
+    const {op, keys, obj, target, edit} = message
+    if (op === "get") return keys == null || typeof keys === "string" || Array.isArray(keys) && keys.every(k => typeof k === "string") ? null : "bad keys"
+    if (op === "set") return isObject(obj) ? null : "set needs an object"
+    if (op === "edit-steps") return isObject(target) && typeof target.url === "string" && typeof target.id === "string"
+        && isObject(edit) && (edit.clear === true || isStep(edit.step)) ? null : "bad step edit"
+    return "unknown op"
+}
+
+// The picker's and the recorder's change to one flow (editSteps in records-data.js), read
+// and written as one queued job. Answers the flow's step count after it.
+async function editStoredSteps(target, edit) {
+    let count = 0
+    await store.set(changeSteps(await store.get(), target, steps => {
+        const next = editSteps(steps, edit)
+        count = next.length
+        return next
+    }))
+    return {count}
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type !== "store") return
-    const done = message.op === "set" ? store.set(message.obj) : store.get(message.keys)
+    const problem = storeProblem(message, sender)
+    if (problem) return sendResponse({error: "Storage request refused: " + problem})
+    const done = message.op === "get" ? store.get(message.keys)
+        : serial(message.op === "set" ? () => store.set(message.obj) : () => editStoredSteps(message.target, message.edit))
     done.then(data => sendResponse({data}), err => sendResponse({error: String(err?.message || err)}))
     return true // the answer is sent asynchronously
 })

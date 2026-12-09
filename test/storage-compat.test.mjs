@@ -159,3 +159,63 @@ test("transforms never mutate their input", () => {
     }
     assert.equal(JSON.stringify([legacyStrings, legacyObjects, current, mixed]), before)
 })
+
+test("importRecords adds missing flows whole and keeps saved ones untouched", () => {
+    const file = {
+        flows: {
+            "https://a.com/login": {
+                "f1": {name: "Edited elsewhere", created: 10, steps: [click("#changed")]},
+                "f9": {name: "New", created: 90, steps: [click("#n")]},
+            },
+            "https://e.com": {"e": {name: "E", created: 5, steps: [click("#e")]}},
+        },
+        maxAttempts: {"https://a.com": 9, "https://e.com": 3},
+    }
+    const patch = plain(r.importRecords(current, file))
+    assert.deepEqual(patch, {
+        flows: {
+            "https://a.com/login": {...current.flows["https://a.com/login"], f9: file.flows["https://a.com/login"].f9},
+            "https://a.com/*": current.flows["https://a.com/*"],
+            "https://e.com": file.flows["https://e.com"],
+        },
+        autos: {}, disabled: {},
+        maxAttempts: {"https://a.com": 2, "https://e.com": 3},
+    })
+    assert.equal(r.listFlows(patch).length - r.listFlows(current).length, 2, "two flows added")
+    // Old shapes on either side are migrated: an old file's page lands as flow "0" unless one is saved.
+    assert.deepEqual(plain(r.importRecords(mixed, legacyStrings)), {
+        flows: {
+            "https://a.com/login": {"0": {name: "Kept", created: 0, steps: [click("#kept")]}},
+            "https://b.com": {"0": {steps: ["#ok"], created: 0, disabled: true}},
+            "https://d.com": {"0": {steps: ["#d"], created: 0, disabled: true}},
+        },
+        autos: {}, disabled: {},
+        maxAttempts: {"https://a.com": 4},
+    })
+    assert.deepEqual(plain(r.importRecords({}, {})), {flows: {}, autos: {}, disabled: {}, maxAttempts: {}})
+})
+
+test("isRecords accepts every stored shape and nothing else", () => {
+    for (const data of [legacyStrings, legacyObjects, current, mixed, {}]) assert.ok(r.isRecords(data), JSON.stringify(data))
+    for (const bad of [null, [], "x", 3, {flows: []}, {flows: {"u": []}}, {flows: {"u": {"0": "x"}}},
+        {flows: {"u": {"0": {steps: "x"}}}}, {flows: {"u": {"0": {steps: [3]}}}}, {flows: {"u": {"0": {steps: [{action: "eval", selector: "#x"}]}}}},
+        {flows: {"u": {"0": {name: 5, steps: []}}}}, {autos: {"u": "#x"}}, {autos: []}, {maxAttempts: {"o": "5"}}, {maxAttempts: {"o": 0}}])
+        assert.equal(r.isRecords(bad), false, JSON.stringify(bad))
+})
+
+test("editSteps applies the picker's and the recorder's changes", () => {
+    const steps = [click("#a"), fill("#user", "me", 300), click("#b")]
+    const step = click("#picked")
+    assert.deepEqual(plain(r.editSteps(steps, {clear: true})), [])
+    // Picker: the row's index, checked against the selector it had.
+    assert.deepEqual(plain(r.editSteps(steps, {step, at: 2, was: "#b"})), [click("#a"), fill("#user", "me", 300), step])
+    assert.deepEqual(plain(r.editSteps(steps, {step, at: 0, was: "#b"})), [click("#a"), fill("#user", "me", 300), step], "moved row found by selector")
+    assert.deepEqual(plain(r.editSteps(steps, {step, at: -1, was: ""})), [...steps, step], "a new row is appended")
+    assert.deepEqual(plain(r.editSteps(steps, {step, at: 1, was: "#gone"})), [...steps, step], "a removed row is appended")
+    // Recorder: appends, or updates the last fill of the same field, keeping its delay.
+    assert.deepEqual(plain(r.editSteps(steps, {step, mergeFill: true})), [...steps, step])
+    const typed = [click("#a"), fill("#user", "me", 300)]
+    assert.deepEqual(plain(r.editSteps(typed, {step: fill("#user", "me2", 900), mergeFill: true})), [click("#a"), fill("#user", "me2", 300)])
+    assert.deepEqual(plain(r.editSteps(typed, {step: fill("#other", "x"), mergeFill: true})), [...typed, fill("#other", "x")])
+    assert.equal(steps.length, 3, "input is not mutated")
+})

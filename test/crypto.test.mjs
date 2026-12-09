@@ -1,7 +1,7 @@
 // Checks the encrypted export format (src/popup/crypto.js). Usage: node --test test/crypto.test.mjs
 import {test} from "node:test"
 import assert from "node:assert/strict"
-import {encryptExport, decryptExport} from "../src/popup/crypto.js"
+import {encryptExport, decryptExport, MAX_IMPORT_BYTES} from "../src/popup/crypto.js"
 
 const data = {flows: {"https://example.com/login": {"0": {name: "Login", created: 1, steps: [
     {action: "fill", selector: "#password", value: "hunter2", delay: 0},
@@ -38,4 +38,12 @@ test("wrong format throws", async () => {
     await assert.rejects(decryptExport({...file, format: "other"}, "pw"), {message: "Not an Auto Flow export"})
     await assert.rejects(decryptExport({...file, version: 2}, "pw"), {message: "Not an Auto Flow export"})
     await assert.rejects(decryptExport(data, "pw"), {message: "Not an Auto Flow export"})
+})
+
+test("refuses files that would freeze the page", async () => {
+    const file = await encryptExport(data, "pw", FAST)
+    for (const iterations of [0, -1, 1.5, "1000", 5000001])
+        await assert.rejects(decryptExport({...file, kdf: {...file.kdf, iterations}}, "pw"), {message: "Unsupported export settings"})
+    await assert.rejects(decryptExport({...file, data: "A".repeat(MAX_IMPORT_BYTES + 1)}, "pw"), {message: "The file is too large"})
+    assert.equal(MAX_IMPORT_BYTES, 5 * 1024 * 1024)
 })

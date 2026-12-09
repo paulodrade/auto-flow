@@ -1,6 +1,7 @@
 // Plain data transforms for the stored records, kept free of DOM and chrome.* so
 // they can be tested with node (test/records.test.mjs). Used by the popup UI (src/popup),
-// the content scripts (autorun, picker, recorder) and the native host's merge.
+// the content scripts (autorun, picker, recorder), the service worker (the picker's and the
+// recorder's step edits) and the native host's merge.
 // Shape: flows = {pageKey: {flowId: flow}}, flow = {name, steps, created, disabled?},
 // step = {action: "click"|"fill", selector, value, delay} (older steps are a bare selector
 // string); maxAttempts = {origin: n}, per site, so it is never tied to one flow's steps.
@@ -115,6 +116,23 @@ function changeSteps(data, target, change) {
     return withFlow(data, target.url, target.id, {...flow, steps: change((flow.steps || []).map(normalize))})
 }
 
+// The picker's and the recorder's change to a flow's steps, as data rather than a function so
+// the service worker can apply it in its own read-modify-write (functions can't be messaged).
+// {clear}: no steps (a recording starts the flow over). {step, mergeFill}: the recorder appends
+// step, or updates the last one when both fill the same field (keeping its delay). {step, at,
+// was}: the picker puts step at index at, double-checked against the selector that row had
+// (was) in case the list changed since; not found (or a new row, at -1), it is appended.
+function editSteps(steps, {clear, step, mergeFill, at, was}) {
+    if (clear) return []
+    const last = steps[steps.length - 1]
+    if (mergeFill && step.action === "fill" && last?.action === "fill" && last.selector === step.selector)
+        return [...steps.slice(0, -1), {...step, delay: last.delay}]
+    if (mergeFill) return [...steps, step]
+    let i = at ?? -1
+    if (i < 0 || steps[i]?.selector !== was) i = was ? steps.findIndex(s => s.selector === was) : -1
+    return i >= 0 ? steps.map((s, j) => j === i ? step : s) : [...steps, step]
+}
+
 // The site a rule key belongs to, or null for a wildcard key that isn't a URL.
 function originOf(url) {
     try { return new URL(url).origin } catch { return null }
@@ -129,10 +147,41 @@ function isSecret(selector) {
 // (base order first, then new items; identical items once), objects are merged key by key,
 // and where both hold a plain value base wins. Both sides are first moved to the multi-flow
 // shape (migrate), so an old one-flow-per-page record folds into that page's first flow
-// instead of beside it. Used by the native host (profiles folding into the shared file)
-// and by Import.
+// instead of beside it. Used by the native host (profiles folding into the shared file);
+// Import uses importRecords instead, which never changes a flow that is already saved.
 function mergeRecords(base, extra) {
     return union(migrate(base), migrate(extra))
+}
+
+// Import: adds the flows the saved records lack, whole. A flow already saved (same page key
+// and id) is kept exactly as it is, even when the file holds another version of it, so an
+// import never appends or changes steps. maxAttempts is added only for sites without one.
+// Returns the keys to write; old one-flow-per-page records on either side are migrated first.
+function importRecords(base, extra) {
+    const saved = migrate(base)
+    const incoming = migrate(extra)
+    const flows = {...saved.flows}
+    for (const [url, page] of Object.entries(incoming.flows)) flows[url] = {...page, ...flows[url]}
+    return {flows, autos: {}, disabled: {}, maxAttempts: {...incoming.maxAttempts, ...saved.maxAttempts}}
+}
+
+// Whether data has the stored records shape, old or new, so an imported file can't write
+// anything else: a plain object whose flows (after migrate) hold flow objects with a list
+// of steps, and whose maxAttempts holds positive whole numbers.
+function isRecords(data) {
+    if (!isObject(data)) return false
+    if (["flows", "autos", "disabled", "maxAttempts"].some(key => key in data && !isObject(data[key]))) return false
+    if (!Object.values(data.autos || {}).every(Array.isArray)) return false
+    if (!Object.values(data.maxAttempts || {}).every(n => Number.isInteger(n) && n > 0)) return false
+    return Object.values(migrate(data).flows).every(page => isObject(page) && Object.values(page).every(flow =>
+        isObject(flow) && (flow.name === undefined || typeof flow.name === "string")
+        && (flow.steps === undefined || Array.isArray(flow.steps) && flow.steps.every(isStep))))
+}
+
+// A saved step: a bare selector (old records) or a step object with a known action.
+function isStep(step) {
+    if (typeof step === "string") return true
+    return isObject(step) && typeof step.selector === "string" && [undefined, "click", "fill"].includes(step.action)
 }
 
 function union(base, extra) {
@@ -161,5 +210,6 @@ function canonical(v) {
 // Set on globalThis: the bundled popup UI and the native host import this file as a
 // module, where declarations aren't global.
 Object.assign(globalThis, {
-    normalize, migrate, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, changeSteps, originOf, isSecret, mergeRecords,
+    normalize, migrate, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, changeSteps, editSteps, originOf, isSecret,
+    mergeRecords, importRecords, isRecords, isStep,
 })

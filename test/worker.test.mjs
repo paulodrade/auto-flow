@@ -90,3 +90,34 @@ test("Open flow to fix ends the run, keeps the request and opens the popup", asy
     assert.deepEqual(await failing.send({type: "fix-step", fix}), {opened: false})
     assert.deepEqual(failing.local.fixStep.url, fix.url, "the request waits for the user to open the popup")
 })
+
+test("storage requests from elsewhere or with a bad payload are refused", async () => {
+    const w = loadWorker()
+    const refused = /^Storage request refused: /
+    for (const [message, sender] of [
+        [{type: "store", op: "get"}, {id: "other-extension", tab: {id: 1}}],
+        [{type: "store", op: "get"}, {}],
+        [{type: "store", op: "drop"}, undefined],
+        [{type: "store", op: "get", keys: [1]}, undefined],
+        [{type: "store", op: "set", obj: "x"}, undefined],
+        [{type: "store", op: "set", obj: [1]}, undefined],
+        [{type: "store", op: "edit-steps", target: {url: "u"}, edit: {clear: true}}, undefined],
+        [{type: "store", op: "edit-steps", target: {url: "u", id: "0"}, edit: {step: {selector: 3}}}, undefined],
+    ]) assert.match((await w.send(message, sender)).error, refused, JSON.stringify(message))
+    assert.deepEqual(plain(w.sync), {}, "nothing written")
+})
+
+test("step edits from the picker and the recorder are applied one at a time", async () => {
+    const w = loadWorker()
+    const target = {url: "https://a.com", id: "f", name: "F", created: 1}
+    const step = selector => ({action: "click", selector, value: "", delay: 0})
+    w.sync.flows = {"https://a.com": {f: {name: "F", created: 1, steps: [step("#old")]}}}
+    assert.deepEqual(await w.send({type: "store", op: "edit-steps", target, edit: {clear: true}}), {data: {count: 0}})
+    // Sent together: without the queue both would read the same steps and one would be lost.
+    const replies = await Promise.all(["#1", "#2", "#3"].map(s =>
+        w.send({type: "store", op: "edit-steps", target, edit: {step: step(s), mergeFill: true}})))
+    assert.deepEqual(replies, [{data: {count: 1}}, {data: {count: 2}}, {data: {count: 3}}])
+    assert.deepEqual(plain(w.sync.flows), {"https://a.com": {f: {name: "F", created: 1, steps: [step("#1"), step("#2"), step("#3")]}}})
+    await w.send({type: "store", op: "edit-steps", target, edit: {step: step("#picked"), at: 1, was: "#2"}})
+    assert.deepEqual(plain(w.sync.flows["https://a.com"].f.steps).map(s => s.selector), ["#1", "#picked", "#3"])
+})

@@ -1,6 +1,7 @@
 // Storage shared by every Chrome profile on this machine. The records live in a
 // JSON file kept by a native messaging host (native/host.mjs); when the host is
-// not installed or fails, this falls back to chrome.storage.sync as before.
+// not installed, this uses chrome.storage.sync as before. Reads also fall back to it
+// when the host fails; writes don't once this profile shares through the host (see write).
 // Extension pages and the service worker talk to the host directly. Content
 // scripts can't use native messaging, so they ask the service worker instead.
 // A read that fails everywhere rejects: it never resolves to "no records", so
@@ -52,6 +53,12 @@ globalThis.store = globalThis.store || (() => {
         try {
             await call({op: "set", data: obj})
         } catch (err) {
+            // Sharing is on (the permission is granted and the host answered before): a write the
+            // host missed must not land in this profile's storage instead, since the next read
+            // comes from the host again and the edit would look saved, then vanish. The caller
+            // reports the error. Without sharing, this profile's storage is the normal place.
+            if (chrome.runtime.sendNativeMessage && (await chrome.storage.local.get("migratedToShared")).migratedToShared)
+                throw new Error("Shared storage unavailable: " + (err?.message || err))
             console.warn("Auto Flow: shared storage unavailable, using this profile's storage", err)
             await chrome.storage.sync.set(obj)
         }
@@ -62,6 +69,9 @@ globalThis.store = globalThis.store || (() => {
 
     // Content script: the service worker answers {data} or {error}. No answer at all
     // means a service worker without the handler, so read this profile's storage directly.
+    // editSteps (the picker and the recorder): the worker applies edit (editSteps in
+    // records-data.js) to the flow in target in one queued read-modify-write, so concurrent
+    // saves can't drop each other's step; answers {count}, the flow's steps after it.
     async function ask(msg, local) {
         const reply = await chrome.runtime.sendMessage({type: "store", ...msg})
         if (reply === undefined) return local()
@@ -71,5 +81,6 @@ globalThis.store = globalThis.store || (() => {
     return {
         get: keys => ask({op: "get", keys}, () => chrome.storage.sync.get(keys)),
         set: obj => ask({op: "set", obj}, () => chrome.storage.sync.set(obj)),
+        editSteps: (target, edit) => ask({op: "edit-steps", target, edit}, () => { throw new Error("no answer from the service worker") }),
     }
 })()

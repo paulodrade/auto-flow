@@ -8,7 +8,7 @@
     if (window.__autoFlowRecording || window.__autoFlowPlaying) return
     window.__autoFlowRecording = true
 
-    const {flow} = window.__autoFlowRecordTarget
+    const {flow, clear} = window.__autoFlowRecordTarget
     const {unique, selectorFor} = globalThis.autoFlowSelector
     // Each step's delay is the time since the previous step, as the user took it (they may
     // have waited for something to load), rounded to 100 ms and at least 100 ms. The first
@@ -27,6 +27,11 @@
     const bar = autoFlowBar("", () => stop())
     const show = () => bar.set(`● Auto Flow recording: ${count} ${count === 1 ? "step" : "steps"} (Esc stops)`)
     show()
+    // A recording replaces the flow's steps. The popup leaves that to the recorder, so the steps
+    // are only cleared once it is running (a failed injection loses nothing), and first in line,
+    // before any recorded step is saved.
+    if (clear) saving = store.editSteps(flow, {clear: true})
+        .catch(err => bar.set("Auto Flow: couldn't clear the flow's steps: " + err.message))
 
     // The recorded steps under the bar, the player's list in reverse: a row is added per step as
     // it is recorded, with its delay (mm:ss.mmm). 4 rows show; it scrolls, kept at the newest.
@@ -66,21 +71,15 @@
     const isTyped = el => el.matches("textarea, select") || (el.localName === "input" && TYPED.test(el.type))
 
     function add(step) {
-        // Writes go one at a time, each reading the flow the previous one saved.
+        // Writes go one at a time; the service worker applies each to the flow as saved
+        // (editSteps in records-data.js: editing the same field again only updates its value).
         saving = saving.then(async () => {
-            await store.set(changeSteps(await store.get(), flow, rules => {
-                const last = rules[rules.length - 1]
-                // Editing the same field again only updates its value.
-                if (step.action === "fill" && last?.action === "fill" && last.selector === step.selector) {
-                    rules[rules.length - 1] = {...step, delay: last.delay}
-                    addRow(step, true)
-                } else {
-                    rules.push(step)
-                    count++
-                    addRow(step)
-                }
-                return rules
-            }))
+            const {count: total} = await store.editSteps(flow, {step, mergeFill: true})
+            // The flow started empty, so its step count is the recorded count: unchanged means
+            // the last fill was updated rather than a step added.
+            const updated = total === count
+            count = total
+            addRow(step, updated)
             show()
         }).catch(err => bar.set("Auto Flow: couldn't save the step: " + err.message))
     }

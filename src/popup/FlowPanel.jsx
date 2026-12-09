@@ -307,18 +307,20 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
             label: "Delete and record", Icon: IconPlayerRecordFilled, run: record,
         })
     }
+    // The existing steps are cleared by the recorder itself (clear), once it was injected and
+    // runs, so when it can't be injected the flow keeps them. Other unsaved edits are saved first.
     async function record() {
         try {
-            if (!await save("Saved before recording", [])) return
-            setRows([])
+            if (!await save("Saved before recording")) return
             await chrome.storage.session.set({[OPEN_FLOW_KEY]: {url, id, at: Date.now()}})
             const [tab] = await chrome.tabs.query({active: true, currentWindow: true})
             await chrome.scripting.executeScript({
                 target: {tabId: tab.id},
                 func: t => { window.__autoFlowRecordTarget = t },
-                args: [{flow: flowTarget(), firstDelay: settings.defaultDelay}],
+                args: [{flow: flowTarget(), firstDelay: settings.defaultDelay, clear: true}],
             })
             await chrome.scripting.executeScript({target: {tabId: tab.id}, files: ["src/store.js", "src/records-data.js", "src/selector.js", "src/script.js", "src/recorder.js"]})
+            setRows([])
             window.close()
         } catch (err) {
             chrome.storage.session.remove(OPEN_FLOW_KEY)

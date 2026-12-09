@@ -26,8 +26,9 @@ visit often: sign-in buttons, login forms, cookie banners, any repetitive sequen
   (10 s). A site can override max attempts.
 - **Encrypted Export / Import**: Export saves every flow to one `.json` file encrypted with AES-GCM
   (256-bit) under a key derived from your passphrase (PBKDF2-SHA-256, 600,000 iterations). Without the
-  passphrase the file can't be opened or recovered. Import only adds: flows in the file are merged into the
-  saved ones, and nothing already saved is changed or removed (where both hold a value, the existing one wins).
+  passphrase the file can't be opened or recovered. Import only adds: flows in the file that aren't saved yet
+  are added whole, and a flow already saved (same page and flow) is kept exactly as it is. Files over 5 MB,
+  or that don't hold Auto Flow records, are refused.
 - Values of fill steps whose selector looks like a password field (`pass`, `senha`, `pwd`) are masked in the editor.
 
 ### URL matching
@@ -72,7 +73,9 @@ By default, flows live in each profile's `chrome.storage.sync`. The optional loc
   fill step types, such as a password.
 - The first time a profile reaches the host, it merges its own `chrome.storage.sync` flows into the file
   (add-only, nothing in the file is changed or removed). `chrome.storage.sync` is never cleared and stays
-  the fallback: if the host is missing or fails, the extension reads and writes the profile's storage.
+  the fallback: if the host is missing, the extension reads and writes the profile's storage. Once a profile
+  has reached the host, a failed read still falls back, but a failed save shows an error instead of going
+  to the profile's storage, where the shared file would hide it.
 - The host only answers `ping`, `get`, `set` and `merge` over stdin/stdout; it opens no network connection.
 
 ### Requirements

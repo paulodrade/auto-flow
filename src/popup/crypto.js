@@ -3,6 +3,10 @@
 // WebCrypto only, so it runs in the extension and under node (test/crypto.test.mjs).
 const FORMAT = "auto-flow-export"
 const VERSION = 1
+// What an import agrees to process. Real exports are far smaller and use 600000 rounds; a
+// huge file or a file asking for billions of PBKDF2 rounds would only freeze the page.
+export const MAX_IMPORT_BYTES = 5 * 1024 * 1024
+const MAX_ITERATIONS = 5000000
 
 const toBase64 = bytes => {
     let s = ""
@@ -34,9 +38,12 @@ export async function encryptExport(data, passphrase, iterations = 600000) {
 export async function decryptExport(file, passphrase) {
     if (file?.format !== FORMAT || file.version !== VERSION || file.kdf?.name !== "PBKDF2" || file.kdf.hash !== "SHA-256"
         || file.cipher?.name !== "AES-GCM" || typeof file.data !== "string") throw new Error("Not an Auto Flow export")
+    const {iterations} = file.kdf
+    if (!Number.isInteger(iterations) || iterations < 1 || iterations > MAX_ITERATIONS) throw new Error("Unsupported export settings")
+    if (file.data.length > MAX_IMPORT_BYTES) throw new Error("The file is too large")
     let plain
     try {
-        const key = await deriveKey(passphrase, fromBase64(file.kdf.salt), file.kdf.iterations)
+        const key = await deriveKey(passphrase, fromBase64(file.kdf.salt), iterations)
         plain = await crypto.subtle.decrypt({name: "AES-GCM", iv: fromBase64(file.cipher.iv)}, key, fromBase64(file.data))
     } catch {
         throw new Error("Wrong passphrase or damaged file")
