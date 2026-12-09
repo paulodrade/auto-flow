@@ -76,7 +76,7 @@ if (!globalThis.autoFlowRun) {
     // the full delay again once it ends. Once the delay is over and the element still isn't
     // ready, the timer counts the wait up in amber and a line under the row says why, live.
     // A failed step keeps its timer where it stopped and shows its error under the row.
-    function stepList(parent, rules) {
+    function stepList(parent, steps) {
         const {visible: VISIBLE} = LIST
         // The list slides to the current step, unless the system asks for less motion.
         const slide = reducedMotion() ? "" : ".25s ease"
@@ -86,11 +86,11 @@ if (!globalThis.autoFlowRun) {
         track.style.cssText = `position:relative;transition:transform ${slide}`
         const MARK = {pending: "·", running: "▶", done: "✓", skipped: "✗", error: "!"}
         const COLOR = {pending: COLORS.pending, running: COLORS.text, done: COLORS.done, skipped: COLORS.wait, error: COLORS.error}
-        const rows = rules.map(({action, selector}, i) => {
+        const rows = steps.map(({action, selector}, i) => {
             // The line, then under it why it waits, or its error with the fix button (indented).
             const row = document.createElement("div")
             row.style.cssText = "display:flex;flex-direction:column;gap:4px"
-            const {line, mark, time} = stepRow(`${i + 1}. ${action === "fill" ? "Fill" : "Click"} ${selector}`, Number(rules[i].delay) || 0, "")
+            const {line, mark, time} = stepRow(`${i + 1}. ${action === "fill" ? "Fill" : "Click"} ${selector}`, Number(steps[i].delay) || 0, "")
             time.style.opacity = ".5"
             const detail = document.createElement("div")
             detail.style.cssText = "display:none;padding-left:16px;max-width:500px;white-space:normal;" +
@@ -113,8 +113,8 @@ if (!globalThis.autoFlowRun) {
         let current = -1, released = false
         function layout() {
             if (!rows.length || released) return
-            const first = Math.max(0, Math.min(current - 1, rules.length - VISIBLE))
-            const last = rows[Math.min(rules.length, first + VISIBLE) - 1].row
+            const first = Math.max(0, Math.min(current - 1, steps.length - VISIBLE))
+            const last = rows[Math.min(steps.length, first + VISIBLE) - 1].row
             const top = rows[first].row.offsetTop
             view.style.height = `${last.offsetTop + last.offsetHeight - top}px`
             track.style.transform = `translateY(${-top}px)`
@@ -128,7 +128,7 @@ if (!globalThis.autoFlowRun) {
 
         // mode: "delay" counts the delay down, "wait" counts the wait for the element up.
         let mode = "delay", startedAt = 0, frame = 0, pausedAt = 0, selector = "", reasonAt = 0
-        const delayOf = i => Number(rules[i].delay) || 0
+        const delayOf = i => Number(steps[i].delay) || 0
         const tick = () => {
             const now = performance.now()
             const row = rows[current]
@@ -263,7 +263,7 @@ if (!globalThis.autoFlowRun) {
 
     // which: the Play that started a manual run ("all" or "<url>\n<flowId>"), reported to the
     // service worker so the popup shows that tab locked until the run ends.
-    async function run(rules, maxAttempts, manual = false, which = "all") {
+    async function run(steps, maxAttempts, manual = false, which = "all") {
         // The Settings page's values over the defaults (defaultSettings in records-data.js, loaded
         // before this file); a site's own max attempts wins. A step whose element never shows up
         // is skipped after stepTimeout seconds.
@@ -288,7 +288,7 @@ if (!globalThis.autoFlowRun) {
             show()
             pauseChanged()
         })
-        const list = manual ? stepList(bar.bar, rules) : null
+        const list = manual ? stepList(bar.bar, steps) : null
         // Set when the run ends on "Open flow to fix": "" closes the bar at once, a text stays in it.
         let ending = null
         async function untilResumed() {
@@ -310,12 +310,12 @@ if (!globalThis.autoFlowRun) {
             chrome.runtime.sendMessage({type: "play-started", which}).catch(() => {})
         }
         try {
-            for (const [i, {selector, delay, action, value, source}] of rules.entries()) {
-                const step = `step ${i + 1}/${rules.length} (${selector})`
+            for (const [i, {selector, delay, action, value, source}] of steps.entries()) {
+                const label = `step ${i + 1}/${steps.length} (${selector})`
                 if (manual) {
                     await untilResumed()
                     if (stopped) break
-                    status = `▶ Auto Flow playing: step ${i + 1} of ${rules.length} (Esc stops)`
+                    status = `▶ Auto Flow playing: step ${i + 1} of ${steps.length} (Esc stops)`
                     show()
                 }
                 list?.start(i)
@@ -338,7 +338,7 @@ if (!globalThis.autoFlowRun) {
                     let fix
                     const fixing = new Promise(resolve => { fix = resolve })
                     list.fail(i, `Step ${i + 1}: ${message}`, source && fix)
-                    bar.set(`⏸ Auto Flow paused: step ${i + 1} of ${rules.length} failed`)
+                    bar.set(`⏸ Auto Flow paused: step ${i + 1} of ${steps.length} failed`)
                     bar.setPaused(true, true)
                     bar.setTip(`Step ${i + 1} failed — open the flow to fix it, or Stop.`)
                     await Promise.race([fixing, stopping])
@@ -348,7 +348,7 @@ if (!globalThis.autoFlowRun) {
                     break
                 }
                 if (!element) {
-                    console.log(`Auto Flow: ${step} ${whyMissing(selector)}, skipping`)
+                    console.log(`Auto Flow: ${label} ${whyMissing(selector)}, skipping`)
                     list?.finish(i, "skipped")
                     continue
                 }
@@ -364,10 +364,10 @@ if (!globalThis.autoFlowRun) {
                 }
                 if (action === "fill") {
                     fill(element, value)
-                    console.log(`Auto Flow: ${step} filled`)
+                    console.log(`Auto Flow: ${label} filled`)
                 } else {
                     element.click()
-                    console.log(`Auto Flow: ${step} clicked`)
+                    console.log(`Auto Flow: ${label} clicked`)
                 }
                 list?.finish(i, "done")
             }
@@ -382,7 +382,7 @@ if (!globalThis.autoFlowRun) {
                 // Stopped by the user, or the popup opened to fix a step: the bar goes at once.
                 if (stopped || ending === "") bar.close()
                 else if (ending) bar.done(ending)
-                else bar.done(`Auto Flow: played ${rules.length} ${plural(rules.length, "step")}`)
+                else bar.done(`Auto Flow: played ${steps.length} ${plural(steps.length, "step")}`)
             }
         }
         return stopped ? "stopped" : ending !== null ? "fix" : "done"
@@ -390,6 +390,6 @@ if (!globalThis.autoFlowRun) {
 
     // The one entry point: autorun.js and the popup's Play button ({manual: true}, same isolated
     // world as executeScript) call this, since everything above is scoped to this block.
-    globalThis.autoFlowRun = (rules, {manual = false, maxAttempts, which} = {}) =>
-        run(rules, maxAttempts, manual, which)
+    globalThis.autoFlowRun = (steps, {manual = false, maxAttempts, which} = {}) =>
+        run(steps, maxAttempts, manual, which)
 }

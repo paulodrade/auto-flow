@@ -31,7 +31,7 @@ interface FlowCardProps extends Omit<FlowEditorOptions, "reveal" | "onDirtyChang
     onOpenChange?: (flow: Flow, open: boolean) => void
     /** Tells the list what is unsaved. */
     onDirtyChange?: (flow: Flow, dirty: boolean) => void
-    /** Just added with Add auto flow: brought into view. */
+    /** Just added with Add flow: brought into view. */
     isNew: boolean
     showUrl: boolean
     /** The list's drag grip props (useDragReorder), when the flows can be reordered: the grip shows
@@ -124,10 +124,10 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, isNew, showUrl, g
     async function play() {
         flush()
         // source: where each step is saved, so a failed step can bring the popup back to it.
-        const rules = rows.filter(isComplete).map((row, index) => ({...readRow(row), source: {url, id, index}}))
+        const runSteps = rows.filter(isComplete).map((row, index) => ({...readRow(row), source: {url, id, index}}))
         setOpen(true)
         try {
-            if (await playOnTab(rules, `${url}\n${id}`) === "busy") return error("Auto Flow is already recording or playing on this page.")
+            if (await playOnTab(runSteps, `${url}\n${id}`) === "busy") return error("Auto Flow is already recording or playing on this page.")
             window.close()
         } catch (err) {
             error("Can't play on this page: " + (err as Error).message)

@@ -10,7 +10,7 @@ export interface StepRow extends Omit<Step, "delay"> {
 export type StepField = "selector" | "value"
 
 let nextId = 0
-export const toRow = (rule: Step): StepRow => ({id: ++nextId, ...rule, delay: rule.delay || "", invalid: {}})
+export const toRow = (step: Step): StepRow => ({id: ++nextId, ...step, delay: step.delay || "", invalid: {}})
 
 // A row as stored: the value only matters when the step fills.
 export function readRow(row: StepRow): Step {

@@ -1,7 +1,8 @@
 // Plain data transforms for the stored records, kept free of DOM and chrome.* so
-// they can be tested with node (test/records.test.mjs). Used by the popup UI (src/popup),
-// the content scripts (autorun, picker, recorder), the service worker (the picker's and the
-// recorder's step edits) and the native host's merge.
+// they can be tested with node (test/records.test.mjs). Used by the popup UI (src/popup), the
+// content scripts (autorun.js: autorunSteps; script.js: defaultSettings), the service worker (the
+// picker's and the recorder's step edits) and the native host's merge. Classic script: the content
+// scripts load it, the popup injects it again before Play, Target and Record.
 // Shape: flows = {pageKey: {flowId: flow}}, flow = {name, steps, created, disabled?},
 // step = {action: "click"|"fill", selector, value, delay} (older steps are a bare selector
 // string); maxAttempts = {origin: n}, per site, so it is never tied to one flow's steps.
@@ -15,11 +16,11 @@
 // Types: types/model.d.ts.
 // @ts-check
 
-// Rules saved before actions existed are a bare selector string or {selector, delay}.
-/** @param {StoredStep} rule @returns {Step} */
-function normalize(rule) {
-    if (typeof rule === "string") rule = {selector: rule}
-    return {action: "click", value: "", delay: 0, ...rule}
+// Steps saved before actions existed are a bare selector string or {selector, delay}.
+/** @param {StoredStep} step @returns {Step} */
+function normalize(step) {
+    if (typeof step === "string") step = {selector: step}
+    return {action: "click", value: "", delay: 0, ...step}
 }
 
 // The records with every old-shape page moved into flows; autos and disabled come back
@@ -160,7 +161,7 @@ function defaultSettings() {
     return {defaultDelay: 100, maxAttempts: 3, stepTimeout: 10} // ms, runs, seconds
 }
 
-// The site a rule key belongs to, or null for a wildcard key that isn't a URL.
+// The site a page key belongs to, or null for a wildcard key that isn't a URL.
 /** @param {string} url @returns {Origin | null} */
 function originOf(url) {
     try { return new URL(url).origin } catch { return null }

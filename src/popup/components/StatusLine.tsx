@@ -1,3 +1,4 @@
+// The one-line status messages of the cards, the lists and the dialogs. Runs in the extension pages.
 import type {ReactNode} from "react"
 import {Group} from "@mantine/core"
 import {IconAlertTriangle, IconCheck, IconCircleCheck, IconCircleX} from "@tabler/icons-react"

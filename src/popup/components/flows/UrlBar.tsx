@@ -14,7 +14,7 @@ interface UrlBarProps {
     count: number
     /** Play All Flows is running. */
     playingAll: boolean
-    /** Add auto flow works once the records were read. */
+    /** Add flow works once the records were read. */
     canAdd: boolean
     onClearAll: () => void
     onPlayAll: () => void
@@ -23,7 +23,7 @@ interface UrlBarProps {
     extra: ReactNode
 }
 
-/** "This page · n flows" over the URL; Clear all, Play All Flows, Add auto flow. */
+/** "This page · n flows" over the URL; Clear all, Play All Flows, Add flow. */
 export default function UrlBar({url, tabUrl, count, playingAll, canAdd, onClearAll, onPlayAll, onAdd, extra}: UrlBarProps) {
     return (
         <Group className="url-bar" justify="space-between" wrap="nowrap" gap="md">
@@ -47,7 +47,7 @@ export default function UrlBar({url, tabUrl, count, playingAll, canAdd, onClearA
                         {playingAll ? "Playing…" : "Play All Flows"}
                     </Button>}
                 <Button leftSection={<IconPlus size={ICON.md}/>} disabled={!canAdd} onClick={onAdd}>
-                    Add auto flow
+                    Add flow
                 </Button>
                 {extra}
             </Group>

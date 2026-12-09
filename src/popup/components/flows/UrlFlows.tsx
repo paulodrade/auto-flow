@@ -153,7 +153,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                         {error || `Couldn't read the saved records, so editing is off. Reopen to try again. (${records!.error})`}
                     </StatusLine>}
                 {data && !shown.length &&
-                    <EmptyState title="No flows for this page">Click <strong>Add auto flow</strong> to create one.</EmptyState>}
+                    <EmptyState title="No flows for this page">Click <strong>Add flow</strong> to create one.</EmptyState>}
                 {/* The flows run one after another, top to bottom: an arrow between each two. */}
                 {data && shown.map((flow, i) => [
                     drag.placeholder(i),

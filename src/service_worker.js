@@ -1,4 +1,6 @@
 // @ts-check
+// The extension's service worker: storage for the content scripts, the Play state per tab,
+// "Open flow to fix" and the context menu. Loads store.js and records-data.js as classic scripts.
 importScripts("store.js", "records-data.js")
 
 // Content scripts can't reach the native host, so they read and write through here.

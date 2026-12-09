@@ -1,3 +1,4 @@
+// The empty state of a list (no flows, no steps, no records). Runs in the extension pages.
 import type {ReactNode} from "react"
 import {Text} from "@mantine/core"
 import type {MantineColor} from "@mantine/core"

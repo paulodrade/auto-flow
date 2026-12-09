@@ -11,7 +11,7 @@ export async function activeTab(): Promise<chrome.tabs.Tab> {
 /** Starts steps on the active tab and returns "started", or "busy" when it is already recording or
  * playing. The run outlives the popup: the page's bar shows it and has Stop.
  * which: the Play button that started it, "all" or "<url>\n<flowId>" (see usePlaying). */
-export async function playOnTab(rules: RunStep[], which: PlayWhich): Promise<"started" | "busy"> {
+export async function playOnTab(steps: RunStep[], which: PlayWhich): Promise<"started" | "busy"> {
     const tabId = (await activeTab()).id!
     // A tab opened before the extension (re)loaded has no content script; script.js
     // only defines the runner (it skips itself when already there), so injecting it is safe.
@@ -20,12 +20,12 @@ export async function playOnTab(rules: RunStep[], which: PlayWhich): Promise<"st
     await chrome.scripting.executeScript({target: {tabId}, files: ["src/records-data.js", "src/overlay.js", "src/selector.js", "src/script.js"]})
     const [{result}] = await chrome.scripting.executeScript({
         target: {tabId},
-        func: (rules: RunStep[], which: PlayWhich) => {
+        func: (steps: RunStep[], which: PlayWhich) => {
             if (window.__autoFlowRecording || window.__autoFlowPlaying) return "busy" as const
-            globalThis.autoFlowRun(rules, {manual: true, which}) // not awaited
+            globalThis.autoFlowRun(steps, {manual: true, which}) // not awaited
             return "started" as const
         },
-        args: [rules, which],
+        args: [steps, which],
     })
     return result!
 }

@@ -66,7 +66,7 @@ export default function StepRow({row, dragProps, gripProps, canPick, onChange, o
                          title="Milliseconds to wait after the previous action (the first one counts from page load)"
                          onChange={value => onChange({delay: value})}
                          onBlur={onBlur}/>
-            <ActionIcon {...CARD_ACTION} color="danger" title="Remove rule" aria-label="Remove rule"
+            <ActionIcon {...CARD_ACTION} color="danger" title="Remove step" aria-label="Remove step"
                         tabIndex={-1} onClick={onRemove}>
                 <IconTrash size={ICON.lg}/>
             </ActionIcon>

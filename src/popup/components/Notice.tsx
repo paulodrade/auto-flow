@@ -1,3 +1,4 @@
+// The notices under the header (a flow playing, auto-runs paused). Runs in the extension pages.
 import type {ReactNode} from "react"
 import type {TablerIcon} from "@tabler/icons-react"
 import {Alert, Button, Group, Text} from "@mantine/core"
