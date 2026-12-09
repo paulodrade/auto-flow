@@ -1,7 +1,7 @@
 // Injected on demand from the popup (after store.js, records-data.js, overlay.js and selector.js):
 // records what the user does on the page as steps of the flow in window.__autoFlowRecordTarget.flow.
-// Clicks become "click" steps and edited fields become "fill" steps with their final
-// value. The page reacts normally. Each step is saved as soon as it happens, so a click
+// Clicks become "click" steps; a field becomes a "fill" step when it gets focus, with the value
+// it has, updated as it changes. The page reacts normally. Each step is saved as soon as it happens, so a click
 // that navigates away keeps everything recorded so far. Stop with the bar's button or Esc (the bar comes from overlay.js).
 (() => {
     // One at a time: no recording while a flow plays (its clicks would be recorded) or twice.
@@ -19,9 +19,10 @@
     const firstDelay = window.__autoFlowRecordTarget.firstDelay ?? MIN_DELAY
     let lastAt = null
     const delaySince = at => lastAt === null ? firstDelay : Math.max(MIN_DELAY, Math.round((at - lastAt) / 100) * 100)
-    // A fill is saved when the field loses focus, after the typing, which replay skips
-    // (it fills at once), so its delay runs up to when the field got focus.
-    const focusedAt = new WeakMap()
+    // A field becomes a fill step as soon as it gets focus (a click on it, on its label or on the
+    // box around it, or Tab), with the value it already has (e.g. put there by the browser's
+    // autofill). Typing then only updates that step's value when the field changes.
+    let focusedAt = -1
     let count = 0
     let saving = Promise.resolve()
 
@@ -81,6 +82,9 @@
         if (!e.isTrusted || bar.bar.contains(e.target)) return
         const el = e.target.closest("button, a, input, select, textarea, label, summary, [role=button], [role=link], [onclick]") || e.target
         if (isTyped(el)) return
+        // A click that put the focus in a field (on a wrapper or label of a styled input, say)
+        // was recorded as that field's fill by onFocus.
+        if (performance.now() - focusedAt < 1000 && document.activeElement && isTyped(document.activeElement)) return
         // A label's click is replayed by the browser on its control, which gets recorded instead.
         if (el.localName === "label" && el.control) return
         const selector = selectorOf(el)
@@ -90,19 +94,20 @@
         lastAt = now
     }
 
-    function onChange(e) {
+    // mergeFill (records-data.js) turns a fill of the field the last step already fills into an
+    // update of its value, keeping its delay: focus then change make one step.
+    function recordFill(e) {
         const el = e.target
-        if (!e.isTrusted || !(el instanceof Element) || !isTyped(el)) return
+        if (!e.isTrusted || !(el instanceof Element) || !isTyped(el) || bar.bar.contains(el)) return
         const selector = selectorOf(el)
         if (!selector) return
         const now = performance.now()
-        add({action: "fill", selector, value: el.value, delay: delaySince(focusedAt.get(el) ?? now)})
+        if (e.type === "focusin") focusedAt = now
+        add({action: "fill", selector, value: el.value, delay: delaySince(now)})
         lastAt = now
     }
-
-    function onFocus(e) {
-        if (e.target instanceof Element && isTyped(e.target)) focusedAt.set(e.target, performance.now())
-    }
+    const onChange = recordFill
+    const onFocus = recordFill
 
     let stopping = false
     async function stop() {
