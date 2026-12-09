@@ -15,8 +15,9 @@ export async function playOnTab(rules: RunStep[], which: PlayWhich): Promise<"st
     const tabId = (await activeTab()).id!
     // A tab opened before the extension (re)loaded has no content script; script.js
     // only defines the runner (it skips itself when already there), so injecting it is safe.
-    // records-data.js first: the runner reads its defaultSettings (and it is safe to inject again).
-    await chrome.scripting.executeScript({target: {tabId}, files: ["src/records-data.js", "src/script.js"]})
+    // Its helpers first (each is safe to inject again): records-data.js (defaultSettings),
+    // overlay.js (the bar) and selector.js (count).
+    await chrome.scripting.executeScript({target: {tabId}, files: ["src/records-data.js", "src/overlay.js", "src/selector.js", "src/script.js"]})
     const [{result}] = await chrome.scripting.executeScript({
         target: {tabId},
         func: (rules: RunStep[], which: PlayWhich) => {
@@ -45,8 +46,8 @@ export async function stopPlaying(tabId: number) {
 
 // The page tools: the window global each one reads its target from, and its scripts in load order.
 const TOOLS = {
-    pick: {global: "__autoFlowPickTarget", files: ["src/store.js", "src/records-data.js", "src/selector.js", "src/picker.js"]},
-    record: {global: "__autoFlowRecordTarget", files: ["src/store.js", "src/records-data.js", "src/selector.js", "src/script.js", "src/recorder.js"]},
+    pick: {global: "__autoFlowPickTarget", files: ["src/store.js", "src/records-data.js", "src/overlay.js", "src/selector.js", "src/picker.js"]},
+    record: {global: "__autoFlowRecordTarget", files: ["src/store.js", "src/records-data.js", "src/overlay.js", "src/selector.js", "src/recorder.js"]},
 } as const
 interface ToolTargets { pick: PickTarget; record: RecordTarget }
 

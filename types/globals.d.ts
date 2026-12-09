@@ -11,7 +11,7 @@ interface AutoFlowStore {
     editSteps?(target: FlowTarget, edit: StepEdit): Promise<{ count: number }>
 }
 
-/** The on-page bar shared by the player and the recorder (script.js). */
+/** The on-page bar shared by the player and the recorder (overlay.js). */
 interface AutoFlowBar {
     bar: HTMLElement
     set(text: string): void
@@ -23,8 +23,20 @@ interface AutoFlowBar {
 }
 
 declare var store: AutoFlowStore
-declare var autoFlowSelector: { unique(selector: string): boolean; selectorFor(el: Element): string }
-declare var autoFlowBar: (text: string, onStop: () => void, onPause?: () => void) => AutoFlowBar
+declare var autoFlowSelector: { count(selector: string): number; unique(selector: string): boolean; selectorFor(el: Element): string }
+/** overlay.js: the on-page toast, bar and step rows shared by the player, the recorder and the picker. */
+declare var autoFlowOverlay: {
+    COLORS: Record<string, string>
+    LIST: { row: number; visible: number; font: string }
+    plural(n: number, word: string): string
+    clock(ms: number): string
+    toast(text: string, ms?: number): HTMLElement
+    svgIcon(name: "pause" | "play" | "close"): SVGSVGElement
+    iconButton(name: "pause" | "play" | "close", label: string, onClick: () => void): HTMLButtonElement
+    textButton(text: string, css: string, onClick: () => void, once?: boolean): HTMLButtonElement
+    stepRow(text: string, ms: number, mark?: string): { line: HTMLElement; mark: HTMLElement | null; text: HTMLElement; time: HTMLElement }
+    bar(text: string, onStop: () => void, onPause?: () => void): AutoFlowBar
+}
 declare var autoFlowRun: (rules: RunStep[], options?: { maxAttempts?: number; manual?: boolean; which?: PlayWhich }) => Promise<"done" | "stopped" | "fix">
 declare var autoFlowStop: (() => void) | undefined
 

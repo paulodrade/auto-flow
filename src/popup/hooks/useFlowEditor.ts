@@ -158,7 +158,7 @@ export function useFlowEditor({flow, data, tabUrl, autoSave, unsaved, saveAllTic
         const tab = await activeTab()
         let counts: number[]
         try {
-            // Serialized into the page, so it can't use selector.js; the same count as its unique().
+            // Serialized into the page, so it can't use selector.js: a copy of its count().
             const [injected] = await chrome.scripting.executeScript({
                 target: {tabId: tab.id!},
                 func: (selectors: string[]) => selectors.map(s => { try { return document.querySelectorAll(s).length } catch { return -1 } }),

@@ -3,7 +3,9 @@
 // action (the first one from page load); then it waits for its element and clicks or
 // fills it. Wrapped in a block so the popup's Play button can inject this file again on
 // pages opened before the extension loaded, without redeclaring anything.
+// Loaded after records-data.js (defaultSettings), overlay.js (the bar and step rows) and selector.js.
 if (!globalThis.autoFlowRun) {
+    const {bar: openBar, toast, clock, stepRow, textButton, plural, COLORS, LIST} = globalThis.autoFlowOverlay
     // A disabled element swallows click() without dispatching an event at all.
     // aria-busy means the page is already working on it.
     function isClickable(element) {
@@ -15,9 +17,7 @@ if (!globalThis.autoFlowRun) {
 
     // A selector must point at exactly one element: with several matches there is no
     // telling which one the user meant, so the step waits (and is skipped) instead.
-    function count(selector) {
-        try { return document.querySelectorAll(selector).length } catch { return -1 }
-    }
+    const {count} = globalThis.autoFlowSelector
 
     function findClickable(selector) {
         if (count(selector) !== 1) return null
@@ -71,190 +71,28 @@ if (!globalThis.autoFlowRun) {
     // to do means the flow is no longer on screen, so the count starts over.
     const RUNS_KEY = "__autoFlowRuns"
 
-    function notice(text) {
-        const toast = document.createElement("div")
-        toast.style.cssText = "position:fixed;z-index:2147483647;top:12px;left:50%;transform:translateX(-50%);" +
-            "background:#212529;color:#fff;font:14px/1.4 system-ui,sans-serif;padding:8px 14px;" +
-            "border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,.3)"
-        toast.textContent = text
-        document.documentElement.append(toast)
-        setTimeout(() => toast.remove(), 5000)
-    }
-
-    // manual: started from the popup's Play button, so it isn't counted against maxAttempts.
-    // A bar at the top of the page with a status text and a Stop button; Esc stops too.
-    // Shared with the recorder (the popup injects this file before it). Returns
-    // {set(text), done(text)}: done drops the button and fades the bar out.
-    // onPause (optional, the player only) adds an icon button right of Stop: pause, and play to resume.
-    globalThis.autoFlowBar = (text, onStop, onPause) => {
-        const bar = document.createElement("div")
-        bar.style.cssText = "position:fixed;z-index:2147483647;top:12px;left:50%;transform:translateX(-50%);" +
-            "display:flex;flex-direction:column;gap:8px;background:#212529;color:#fff;" +
-            "font:14px/1.4 system-ui,sans-serif;padding:8px 8px 8px 14px;border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,.3)"
-        const top = document.createElement("div")
-        top.style.cssText = "display:flex;align-items:center;gap:12px"
-        const label = document.createElement("span")
-        const stopButton = document.createElement("button")
-        stopButton.textContent = "Stop"
-        stopButton.style.cssText = "all:unset;cursor:pointer;background:#fa5252;color:#fff;padding:4px 12px;border-radius:4px;font-weight:600;margin-left:auto"
-        top.append(label)
-        // Pause and play icons (filled), built node by node: pages with Trusted Types reject innerHTML.
-        const ICONS = {
-            pause: ["M6 5h4v14h-4z", "M14 5h4v14h-4z"],
-            play: ["M7 4v16l13-8z"],
-        }
-        // locked: shown paused but not clickable (a failed step waits for "Open flow to fix" or Stop).
-        function setPaused(paused, locked = false) {
-            if (!pauseButton) return
-            pauseButton.disabled = locked
-            pauseButton.style.opacity = locked ? ".5" : "1"
-            pauseButton.style.cursor = locked ? "default" : "pointer"
-            const NS = "http://www.w3.org/2000/svg"
-            const svg = document.createElementNS(NS, "svg")
-            for (const [k, v] of Object.entries({width: 16, height: 16, viewBox: "0 0 24 24", fill: "currentColor"})) svg.setAttribute(k, v)
-            for (const d of ICONS[paused ? "play" : "pause"]) {
-                const path = document.createElementNS(NS, "path")
-                path.setAttribute("d", d)
-                svg.append(path)
-            }
-            pauseButton.replaceChildren(svg)
-            pauseButton.title = paused ? "Resume" : "Pause"
-            pauseButton.setAttribute("aria-label", pauseButton.title)
-            setTip(paused
-                ? "Auto Flow is paused — Stop (or Esc) to use the page."
-                : "Auto Flow is playing — clicks on the page are blocked. Stop (or Esc) to use the page.")
-        }
-        let pauseButton = null
-        let tip = null // the overlay's tooltip
-        const setTip = text => { if (tip) tip.textContent = text }
-        if (onPause) {
-            pauseButton = document.createElement("button")
-            pauseButton.style.cssText = "all:unset;cursor:pointer;background:#495057;color:#fff;width:28px;height:28px;" +
-                "border-radius:4px;display:flex;align-items:center;justify-content:center"
-            pauseButton.addEventListener("click", e => { e.stopPropagation(); onPause() })
-        }
-        top.append(stopButton)
-        if (pauseButton) top.append(pauseButton)
-        bar.append(top)
-        // While a flow plays (the player passes onPause; the recorder doesn't, it needs the page),
-        // a full-page layer under the bar keeps the user's clicks off the page. The steps' own
-        // clicks are programmatic and go through.
-        const shield = onPause && document.createElement("div")
-        if (shield) {
-            shield.style.cssText = "position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.15);cursor:not-allowed"
-            for (const type of ["click", "mousedown", "mouseup", "pointerdown", "pointerup", "contextmenu"]) {
-                shield.addEventListener(type, e => { e.preventDefault(); e.stopPropagation() }, {passive: false})
-            }
-            // Says why the page doesn't respond: a dark tip that follows the mouse while it is
-            // over the layer (a title would show late and in the browser's own style).
-            tip = document.createElement("div")
-            tip.style.cssText = "position:fixed;display:none;pointer-events:none;max-width:320px;background:#212529;color:#fff;" +
-                "font:12px/1.4 system-ui,sans-serif;padding:6px 10px;border-radius:4px;box-shadow:0 4px 12px rgba(0,0,0,.3)"
-            shield.append(tip)
-            shield.addEventListener("mousemove", e => {
-                tip.style.display = "block"
-                // 14px right of and below the cursor, flipped to the other side near the window's edges.
-                const x = e.clientX + 14 + tip.offsetWidth > innerWidth ? e.clientX - 14 - tip.offsetWidth : e.clientX + 14
-                const y = e.clientY + 18 + tip.offsetHeight > innerHeight ? e.clientY - 10 - tip.offsetHeight : e.clientY + 18
-                tip.style.left = `${Math.max(0, x)}px`
-                tip.style.top = `${Math.max(0, y)}px`
-            })
-            shield.addEventListener("mouseleave", () => { tip.style.display = "none" })
-            document.documentElement.append(shield)
-        }
-        setPaused(false)
-        document.documentElement.append(bar)
-        label.textContent = text
-        const onKey = e => {
-            if (e.key !== "Escape") return
-            e.preventDefault()
-            e.stopImmediatePropagation()
-            onStop()
-        }
-        // (onStop is swapped for "close" once the run is done.)
-        stopButton.addEventListener("click", e => { e.stopPropagation(); onStop() })
-        window.addEventListener("keydown", onKey, true)
-        return {
-            bar,
-            set: t => { label.textContent = t },
-            setTip,
-            setPaused,
-            close() {
-                window.removeEventListener("keydown", onKey, true)
-                shield?.remove()
-                bar.remove()
-            },
-            // The run is over: the page is free again and the bar stays with its final text until
-            // the user closes it with X (or Esc).
-            done(t) {
-                shield?.remove()
-                stopButton.remove()
-                pauseButton?.remove()
-                label.textContent = t
-                const close = document.createElement("button")
-                close.title = "Close"
-                close.setAttribute("aria-label", "Close")
-                close.style.cssText = "all:unset;cursor:pointer;background:#495057;color:#fff;width:28px;height:28px;" +
-                    "border-radius:4px;display:flex;align-items:center;justify-content:center;margin-left:auto"
-                const NS = "http://www.w3.org/2000/svg"
-                const svg = document.createElementNS(NS, "svg")
-                for (const [k, v] of Object.entries({width: 16, height: 16, viewBox: "0 0 24 24", fill: "none",
-                    stroke: "currentColor", "stroke-width": 2.5, "stroke-linecap": "round"})) svg.setAttribute(k, v)
-                const path = document.createElementNS(NS, "path")
-                path.setAttribute("d", "M18 6L6 18M6 6l12 12")
-                svg.append(path)
-                close.append(svg)
-                const remove = () => {
-                    window.removeEventListener("keydown", onKey, true)
-                    bar.remove()
-                }
-                close.addEventListener("click", e => { e.stopPropagation(); remove() })
-                onStop = remove // Esc closes it too
-                top.append(close)
-            },
-        }
-    }
-
     // The steps of a manual run under the bar: 4 rows visible, sliding up as the run moves on,
     // each with its state and its delay: dimmed while pending, counting down to 0 while it runs,
     // the full delay again once it ends. Once the delay is over and the element still isn't
     // ready, the timer counts the wait up in amber and a line under the row says why, live.
     // A failed step keeps its timer where it stopped and shows its error under the row.
-    // mm:ss.mmm, e.g. 01:02.813
-    function clock(ms) {
-        ms = Math.max(0, Math.round(ms))
-        const pad = (n, w) => String(n).padStart(w, "0")
-        return `${pad(Math.floor(ms / 60000), 2)}:${pad(Math.floor(ms / 1000) % 60, 2)}.${pad(ms % 1000, 3)}`
-    }
-
-    const WAIT_COLOR = "#ffa94d"
-
     function stepList(parent, rules) {
-        const ROW = 22, VISIBLE = 4
+        const {visible: VISIBLE} = LIST
         const view = document.createElement("div")
-        view.style.cssText = "overflow:hidden;transition:height .25s ease;" +
-            "font:12px/22px ui-monospace,SFMono-Regular,Menlo,monospace;color:#adb5bd"
+        view.style.cssText = `overflow:hidden;transition:height .25s ease;font:${LIST.font};color:${COLORS.list}`
         const track = document.createElement("div")
         track.style.cssText = "position:relative;transition:transform .25s ease"
         const MARK = {pending: "·", running: "▶", done: "✓", skipped: "✗", error: "!"}
-        const COLOR = {pending: "#868e96", running: "#fff", done: "#69db7c", skipped: "#ffa94d", error: "#ff6b6b"}
+        const COLOR = {pending: COLORS.pending, running: COLORS.text, done: COLORS.done, skipped: COLORS.wait, error: COLORS.error}
         const rows = rules.map(({action, selector}, i) => {
+            // The line, then under it why it waits, or its error with the fix button (indented).
             const row = document.createElement("div")
-            const line = document.createElement("div")
-            line.style.cssText = `display:flex;gap:8px;height:${ROW}px;white-space:nowrap`
-            const mark = document.createElement("span")
-            const text = document.createElement("span")
-            text.style.cssText = "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;max-width:420px"
-            text.textContent = `${i + 1}. ${action === "fill" ? "Fill" : "Click"} ${selector}`
-            const time = document.createElement("span")
-            time.style.cssText = "min-width:64px;text-align:right"
-            time.textContent = clock(Number(rules[i].delay) || 0)
+            row.style.cssText = "display:flex;flex-direction:column;gap:4px"
+            const {line, mark, time} = stepRow(`${i + 1}. ${action === "fill" ? "Fill" : "Click"} ${selector}`, Number(rules[i].delay) || 0, "")
             time.style.opacity = ".5"
-            // Under the row: why it waits, or its error with the fix button.
             const detail = document.createElement("div")
-            detail.style.cssText = "display:none;margin:0 0 4px 16px;max-width:500px;white-space:normal;" +
+            detail.style.cssText = "display:none;padding-left:16px;max-width:500px;white-space:normal;" +
                 "word-break:break-all;font:12px/1.4 system-ui,sans-serif"
-            line.append(mark, text, time)
             row.append(line, detail)
             track.append(row)
             return {row, line, mark, time, detail}
@@ -326,8 +164,8 @@ if (!globalThis.autoFlowRun) {
                 selector = sel
                 startedAt = performance.now()
                 reasonAt = 0
-                rows[i].time.style.color = WAIT_COLOR
-                rows[i].detail.style.color = WAIT_COLOR
+                rows[i].time.style.color = COLORS.wait
+                rows[i].detail.style.color = COLORS.wait
                 setDetail(i, document.createTextNode("Waiting: " + waitReason(sel)))
                 cancelAnimationFrame(frame)
                 if (!pausedAt) tick()
@@ -346,7 +184,7 @@ if (!globalThis.autoFlowRun) {
                 paint(i, "error")
                 rows[i].time.style.color = COLOR.error
                 const box = document.createElement("div")
-                box.style.cssText = "display:flex;align-items:center;gap:8px;background:#c92a2a;color:#fff;" +
+                box.style.cssText = `display:flex;align-items:center;gap:8px;background:${COLORS.errorBg};color:${COLORS.text};` +
                     "padding:6px 6px 6px 10px;border-radius:4px;font-size:13px"
                 const text = document.createElement("span")
                 text.style.cssText = "flex:1;min-width:0"
@@ -360,14 +198,8 @@ if (!globalThis.autoFlowRun) {
                     } else text.append(part)
                 })
                 box.append(text)
-                if (onFix) {
-                    const button = document.createElement("button")
-                    button.textContent = "Open flow to fix"
-                    button.style.cssText = "all:unset;cursor:pointer;background:#fff;color:#c92a2a;padding:3px 10px;" +
-                        "border-radius:4px;font-weight:600;white-space:nowrap"
-                    button.addEventListener("click", e => { e.stopPropagation(); onFix() }, {once: true})
-                    box.append(button)
-                }
+                if (onFix) box.append(textButton("Open flow to fix",
+                    `background:${COLORS.text};color:${COLORS.errorBg};padding:3px 10px;white-space:nowrap`, onFix, true))
                 rows[i].detail.style.color = ""
                 setDetail(i, box)
             },
@@ -447,7 +279,7 @@ if (!globalThis.autoFlowRun) {
         const nextPauseChange = () => new Promise(resolve => { pauseChanged = resolve })
         let status = ""
         const show = () => bar.set(paused ? status.replace("▶ Auto Flow playing", "⏸ Auto Flow paused") : status)
-        const bar = !manual ? null : autoFlowBar("", stopRun, () => {
+        const bar = !manual ? null : openBar("", stopRun, () => {
             paused = !paused
             bar.setPaused(paused)
             list.pause(paused)
@@ -522,7 +354,7 @@ if (!globalThis.autoFlowRun) {
                     const runs = Number(sessionStorage.getItem(RUNS_KEY)) || 0
                     if (runs >= maxAttempts) {
                         console.warn(`Auto Flow: stopped after ${runs} attempts in this tab`)
-                        notice(`Auto Flow stopped after ${runs} attempts. Reload in a new tab to try again.`)
+                        toast(`Auto Flow stopped after ${runs} attempts. Reload in a new tab to try again.`, 5000)
                         return
                     }
                     sessionStorage.setItem(RUNS_KEY, runs + 1)
@@ -548,7 +380,7 @@ if (!globalThis.autoFlowRun) {
                 // Stopped by the user, or the popup opened to fix a step: the bar goes at once.
                 if (stopped || ending === "") bar.close()
                 else if (ending) bar.done(ending)
-                else bar.done(`Auto Flow: played ${rules.length} ${rules.length === 1 ? "step" : "steps"}`)
+                else bar.done(`Auto Flow: played ${rules.length} ${plural(rules.length, "step")}`)
             }
         }
         return stopped ? "stopped" : ending !== null ? "fix" : "done"

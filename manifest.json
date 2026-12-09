@@ -3,7 +3,7 @@
 
   "name": "Auto Flow",
   "description": "Runs saved click and fill steps automatically on the pages you visit often.",
-  "version": "1.5.39",
+  "version": "1.5.40",
 
   "options_page": "ui/options.html",
 
@@ -34,7 +34,7 @@
 
   "content_scripts": [{
     "matches": ["*://*/*"],
-    "js": ["src/match.js", "src/records-data.js", "src/store.js", "src/script.js", "src/autorun.js"]
+    "js": ["src/match.js", "src/records-data.js", "src/store.js", "src/overlay.js", "src/selector.js", "src/script.js", "src/autorun.js"]
   }],
 
   "background": {

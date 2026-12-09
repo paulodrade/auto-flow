@@ -1,9 +1,15 @@
-// Builds a CSS selector that matches only the given element. Shared by the picker and
-// the recorder, which the popup injects together with this file.
-globalThis.autoFlowSelector = globalThis.autoFlowSelector || (() => {
-    function unique(selector) {
-        try { return document.querySelectorAll(selector).length === 1 } catch { return false }
+// Selector helpers for the page: how many elements a selector matches, and building one that
+// matches only a given element. Content script (the player counts matches), and injected on demand
+// with the picker and the recorder. The popup's checkUnique (hooks/useFlowEditor.ts) keeps its own
+// copy of count(): its function is serialized into the page and can't reach this file.
+// Kept when already there, unless it is an older copy without count() (a tab opened before the
+// extension reloaded): this file holds no state, so replacing that one is safe.
+globalThis.autoFlowSelector = globalThis.autoFlowSelector?.count ? globalThis.autoFlowSelector : (() => {
+    /** How many elements match selector; -1 when it isn't a valid CSS selector. */
+    function count(selector) {
+        try { return document.querySelectorAll(selector).length } catch { return -1 }
     }
+    const unique = selector => count(selector) === 1
 
     // Prefer stable hooks (id, test ids, name, aria-label) and fall back to a
     // structural path; nth-of-type paths break when the page layout changes.
@@ -32,5 +38,5 @@ globalThis.autoFlowSelector = globalThis.autoFlowSelector || (() => {
         return path.join(" > ")
     }
 
-    return {unique, selectorFor}
+    return {count, unique, selectorFor}
 })()

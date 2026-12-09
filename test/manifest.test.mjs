@@ -42,18 +42,27 @@ test("every file the manifest and the scripts load exists", () => {
     assert.deepEqual(files.filter(f => !f.startsWith("ui/") && !exists(f)), [])
 })
 
-// script.js reads defaultSettings from records-data.js, so every way it gets into a page (the content
-// scripts, the popup's Play on a tab without them, Record) must load records-data.js before it.
-test("script.js always comes after records-data.js", () => {
+// Each page script reads globals its helpers set, so every way it gets into a page (the content
+// scripts, the popup's Play on a tab without them, Target, Record) must load those helpers before it.
+const NEEDS = {
+    "src/script.js": ["src/records-data.js", "src/overlay.js", "src/selector.js"], // defaultSettings, the bar, count
+    "src/recorder.js": ["src/store.js", "src/overlay.js", "src/selector.js"],      // editSteps, the bar, selectorFor
+    "src/picker.js": ["src/store.js", "src/overlay.js", "src/selector.js"],        // editSteps, the toast, selectorFor
+}
+test("the page scripts always come after the helpers they use", () => {
     const lists = manifest.content_scripts.map(c => c.js || [])
     for (const file of fs.readdirSync(path.join(root, "src"), {recursive: true}).filter(f => /\.(js|jsx|ts|tsx)$/.test(f))) {
         const text = fs.readFileSync(path.join(root, "src", file), "utf8")
         for (const [, list] of text.matchAll(/files:\s*\[([^\]]*)\]/g)) lists.push([...list.matchAll(/"([^"]+)"/g)].map(m => m[1]))
     }
-    const withScript = lists.filter(list => list.includes("src/script.js"))
-    assert.ok(withScript.length >= 3, "found the content scripts, Play and Record")
-    for (const list of withScript)
-        assert.ok(list.indexOf("src/records-data.js") > -1 && list.indexOf("src/records-data.js") < list.indexOf("src/script.js"), list.join(", "))
+    const using = script => lists.filter(list => list.includes(script))
+    assert.equal(using("src/script.js").length, 2, "found the content scripts and Play")
+    assert.equal(using("src/recorder.js").length, 1, "found Record")
+    assert.equal(using("src/picker.js").length, 1, "found Target")
+    for (const [script, helpers] of Object.entries(NEEDS))
+        for (const list of using(script))
+            for (const helper of helpers)
+                assert.ok(list.includes(helper) && list.indexOf(helper) < list.indexOf(script), `${helper} before ${script}: ${list.join(", ")}`)
 })
 
 const zip = path.join(root, "auto-flow.zip")

@@ -1,21 +1,19 @@
-// Injected on demand from the popup: highlights the element under the mouse and, on
-// click, saves a CSS selector for it as a step of the flow in __autoFlowPickTarget.flow. Esc cancels.
+// Injected on demand from the popup (after store.js, records-data.js, overlay.js and selector.js):
+// highlights the element under the mouse and, on click, saves a CSS selector for it as a step of
+// the flow in __autoFlowPickTarget.flow. Esc cancels.
 (() => {
     if (window.__autoFlowPicking) return
     window.__autoFlowPicking = true
 
     const target = window.__autoFlowPickTarget
+    const {COLORS} = globalThis.autoFlowOverlay
     const box = document.createElement("div")
     box.style.cssText = "position:fixed;z-index:2147483647;pointer-events:none;" +
-        "border:2px solid #0d6efd;background:rgba(13,110,253,.15);border-radius:3px;display:none"
-    const toast = document.createElement("div")
-    toast.style.cssText = "position:fixed;z-index:2147483647;top:12px;left:50%;transform:translateX(-50%);" +
-        "background:#212529;color:#fff;font:14px/1.4 system-ui,sans-serif;padding:8px 14px;" +
-        "border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,.3);max-width:90vw;word-break:break-all"
-    toast.textContent = target.action === "fill"
+        `border:2px solid ${COLORS.accent};background:${COLORS.accentBg};border-radius:3px;display:none`
+    document.documentElement.append(box)
+    const toast = globalThis.autoFlowOverlay.toast(target.action === "fill"
         ? "Auto Flow: click the field to auto-fill (Esc cancels)"
-        : "Auto Flow: click the element to auto-click (Esc cancels)"
-    document.documentElement.append(box, toast)
+        : "Auto Flow: click the element to auto-click (Esc cancels)")
 
     // Clicks usually land on an icon or span inside the real control.
     function clickable(el) {

@@ -1,8 +1,8 @@
-// Injected on demand from the popup (after store.js, records-data.js and selector.js): records
-// what the user does on the page as steps of the flow in window.__autoFlowRecordTarget.flow.
+// Injected on demand from the popup (after store.js, records-data.js, overlay.js and selector.js):
+// records what the user does on the page as steps of the flow in window.__autoFlowRecordTarget.flow.
 // Clicks become "click" steps and edited fields become "fill" steps with their final
 // value. The page reacts normally. Each step is saved as soon as it happens, so a click
-// that navigates away keeps everything recorded so far. Stop with the bar's button or Esc (the bar comes from script.js).
+// that navigates away keeps everything recorded so far. Stop with the bar's button or Esc (the bar comes from overlay.js).
 (() => {
     // One at a time: no recording while a flow plays (its clicks would be recorded) or twice.
     if (window.__autoFlowRecording || window.__autoFlowPlaying) return
@@ -10,6 +10,7 @@
 
     const {flow, clear} = window.__autoFlowRecordTarget
     const {unique, selectorFor} = globalThis.autoFlowSelector
+    const {bar: openBar, stepRow, plural, COLORS, LIST} = globalThis.autoFlowOverlay
     // Each step's delay is the time since the previous step, as the user took it (they may
     // have waited for something to load), rounded to 100 ms and at least 100 ms. The first
     // step has no previous one to measure from, so it gets the default delay from Settings
@@ -24,8 +25,8 @@
     let count = 0
     let saving = Promise.resolve()
 
-    const bar = autoFlowBar("", () => stop())
-    const show = () => bar.set(`● Auto Flow recording: ${count} ${count === 1 ? "step" : "steps"} (Esc stops)`)
+    const bar = openBar("", () => stop())
+    const show = () => bar.set(`● Auto Flow recording: ${count} ${plural(count, "step")} (Esc stops)`)
     show()
     // A recording replaces the flow's steps. The popup leaves that to the recorder, so the steps
     // are only cleared once it is running (a failed injection loses nothing), and first in line,
@@ -35,35 +36,22 @@
 
     // The recorded steps under the bar, the player's list in reverse: a row is added per step as
     // it is recorded, with its delay (mm:ss.mmm). 4 rows show; it scrolls, kept at the newest.
-    const ROW = 22, VISIBLE = 4
     const list = document.createElement("div")
-    list.style.cssText = `display:none;max-height:${ROW * VISIBLE}px;overflow-y:auto;` +
-        "font:12px/22px ui-monospace,SFMono-Regular,Menlo,monospace;color:#868e96"
+    list.style.cssText = `display:none;max-height:${LIST.row * LIST.visible}px;overflow-y:auto;` +
+        `font:${LIST.font};color:${COLORS.pending}`
     bar.bar.append(list)
-    const clock = ms => {
-        const pad = (n, w) => String(n).padStart(w, "0")
-        return `${pad(Math.floor(ms / 60000), 2)}:${pad(Math.floor(ms / 1000) % 60, 2)}.${pad(ms % 1000, 3)}`
-    }
     let lastRow = null
     function addRow(step, update) {
         const line = `✓ ${count}. ${step.action === "fill" ? "Fill" : "Click"} ${step.selector}`
         if (update && lastRow) { lastRow.text.textContent = line; return }
-        const row = document.createElement("div")
-        row.style.cssText = `display:flex;gap:8px;height:${ROW}px;white-space:nowrap`
-        const text = document.createElement("span")
-        text.style.cssText = "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;max-width:420px"
-        text.textContent = line
-        const time = document.createElement("span")
-        time.style.cssText = "min-width:64px;text-align:right"
-        time.textContent = clock(step.delay)
-        row.append(text, time)
+        const row = stepRow(line, step.delay)
         // Only the newest step is green; the earlier ones dim, like the player's pending rows.
-        if (lastRow) lastRow.row.style.cssText += ";color:#868e96;opacity:.6"
-        row.style.color = "#69db7c"
-        list.append(row)
+        if (lastRow) lastRow.line.style.cssText += `;color:${COLORS.pending};opacity:.6`
+        row.line.style.color = COLORS.done
+        list.append(row.line)
         list.style.display = "block"
         list.scrollTop = list.scrollHeight
-        lastRow = {row, text}
+        lastRow = row
     }
 
     // Text-like fields are recorded by their value, not by the click that focuses them.
@@ -125,7 +113,7 @@
         window.removeEventListener("focusin", onFocus, true)
         await saving
         // The bar stays with the recorded steps; X (or Esc) closes it.
-        bar.done(`Auto Flow: recorded ${count} ${count === 1 ? "step" : "steps"}`)
+        bar.done(`Auto Flow: recorded ${count} ${plural(count, "step")}`)
         window.__autoFlowRecording = false
     }
 
