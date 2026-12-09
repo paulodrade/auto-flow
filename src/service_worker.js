@@ -1,9 +1,12 @@
+// @ts-check
 importScripts("store.js", "records-data.js")
 
 // Content scripts can't reach the native host, so they read and write through here.
 // Writes run one at a time, each reading what the previous one wrote, so the picker, the
 // recorder and other tabs can't drop each other's change.
+/** @type {Promise<unknown>} */
 let queue = Promise.resolve()
+/** @param {() => Promise<unknown>} job */
 function serial(job) {
     const run = queue.then(job)
     queue = run.catch(() => {})
@@ -12,6 +15,7 @@ function serial(job) {
 
 // Only this extension's own pages and content scripts, with the payload each op needs.
 // Returns what is wrong, or null. isObject and isStep come from records-data.js.
+/** @param {any} message @param {chrome.runtime.MessageSender} sender @returns {string | null} */
 function storeProblem(message, sender) {
     if (sender.id !== chrome.runtime.id) return "unknown sender"
     const {op, keys, obj, target, edit} = message
@@ -24,6 +28,7 @@ function storeProblem(message, sender) {
 
 // The picker's and the recorder's change to one flow (editSteps in records-data.js), read
 // and written as one queued job. Answers the flow's step count after it.
+/** @param {FlowTarget} target @param {StepEdit} edit */
 async function editStoredSteps(target, edit) {
     let count = 0
     await store.set(changeSteps(await store.get(), target, steps => {
@@ -56,14 +61,14 @@ chrome.contextMenus.onClicked.addListener(info => {
 })
 chrome.runtime.onMessage.addListener((message, sender) => {
     if (message?.type !== "reopen-popup") return
-    chrome.action.openPopup({windowId: sender.tab.windowId})
+    chrome.action.openPopup({windowId: /** @type {chrome.tabs.Tab} */ (sender.tab).windowId})
         .catch(err => console.warn("Could not reopen the popup", err))
 })
 // A manual run (Play in the popup) in a tab: {which: "all" | "<url>\n<flowId>"} under
 // "playing:<tabId>" in session storage, which the popup reads (and follows) to show that tab locked.
 // The runner reports its start and end (content scripts can't touch session storage); a closed
 // tab, a reload or a navigation ends the run without a word, so those clear it here.
-const playingKey = tabId => `playing:${tabId}`
+const playingKey = (/** @type {number} */ tabId) => `playing:${tabId}`
 chrome.runtime.onMessage.addListener((message, sender) => {
     const tabId = sender.tab?.id
     if (tabId == null) return
@@ -88,9 +93,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type !== "fix-step") return
     // The run is over once the fix opens (the runner's own "play-ended" comes after the popup
     // has opened), so the popup must not find it locked.
-    chrome.storage.session.remove(playingKey(sender.tab.id))
+    const tab = /** @type {chrome.tabs.Tab} */ (sender.tab) // fix-step comes from a page's runner
+    chrome.storage.session.remove(playingKey(/** @type {number} */ (tab.id)))
         .then(() => chrome.storage.local.set({fixStep: {...message.fix, at: Date.now()}}))
-        .then(() => chrome.action.openPopup({windowId: sender.tab.windowId}))
+        .then(() => chrome.action.openPopup({windowId: tab.windowId}))
         .then(() => sendResponse({opened: true}), err => {
             console.warn("Could not open the popup", err)
             sendResponse({opened: false})

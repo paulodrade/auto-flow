@@ -1,13 +1,16 @@
+// @ts-check
 // Which page a rule belongs to. Shared by the popup UI (src/popup) and the content scripts.
 // A rule is keyed by a full page URL (origin + path, no query or hash) and only runs
 // on that exact page, so it can't click buttons on unrelated pages of the same site.
 // A "*" in the key still works as a wildcard for anyone who wants a broader rule.
 
+/** @param {string} url @returns {PageKey} */
 function pageKey(url) {
     const u = new URL(url)
     return (u.origin + u.pathname).replace(/\/+$/, "")
 }
 
+/** @param {string} url @param {string} filter a page key, maybe with "*" */
 function urlMatches(url, filter) {
     const page = pageKey(url)
     filter = filter.replace(/\/+$/, "")

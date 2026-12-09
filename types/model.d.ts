@@ -1,0 +1,79 @@
+// The records and settings model, shared by the TS/TSX UI and the JSDoc-checked classic scripts.
+// Global declarations (no import/export), so a "// @ts-check" script can name them in JSDoc.
+// What is stored is read permissively (Stored*: every shape ever written, see records-data.js);
+// what the code works with after normalize/migrate/listFlows is the strict shape (Step, Flow).
+
+/** Origin + path, no query or hash, no trailing slash; may contain "*" as a wildcard (match.js). */
+type PageKey = string
+/** "0" for a flow migrated from pre-1.3 records, else crypto.randomUUID(). */
+type FlowId = string
+/** A site's origin, the key of maxAttempts. */
+type Origin = string
+
+type StepAction = "click" | "fill"
+/** A step as the code uses it (normalize()). delay: ms after the previous step (the first: after page load). */
+interface Step { action: StepAction; selector: string; value: string; delay: number }
+/** A step as it may be stored: a bare selector (oldest records), or an object missing the later fields. */
+type StoredStep = string | { selector: string; action?: StepAction; value?: string; delay?: number }
+
+interface StoredFlow { name?: string; steps?: StoredStep[]; created?: number; disabled?: boolean }
+type StoredPage = Record<FlowId, StoredFlow>
+
+/** The stored records (store.get()). Every key may be missing; autos and disabled are pre-1.3. */
+interface Records {
+    flows?: Record<PageKey, StoredPage>
+    maxAttempts?: Record<Origin, number>
+    autos?: Record<PageKey, StoredStep[]>
+    disabled?: Record<PageKey, boolean>
+}
+/** Records after migrate(): flows always there, the pre-1.3 keys emptied. */
+interface MigratedRecords extends Records { flows: Record<PageKey, StoredPage>; autos: {}; disabled: {} }
+/** What a transform returns for store.set: whole top-level keys. */
+type RecordsPatch = Partial<Records>
+
+/** One flow as listFlows() gives it: steps normalized. */
+interface Flow { url: PageKey; id: FlowId; name: string; steps: Step[]; disabled: boolean; created: number }
+/** Where a run's step is saved, so a failed step can bring the popup back to it. */
+interface StepSource { url: PageKey; id: FlowId; index: number }
+/** A step handed to the runner (autorunSteps(), a card's Play). */
+interface RunStep extends Step { source?: StepSource }
+
+/** The flow the picker and the recorder write to, enough to recreate it if it was deleted meanwhile. */
+interface FlowTarget { url: PageKey; id: FlowId; name: string; created: number; disabled: boolean }
+/** One change to a flow's steps (editSteps in records-data.js). */
+interface StepEdit { clear?: boolean; step?: Step; mergeFill?: boolean; at?: number; was?: string }
+/** window.__autoFlowPickTarget: the row being picked; index -1 for a new or unfinished row. */
+interface PickTarget extends Step { flow: FlowTarget; index: number }
+/** window.__autoFlowRecordTarget. firstDelay: the first recorded step's delay; clear: start the flow over. */
+interface RecordTarget { flow: FlowTarget; firstDelay: number; clear?: boolean }
+/** What an editor's Save writes (applyEditor in records-data.js). */
+interface EditorValues {
+    name: string; steps: Step[]; enabled: boolean; created: number
+    origin?: Origin | null; maxAttempts?: number | null
+}
+
+/** The Settings page's defaults (chrome.storage.local "settings"). */
+interface Settings {
+    defaultDelay: number // ms, a new step's delay
+    maxAttempts: number  // runs in a row in one tab, unless the site sets its own
+    stepTimeout: number  // seconds a step waits for its element
+}
+
+/** The Play that started a manual run: "all", or "<url>\n<flowId>" for one flow. */
+type PlayWhich = string
+/** A failed step's "Open flow to fix" (chrome.storage.local "fixStep"). */
+interface FixRequest extends StepSource { field: "selector" | "value"; message: string; at: number }
+type RecordsAction = "export" | "import" | "records" | "settings" | "help" | "about"
+type HostStatus = "ok" | "missing" | "denied"
+
+/** chrome.storage.local, per profile. */
+interface LocalStorage {
+    autoSave?: boolean; pausedAll?: boolean; settings?: Partial<Settings>
+    migratedToShared?: boolean; fixStep?: FixRequest
+}
+/** chrome.storage.session. */
+interface SessionStorage {
+    openFlow?: { url: PageKey; id: FlowId; at: number }
+    recordsAction?: RecordsAction
+    [playing: `playing:${number}`]: { which: PlayWhich }
+}

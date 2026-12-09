@@ -11,7 +11,8 @@ const plain = v => JSON.parse(JSON.stringify(v)) // vm objects come from another
 const r = vm.createContext({URL})
 vm.runInContext(src("match.js"), r)
 vm.runInContext(src("records-data.js"), r)
-const click = sel => ({action: "click", selector: sel, value: "", delay: 0})
+// The ";" keeps TypeScript from reading "(…)" and the block below as an arrow function (a parser quirk).
+const click = sel => ({action: "click", selector: sel, value: "", delay: 0});
 
 // Reorder: the new order becomes the run order; old records (all created 0) get spread out.
 {

@@ -12,8 +12,11 @@
 // write (and by the host's merge), so old records move over the first time anything is saved.
 // Only function declarations at the top: the picker and the recorder inject this file again
 // into pages that already have it as a content script, where a second const would throw.
+// Types: types/model.d.ts.
+// @ts-check
 
 // Rules saved before actions existed are a bare selector string or {selector, delay}.
+/** @param {StoredStep} rule @returns {Step} */
 function normalize(rule) {
     if (typeof rule === "string") rule = {selector: rule}
     return {action: "click", value: "", delay: 0, ...rule}
@@ -21,10 +24,12 @@ function normalize(rule) {
 
 // The records with every old-shape page moved into flows; autos and disabled come back
 // empty so writing the result clears them. A page that already has flow "0" keeps it.
+/** @param {Records} data @returns {MigratedRecords} */
 function migrate(data) {
     const flows = {...data.flows}
     for (const [url, steps] of Object.entries(data.autos || {})) {
         if (flows[url]?.["0"]) continue
+        /** @type {StoredFlow} */
         const flow = {steps, created: 0}
         if ((data.disabled || {})[url]) flow.disabled = true
         flows[url] = {...flows[url], "0": flow}
@@ -33,6 +38,7 @@ function migrate(data) {
 }
 
 // Every flow, one entry each, by page then creation order; steps normalized.
+/** @param {Records} data @returns {Flow[]} */
 function listFlows(data) {
     const {flows} = migrate(data)
     return Object.keys(flows).sort().flatMap(url => Object.entries(flows[url])
@@ -50,6 +56,7 @@ function listFlows(data) {
 // flow in creation order, as one run so max attempts is counted once per load. Each step
 // carries source = {url, id, index}: the flow and position it came from, so a manual run
 // can point the popup at a failed step.
+/** @param {Records} data @param {string} pageUrl @returns {RunStep[]} */
 function autorunSteps(data, pageUrl) {
     return listFlows(data)
         .filter(flow => !flow.disabled && urlMatches(pageUrl, flow.url))
@@ -58,6 +65,7 @@ function autorunSteps(data, pageUrl) {
 }
 
 // Each change returns the keys to write back with store.set (whole top-level values).
+/** @param {Records} data @param {PageKey} url @param {FlowId} id @param {StoredFlow | null} flow @returns {RecordsPatch & {flows: Record<PageKey, StoredPage>}} */
 function withFlow(data, url, id, flow) {
     const patch = migrate(data)
     const page = {...patch.flows[url]}
@@ -68,12 +76,14 @@ function withFlow(data, url, id, flow) {
     return {flows: patch.flows, autos: {}, disabled: {}}
 }
 
+/** @param {Records} data @param {PageKey} url @param {FlowId} id */
 function deleteFlow(data, url, id) {
     return withFlow(data, url, id, null)
 }
 
 // The URL screen's Clear all: every flow saved under that exact key. Wildcard keys that
 // also match the page belong to other pages too, so they stay.
+/** @param {Records} data @param {PageKey} url @returns {RecordsPatch} */
 function deleteUrl(data, url) {
     const {flows} = migrate(data)
     delete flows[url]
@@ -83,6 +93,7 @@ function deleteUrl(data, url) {
 // Puts flows in a new run order (order: [{url, id}], first runs first) by handing their
 // creation times back out in that order. Times only ever go up from the smallest one, so
 // flows outside the list keep their place relative to each other.
+/** @param {Records} data @param {{url: PageKey, id: FlowId}[]} order @returns {RecordsPatch} */
 function reorderFlows(data, order) {
     const patch = migrate(data)
     const times = order.map(({url, id}) => patch.flows[url]?.[id]?.created || 0).sort((a, b) => a - b)
@@ -99,9 +110,12 @@ function reorderFlows(data, order) {
 
 // What an editor's Save writes for one flow: its name, steps, enabled state and, when
 // it was changed, the site's max attempts. A flow with no steps stays (Delete removes it).
+/** @param {Records} data @param {PageKey} url @param {FlowId} id @param {EditorValues} values @returns {RecordsPatch} */
 function applyEditor(data, url, id, {name, steps, enabled, created, origin, maxAttempts}) {
+    /** @type {StoredFlow} */
     const flow = {name, steps, created}
     if (!enabled) flow.disabled = true
+    /** @type {RecordsPatch} */
     const patch = withFlow(data, url, id, flow)
     if (origin && maxAttempts) patch.maxAttempts = {...data.maxAttempts, [origin]: maxAttempts}
     return patch
@@ -110,8 +124,10 @@ function applyEditor(data, url, id, {name, steps, enabled, created, origin, maxA
 // The picker and the recorder change one flow's steps on their own: change gets the
 // saved steps (normalized) and returns the new list. target = {url, id, name, created,
 // disabled}, used to recreate the flow if it was deleted meanwhile.
+/** @param {Records} data @param {FlowTarget} target @param {(steps: Step[]) => Step[]} change @returns {RecordsPatch} */
 function changeSteps(data, target, change) {
     const saved = migrate(data).flows[target.url]?.[target.id]
+    /** @type {StoredFlow} */
     const flow = saved || {name: target.name, created: target.created, ...(target.disabled ? {disabled: true} : {})}
     return withFlow(data, target.url, target.id, {...flow, steps: change((flow.steps || []).map(normalize))})
 }
@@ -122,8 +138,10 @@ function changeSteps(data, target, change) {
 // step, or updates the last one when both fill the same field (keeping its delay). {step, at,
 // was}: the picker puts step at index at, double-checked against the selector that row had
 // (was) in case the list changed since; not found (or a new row, at -1), it is appended.
-function editSteps(steps, {clear, step, mergeFill, at, was}) {
+/** @param {Step[]} steps @param {StepEdit} edit @returns {Step[]} */
+function editSteps(steps, {clear, step: maybeStep, mergeFill, at, was}) {
     if (clear) return []
+    const step = /** @type {Step} */ (maybeStep) // every edit but clear has one (the worker checks)
     const last = steps[steps.length - 1]
     if (mergeFill && step.action === "fill" && last?.action === "fill" && last.selector === step.selector)
         return [...steps.slice(0, -1), {...step, delay: last.delay}]
@@ -134,11 +152,13 @@ function editSteps(steps, {clear, step, mergeFill, at, was}) {
 }
 
 // The site a rule key belongs to, or null for a wildcard key that isn't a URL.
+/** @param {string} url @returns {Origin | null} */
 function originOf(url) {
     try { return new URL(url).origin } catch { return null }
 }
 
 // Fill steps aimed at a password field get their value masked in the editor.
+/** @param {string} selector */
 function isSecret(selector) {
     return /pass|senha|pwd/i.test(selector)
 }
@@ -149,6 +169,7 @@ function isSecret(selector) {
 // shape (migrate), so an old one-flow-per-page record folds into that page's first flow
 // instead of beside it. Used by the native host (profiles folding into the shared file);
 // Import uses importRecords instead, which never changes a flow that is already saved.
+/** @param {Records} base @param {Records} extra @returns {MigratedRecords} */
 function mergeRecords(base, extra) {
     return union(migrate(base), migrate(extra))
 }
@@ -157,6 +178,7 @@ function mergeRecords(base, extra) {
 // and id) is kept exactly as it is, even when the file holds another version of it, so an
 // import never appends or changes steps. maxAttempts is added only for sites without one.
 // Returns the keys to write; old one-flow-per-page records on either side are migrated first.
+/** @param {Records} base @param {Records} extra @returns {MigratedRecords} */
 function importRecords(base, extra) {
     const saved = migrate(base)
     const incoming = migrate(extra)
@@ -168,6 +190,7 @@ function importRecords(base, extra) {
 // Whether data has the stored records shape, old or new, so an imported file can't write
 // anything else: a plain object whose flows (after migrate) hold flow objects with a list
 // of steps, and whose maxAttempts holds positive whole numbers.
+/** @param {unknown} data @returns {data is Records} */
 function isRecords(data) {
     if (!isObject(data)) return false
     if (["flows", "autos", "disabled", "maxAttempts"].some(key => key in data && !isObject(data[key]))) return false
@@ -179,11 +202,13 @@ function isRecords(data) {
 }
 
 // A saved step: a bare selector (old records) or a step object with a known action.
+/** @param {unknown} step @returns {step is StoredStep} */
 function isStep(step) {
     if (typeof step === "string") return true
     return isObject(step) && typeof step.selector === "string" && [undefined, "click", "fill"].includes(step.action)
 }
 
+/** @param {any} base @param {any} extra @returns {any} */
 function union(base, extra) {
     if (base === undefined) return extra
     if (Array.isArray(base) && Array.isArray(extra)) {
@@ -198,11 +223,13 @@ function union(base, extra) {
     return base
 }
 
+/** @param {unknown} v @returns {v is Record<string, any>} */
 function isObject(v) {
     return v !== null && typeof v === "object" && !Array.isArray(v)
 }
 
 // JSON with sorted keys, so {a, b} and {b, a} count as the same step.
+/** @param {unknown} v */
 function canonical(v) {
     return JSON.stringify(v, (_, x) => isObject(x) ? Object.fromEntries(Object.entries(x).sort()) : x)
 }
