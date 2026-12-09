@@ -70,7 +70,8 @@ interface Settings {
 type PlayWhich = string
 /** A failed step's "Open flow to fix" (chrome.storage.local "fixStep"). */
 interface FixRequest extends StepSource { field: "selector" | "value"; message: string; at: number }
-type RecordsAction = "export" | "import" | "records" | "settings" | "help" | "about"
+/** {site}: All records showing only that origin's URLs (the popup's "See all on this site"). */
+type RecordsAction = "export" | "import" | "records" | "settings" | "help" | "about" | { site: string }
 type HostStatus = "ok" | "missing" | "denied"
 
 /** chrome.storage.local, per profile. */

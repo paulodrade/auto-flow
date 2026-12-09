@@ -20,7 +20,7 @@ const PAGES = [
 
 // Opens the records page in a tab, or focuses it when it is already open.
 // action: the dialog or page the records page then opens (see RECORDS_ACTION_KEY).
-async function openRecords(action: RecordsAction) {
+export async function openRecords(action: RecordsAction) {
     if (action) await chrome.storage.session.set({[RECORDS_ACTION_KEY]: action})
     chrome.runtime.openOptionsPage()
     window.close() // closes the popup; ignored by the records page's own tab

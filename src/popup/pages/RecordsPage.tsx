@@ -1,8 +1,8 @@
 // The extension's tab (options page): All records, plus the Settings, Help and About pages, switched
 // with page (no router). All records has one row per URL; a click opens that URL's flows in a modal,
 // without Target / Record / Play (no page under it).
-import {useCallback, useEffect, useMemo, useRef, useState} from "react"
-import {ActionIcon, Container, Modal, Stack, Text} from "@mantine/core"
+import {useCallback, useEffect, useMemo, useState} from "react"
+import {Button, Container, Group, Stack, Text} from "@mantine/core"
 import {IconTrash, IconX} from "@tabler/icons-react"
 import AppHeader from "../components/AppHeader.tsx"
 import type {RecordsPageName} from "../components/AppHeader.tsx"
@@ -15,13 +15,14 @@ import UrlRow from "../components/UrlRow.tsx"
 import ExportDialog from "../components/ExportDialog.tsx"
 import ImportDialog from "../components/ImportDialog.tsx"
 import {useConfirm} from "../components/ConfirmDialog.tsx"
-import UrlFlows from "../components/flows/UrlFlows.tsx"
+import UrlModal from "../components/UrlModal.tsx"
 import SettingsPage from "./SettingsPage.tsx"
 import HelpPage from "./HelpPage.tsx"
 import AboutPage from "./AboutPage.tsx"
 import {listFlows, deleteUrl} from "../lib/records.ts"
 import {RECORDS_ACTION_KEY} from "../lib/keys.ts"
 import {plural} from "../lib/text.ts"
+import {onSite} from "../lib/site.ts"
 import {ICON} from "../theme.ts"
 import {onStorageChange} from "../hooks/useChromeStorage.ts"
 import {useRecords} from "../hooks/useRecords.ts"
@@ -33,9 +34,14 @@ export default function RecordsPage() {
     const [ask, confirmDialog] = useConfirm()
     const [dialog, setDialog] = useState<"export" | "import" | null>(null)
     const [notice, setNotice] = useState<string | null>(null) // the last import's result line
+    const [site, setSite] = useState<string | null>(null) // All records shows only this origin's URLs
 
     // A menu item picked here or in the popup: open that dialog or page.
     const act = useCallback((action: RecordsAction) => {
+        if (typeof action === "object") {
+            setSite(action.site)
+            action = "records"
+        }
         if (action === "export" || action === "import") return setDialog(action)
         setPage(action)
         if (action === "records") load() // may have changed while another page showed
@@ -46,6 +52,7 @@ export default function RecordsPage() {
             const {[RECORDS_ACTION_KEY]: action} = await chrome.storage.session.get<SessionStorage>(RECORDS_ACTION_KEY).catch((): SessionStorage => ({}))
             if (!action) return
             chrome.storage.session.remove(RECORDS_ACTION_KEY)
+            if (action === "records") setSite(null) // the menu's Manage all records: every site again
             act(action)
         }
         take()
@@ -57,7 +64,8 @@ export default function RecordsPage() {
         for (const flow of records?.data ? listFlows(records.data) : []) counts[flow.url] = (counts[flow.url] || 0) + 1
         return counts
     }, [records?.data])
-    const urls = Object.keys(counts) // listFlows is already sorted by URL
+    const allUrls = Object.keys(counts) // listFlows is already sorted by URL
+    const urls = site ? allUrls.filter(url => onSite(url, site)) : allUrls
     // URLs with a flow this locked profile can't remove (Delete off).
     const profileLocked = useVault()?.status === "locked"
     const lockedUrls = useMemo(() => new Set((records?.data ? listFlows(records.data) : [])
@@ -70,12 +78,10 @@ export default function RecordsPage() {
         run: () => remove(fresh => deleteUrl(fresh, url), error => setRecords(r => ({...r, error}))),
     })
     // The modal starts from the records this page holds, and they are read again when it closes
-    // only if it wrote something (added, edited, reordered, deleted or cleared flows).
-    const modalWrote = useRef(false)
-    const close = () => {
+    // only if it wrote something.
+    const close = (wrote: boolean) => {
         setOpenUrl(null)
-        if (modalWrote.current) load()
-        modalWrote.current = false
+        if (wrote) load()
     }
     const back = () => act("records")
 
@@ -91,13 +97,22 @@ export default function RecordsPage() {
                 {page === "records" &&
                 <Stack gap="sm">
                     <Text fw={700} size="lg">All records</Text>
+                    {site &&
+                        <Group>
+                            <Button size="xs" variant="light" rightSection={<IconX size={ICON.sm}/>} onClick={() => setSite(null)}
+                                    title="Show every site" aria-label={`Remove the filter: ${new URL(site).host}`}>
+                                Site: {new URL(site).host}
+                            </Button>
+                        </Group>}
                     {notice && <Text c="green" fw={700} size="sm" role="status">{notice}</Text>}
                     {records?.error &&
                         <StatusLine kind="error">
                             Couldn't read the saved records. Reload the page to try again. ({records.error})
                         </StatusLine>}
-                    {records?.data && !urls.length &&
+                    {records?.data && !allUrls.length &&
                         <EmptyState title="No records yet">Open the popup on a page and add steps to build its flow.</EmptyState>}
+                    {records?.data && allUrls.length > 0 && !urls.length &&
+                        <EmptyState title="No records on this site">Remove the site filter to see every record.</EmptyState>}
                     {urls.map(url =>
                         <UrlRow key={url} url={url} count={counts[url]} onOpen={() => setOpenUrl(url)} onDelete={() => askDeleteUrl(url)} locked={lockedUrls.has(url)}/>)}
                 </Stack>}
@@ -110,14 +125,7 @@ export default function RecordsPage() {
                 setNotice(text)
                 act("records")
             }}/>
-            <Modal opened={!!openUrl} onClose={close} size="xl" padding={0} withCloseButton={false} centered
-                   classNames={{content: "url-modal", body: "url-modal-body"}}>
-                {openUrl &&
-                    <UrlFlows url={openUrl} initialData={records?.data} onWrite={() => { modalWrote.current = true }} extra={
-                        <ActionIcon color="gray" title="Close" aria-label="Close" onClick={close}>
-                            <IconX size={ICON.lg}/>
-                        </ActionIcon>}/>}
-            </Modal>
+            <UrlModal url={openUrl} data={records?.data} onClose={close}/>
         </div>
     )
 }

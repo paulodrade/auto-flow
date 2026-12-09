@@ -8,6 +8,7 @@ import assert from "node:assert/strict"
 import {toRow, readRow, missingFields, isComplete} from "../src/popup/lib/steps.ts"
 import {dropIndex, moveItem, slotAt} from "../src/popup/lib/reorder.ts"
 import {plural} from "../src/popup/lib/text.ts"
+import {otherPages} from "../src/popup/lib/site.ts"
 
 const step = (action, selector, value = "", delay = 0) => ({action, selector, value, delay})
 
@@ -74,4 +75,19 @@ test("defaultSettings: the same values for every runtime, a fresh object each ti
     vm.runInContext(fs.readFileSync(new URL("../src/records-data.js", import.meta.url), "utf8"), r)
     assert.deepEqual(JSON.parse(JSON.stringify(r.defaultSettings())), {defaultDelay: 100, maxAttempts: 3, stepTimeout: 10})
     assert.notEqual(r.defaultSettings(), r.defaultSettings())
+})
+
+test("otherPages: the site's other page keys with their counts, not the ones the popup already lists", () => {
+    const keys = [
+        "https://a.com/one", "https://a.com/one", "https://a.com/two", "https://a.com", // other pages
+        "https://a.com/here", "https://a.com/*", "https://a.com/he*",                   // listed for the tab already
+        "https://a.com/app/*",                                                          // wildcard on the same origin
+        "http://a.com/one", "https://a.com:8080/x", "https://b.com/one", "https://a.com.evil.io/x", // other origins
+        "https://*.a.com/x", "*://a.com/y",                                             // host not exact: left out
+    ]
+    assert.deepEqual(otherPages(keys.map(url => ({url})), "https://a.com/here?q=1#h"), [
+        {url: "https://a.com", count: 1}, {url: "https://a.com/app/*", count: 1},
+        {url: "https://a.com/one", count: 2}, {url: "https://a.com/two", count: 1},
+    ])
+    assert.deepEqual(otherPages([{url: "https://a.com/here"}], "https://a.com/here"), [])
 })

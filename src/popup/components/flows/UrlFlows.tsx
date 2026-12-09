@@ -46,9 +46,13 @@ interface UrlFlowsProps {
     initialData?: Records
     /** Called after anything here wrote the records, so the caller knows to read them again. */
     onWrite?: () => void
+    /** The empty state's line under its title, instead of the hint to add a flow. */
+    emptyText?: ReactNode
+    /** Shown after the cards, in their scroll box (the popup's other pages of the site). */
+    below?: ReactNode
 }
 
-export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = null, extra = null, playing = null, onStop, initialData, onWrite}: UrlFlowsProps) {
+export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = null, extra = null, playing = null, onStop, initialData, onWrite, emptyText, below}: UrlFlowsProps) {
     // New flows not read back from storage yet. A page with no flows shows the empty state,
     // never a placeholder flow, so deleting the last one really leaves none. A read drops them.
     const [drafts, setDrafts] = useState<Flow[]>([])
@@ -162,7 +166,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                         {error || `Couldn't read the saved records, so editing is off. Reopen to try again. (${records!.error})`}
                     </StatusLine>}
                 {data && !shown.length &&
-                    <EmptyState title="No flows for this page">Click <strong>Add flow</strong> to create one.</EmptyState>}
+                    <EmptyState title="No flows for this page">{emptyText ?? <>Click <strong>Add flow</strong> to create one.</>}</EmptyState>}
                 {/* The flows run one after another, top to bottom: an arrow between each two. */}
                 {data && shown.map((flow, i) => [
                     drag.placeholder(i),
@@ -183,6 +187,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                     </Group>,
                 ])}
                 {drag.placeholder(shown.length)}
+                {below}
             </Stack>
 
             {/* Auto save off: Save all, for every card with changes (new flows included). */}
