@@ -1,7 +1,22 @@
-# Auto Flow
+<p align="center">
+  <img src="images/icon-128.png" width="96" height="96" alt="Auto Flow icon">
+</p>
 
-A Chrome (Manifest V3) extension that records and plays back click and fill steps on the pages you
-visit often: sign-in buttons, login forms, cookie banners, any repetitive sequence of clicks and typed values.
+<h1 align="center">Auto Flow</h1>
+
+<p align="center">
+  Record a few clicks and typed values once, and let Chrome replay them every time the page opens.
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?logo=googlechrome&logoColor=white" alt="Chrome Manifest V3">
+  <img src="https://img.shields.io/badge/Chrome%20Web%20Store-coming%20soon-lightgrey" alt="Chrome Web Store: coming soon">
+</p>
+
+A Chrome extension that records and plays back click and fill steps on the pages you visit often:
+buttons you always press, banners you always close, fields you always fill, any repetitive sequence
+of clicks and typed values.
 
 ## Features
 
