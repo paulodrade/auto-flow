@@ -166,7 +166,17 @@ export function useFlowEditor({flow, siteAttempts, tabUrl, autoSave, unsaved, sa
             // Serialized into the page, so it can't use selector.js: a copy of its count().
             const [injected] = await chrome.scripting.executeScript({
                 target: {tabId: tab.id!},
-                func: (selectors: string[]) => selectors.map(s => { try { return document.querySelectorAll(s).length } catch { return -1 } }),
+                // count() of selector.js, shadow DOM parts (" >>> ") included.
+                func: (selectors: string[]) => selectors.map(s => {
+                    try {
+                        let found: (Document | Element)[] = [document]
+                        for (const part of s.split(" >>> ")) found = found.flatMap(node => {
+                            const scope = node === document ? document : (node as Element).shadowRoot
+                            return scope ? [...scope.querySelectorAll(part)] : []
+                        })
+                        return found.length
+                    } catch { return -1 }
+                }),
                 args: [checked.map(r => r.selector)],
             })
             counts = injected.result!

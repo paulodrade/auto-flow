@@ -9,7 +9,7 @@
     window.__autoFlowRecording = true
 
     const {flow, clear} = window.__autoFlowRecordTarget
-    const {unique, selectorFor} = globalThis.autoFlowSelector
+    const {unique, selectorFor, eventTarget} = globalThis.autoFlowSelector
     const {bar: openBar, stepRow, plural, COLORS, LIST} = globalThis.autoFlowOverlay
     // Each step's delay is the time since the previous step, as the user took it (they may
     // have waited for something to load), rounded to 100 ms and at least 100 ms. The first
@@ -23,6 +23,13 @@
     // box around it, or Tab), with the value it already has (e.g. put there by the browser's
     // autofill). Typing then only updates that step's value when the field changes.
     let focusedAt = -1
+    const watched = new WeakSet()
+    // The focused element, inside shadow DOMs too (document.activeElement is only their host).
+    function deepActive() {
+        let el = document.activeElement
+        while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement
+        return el || document.body
+    }
     let count = 0
     let saving = Promise.resolve()
 
@@ -79,12 +86,13 @@
     }
 
     function onClick(e) {
-        if (!e.isTrusted || bar.bar.contains(e.target)) return
-        const el = e.target.closest("button, a, input, select, textarea, label, summary, [role=button], [role=link], [onclick]") || e.target
+        const target = eventTarget(e)
+        if (!e.isTrusted || bar.bar.contains(target)) return
+        const el = target.closest("button, a, input, select, textarea, label, summary, [role=button], [role=link], [onclick]") || target
         if (isTyped(el)) return
         // A click that put the focus in a field (on a wrapper or label of a styled input, say)
         // was recorded as that field's fill by onFocus.
-        if (performance.now() - focusedAt < 1000 && document.activeElement && isTyped(document.activeElement)) return
+        if (performance.now() - focusedAt < 1000 && isTyped(deepActive())) return
         // A label's click is replayed by the browser on its control, which gets recorded instead.
         if (el.localName === "label" && el.control) return
         const selector = selectorOf(el)
@@ -97,12 +105,22 @@
     // mergeFill (records-data.js) turns a fill of the field the last step already fills into an
     // update of its value, keeping its delay: focus then change make one step.
     function recordFill(e) {
-        const el = e.target
+        const el = eventTarget(e)
         if (!e.isTrusted || !(el instanceof Element) || !isTyped(el) || bar.bar.contains(el)) return
         const selector = selectorOf(el)
         if (!selector) return
         const now = performance.now()
-        if (e.type === "focusin") focusedAt = now
+        if (e.type === "focusin") {
+            focusedAt = now
+            // A shadow DOM keeps some events to itself: "change" never leaves it, and neither does
+            // focus moving between two of its fields. Listen inside it too (focus, change and their
+            // copies that also reach the window make the same step: mergeFill).
+            const root = el.getRootNode()
+            if (root instanceof ShadowRoot && !watched.has(root)) {
+                watched.add(root)
+                for (const type of ["focusin", "change"]) root.addEventListener(type, e => { if (!stopping) recordFill(e) }, true)
+            }
+        }
         add({action: "fill", selector, value: el.value, delay: delaySince(now)})
         lastAt = now
     }

@@ -17,12 +17,11 @@ if (!globalThis.autoFlowRun) {
 
     // A selector must point at exactly one element: with several matches there is no
     // telling which one the user meant, so the step waits (and is skipped) instead.
-    const {count} = globalThis.autoFlowSelector
+    const {query, count} = globalThis.autoFlowSelector
 
     function findClickable(selector) {
-        if (count(selector) !== 1) return null
-        const element = document.querySelector(selector)
-        return isClickable(element) ? element : null
+        const element = query(selector)
+        return element && isClickable(element) ? element : null
     }
 
     // Resolves with the element once it exists and is clickable, or null on timeout.
@@ -35,9 +34,15 @@ if (!globalThis.autoFlowRun) {
                 if (element) done(element)
             })
             const timer = setTimeout(() => done(null), timeout)
+            // Changes inside a shadow DOM don't reach the observer: look again now and then too.
+            const poll = setInterval(() => {
+                const element = findClickable(selector)
+                if (element) done(element)
+            }, 250)
             function done(element) {
                 observer.disconnect()
                 clearTimeout(timer)
+                clearInterval(poll)
                 resolve(element)
             }
             observer.observe(document.documentElement, {

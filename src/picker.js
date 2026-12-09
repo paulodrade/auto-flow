@@ -23,11 +23,11 @@
         return el.closest(control) || el
     }
 
-    const {unique, selectorFor} = globalThis.autoFlowSelector
+    const {unique, selectorFor, eventTarget} = globalThis.autoFlowSelector
 
     function onMove(e) {
         if (e.target === toast) return
-        const r = clickable(e.target).getBoundingClientRect()
+        const r = clickable(eventTarget(e)).getBoundingClientRect()
         Object.assign(box.style, {display: "block", top: r.top + "px", left: r.left + "px",
             width: r.width + "px", height: r.height + "px"})
     }
@@ -41,7 +41,7 @@
     function onClick(e) {
         block(e)
         if (e.target === toast) return
-        const selector = selectorFor(clickable(e.target))
+        const selector = selectorFor(clickable(eventTarget(e)))
         stop()
         if (!unique(selector)) return flash("Auto Flow: couldn't build a unique selector for that element, nothing saved")
         save(selector)
