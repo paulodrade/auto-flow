@@ -35,7 +35,7 @@ interface AppHeaderProps {
     onAction?: (action: RecordsAction) => void
 }
 
-/** Icon and name, the Auto save switch and the "more" menu. */
+/** Icon and name, the Auto save switch, and the "more" menu (records page) or a gear (popup). */
 export default function AppHeader({isPopup = false, locked = false, page, onAction = openRecords}: AppHeaderProps) {
     const [autoSave, setAutoSave] = useAutoSave()
     const [paused, setPaused] = usePausedAll()
@@ -54,7 +54,14 @@ export default function AppHeader({isPopup = false, locked = false, page, onActi
                             onChange={e => setAutoSave(e.currentTarget.checked)}/>
                 </Box>
             </Tooltip>
-            <Menu position="bottom-end" withinPortal>
+            {/* The popup is too short for the menu (it got cut off): a gear opens the records page,
+                which has the full menu. */}
+            {isPopup
+                ? <ActionIcon color="gray" aria-label="Open the Auto Flow page" title="Open the Auto Flow page (all records, settings, export…)"
+                              onClick={() => onAction("records")}>
+                    <IconSettings size={ICON.lg}/>
+                </ActionIcon>
+                : <Menu position="bottom-end" withinPortal>
                 <Menu.Target>
                     <ActionIcon color="gray" aria-label="More" title="More">
                         <IconDotsVertical size={ICON.lg}/>
@@ -63,7 +70,7 @@ export default function AppHeader({isPopup = false, locked = false, page, onActi
                 <Menu.Dropdown>
                     {page !== "records" && <>
                         <Menu.Item leftSection={<IconListDetails size={ICON.md}/>} onClick={() => onAction("records")}>
-                            {isPopup ? "Manage all records" : "All records"}
+                            All records
                         </Menu.Item>
                         <Menu.Divider/>
                     </>}
@@ -78,7 +85,7 @@ export default function AppHeader({isPopup = false, locked = false, page, onActi
                     {PAGES.filter(p => p.page !== page).map(({page, label, Icon}) =>
                         <Menu.Item key={page} leftSection={<Icon size={ICON.md}/>} onClick={() => onAction(page)}>{label}</Menu.Item>)}
                 </Menu.Dropdown>
-            </Menu>
+            </Menu>}
             </Group>
         </Group>
     )
