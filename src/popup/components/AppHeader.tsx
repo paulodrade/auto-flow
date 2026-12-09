@@ -72,7 +72,10 @@ export default function AppHeader({isPopup = false, locked = false, page, onActi
                     {/* The popup is too short for the full menu (it got cut off): it keeps three items,
                         and Settings opens the records page, where Export, Import, Help and About live. */}
                     {isPopup
-                        ? <Menu.Item leftSection={<IconSettings size={ICON.md}/>} onClick={() => onAction("settings")}>Settings</Menu.Item>
+                        ? <>
+                            <Menu.Divider/>
+                            <Menu.Item leftSection={<IconSettings size={ICON.md}/>} onClick={() => onAction("settings")}>Settings</Menu.Item>
+                        </>
                         : <>
                             <Menu.Divider/>
                             <Menu.Item leftSection={<IconDownload size={ICON.md}/>} disabled={locked} onClick={() => onAction("export")}>Export…</Menu.Item>
