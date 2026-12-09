@@ -39,7 +39,15 @@ export async function refreshVault() {
     const entry = local[VAULT_KEY]
     const status: VaultStatus = !data.vault ? "none" : entry?.salt === data.vault.salt ? "unlocked" : "locked"
     set({status, code: status === "unlocked" ? entry!.code ?? null : null, prompted: !!local[PROMPT_KEY]})
+    // Values saved before any key existed (an older version, or the local app's file) don't wait for
+    // the next save to get encrypted.
+    // Once per page: a failed write must not retry in a loop.
+    if (status === "none" && !writing && !autoCreated && hasPlainValues(data)) {
+        autoCreated = true
+        await createKeyNow()
+    }
 }
+let autoCreated = false
 
 // While this page writes a new vault and then its key, the records briefly hold a vault this
 // profile has no key for: reading then would show "locked" for a moment (and reload the flows,
@@ -116,6 +124,17 @@ export async function dismissKeyPrompt() {
     await chrome.storage.local.set({[PROMPT_KEY]: true})
     if (state) set({...state, prompted: true})
 }
+
+/** Creates the key now (Settings' Create key, or values still stored plain): every plain value is
+ * encrypted with it. Does nothing when a vault already exists, e.g. one another profile made. */
+export const createKeyNow = () => whileWriting(async () => {
+    const data = await store.get()
+    if (data.vault) return
+    const code = generateKey()
+    const {vault, raw} = await createVault(code)
+    await store.set({...await sealRecords(data, await aesKey(raw)), vault})
+    await chrome.storage.local.set({[VAULT_KEY]: keyEntry(vault, raw, code)})
+})
 
 /** A new key for every profile: all values are decrypted with this profile's key and encrypted with
  * the new one. Refused when one can't be decrypted, so no value is lost. Other profiles read as

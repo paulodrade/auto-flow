@@ -8,7 +8,7 @@ import {PageTitle, Section} from "../components/PageLayout.tsx"
 import HostStatusLine from "../components/HostStatusLine.tsx"
 import {askKey} from "../components/VaultDialog.tsx"
 import {useConfirm} from "../components/ConfirmDialog.tsx"
-import {formatKey, lockProfile, newKey, useVault} from "../lib/vault.ts"
+import {createKeyNow, formatKey, lockProfile, newKey, useVault} from "../lib/vault.ts"
 import {ICON} from "../theme.ts"
 
 // The defaults' fields: [key, label, description, minimum].
@@ -82,7 +82,12 @@ export default function SettingsPage({onBack}: {onBack: () => void}) {
                 </Group>
             </Section>
             <Section title="Encryption key">
-                {vault?.status === "none" && <Text size="sm">No key yet. One is created the first time a flow saves a value.</Text>}
+                {vault?.status === "none" && <>
+                    <Text size="sm">No key yet. One is created the first time a flow saves a value.</Text>
+                    <Group gap="sm">
+                        <Button leftSection={<IconKey size={ICON.md}/>} onClick={() => createKeyNow()}>Create key now</Button>
+                    </Group>
+                </>}
                 {vault?.status === "locked" && <>
                     <Text size="sm">Locked: this profile doesn't have the key.</Text>
                     <Group gap="sm">
