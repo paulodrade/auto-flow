@@ -30,15 +30,16 @@ export default function VaultDialog() {
             registerSetup(null)
         }
     }, [])
-    // The popup is only as tall as its content, and a fixed modal adds none: without room it gets cut off.
-    useEffect(() => { document.body.style.minHeight = shown ? "460px" : "" }, [shown])
+    // The popup is only as tall as its content, and a fixed modal adds none: without room it gets cut
+    // off. "tall" (options.css) gives the popup the modal's height, its content stretched to fill it.
+    useEffect(() => { document.body.classList.toggle("tall", !!shown) }, [shown])
     const close = (done: boolean) => {
         settle.current?.(done)
         settle.current = null
         setMode(null)
     }
     return (
-        <Modal opened={!!shown} onClose={() => close(false)} centered zIndex={300}
+        <Modal opened={!!shown} onClose={() => close(false)} centered zIndex={300} overlayProps={{backgroundOpacity: 0.3}}
                withCloseButton={!required} closeOnClickOutside={!required} closeOnEscape={!required}
                title={shown === "change" ? "Change unlock phrase" : "Set an unlock phrase"}>
             {shown && <PhraseForm mode={shown} required={required} onDone={close}/>}

@@ -4,6 +4,10 @@
    cards' box (.flows) scrolls, with the scrollbar's space always reserved. */
 body.popup { width: 780px; margin: 0; overflow: hidden; }
 body.popup .app { max-height: 600px; display: flex; flex-direction: column; }
+/* Room for the unlock phrase dialog (VaultDialog); the empty state then fills the space below the bar. */
+body.popup.tall .app { min-height: 460px; }
+.flows:has(> .empty) { display: flex; flex-direction: column; }
+.flows > .empty { flex: 1 1 auto; justify-content: center; }
 /* Records page: grey page behind the white cards; its header stays on top while the list scrolls. */
 body:not(.popup) { margin: 0; background: var(--af-page-bg); }
 body:not(.popup) .app-header { position: sticky; top: 0; z-index: 3; }
