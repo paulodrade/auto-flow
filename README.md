@@ -200,5 +200,4 @@ pages, and an example in the records page's help text.
 
 ## License
 
-<!-- TODO: license not decided yet; update this section and add a LICENSE file. -->
 MIT — see [LICENSE](LICENSE).
