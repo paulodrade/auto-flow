@@ -65,8 +65,8 @@ if (!globalThis.autoFlowRun) {
         element.dispatchEvent(new Event("change", {bubbles: true}))
     }
 
-    // A flow that ends up back on the same page (e.g. a failed login reloading the
-    // form) would otherwise run forever. Runs that did something are counted per tab
+    // A flow that ends up back on the same page (e.g. a form that reloads the
+    // page after it is submitted) would otherwise run forever. Runs that did something are counted per tab
     // and origin in sessionStorage, which survives reloads; a run that finds nothing
     // to do means the flow is no longer on screen, so the count starts over.
     const RUNS_KEY = "__autoFlowRuns"

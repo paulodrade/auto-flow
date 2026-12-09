@@ -1,8 +1,7 @@
 // One step of a flow card. Runs in the popup and the URL modal.
 import type {HTMLAttributes} from "react"
-import {ActionIcon, Group, NativeSelect, NumberInput, PasswordInput, TextInput} from "@mantine/core"
+import {ActionIcon, Group, NativeSelect, NumberInput, TextInput} from "@mantine/core"
 import {IconFocus2, IconGripVertical, IconTrash} from "@tabler/icons-react"
-import {isSecret} from "../../lib/records.ts"
 import type {StepRow as Row} from "../../lib/steps.ts"
 import {CARD_ACTION, ICON, SPACE} from "../../theme.ts"
 
@@ -26,7 +25,6 @@ interface StepRowProps {
 /** [grip] Action | CSS selector (with Target) | Value (fill only) | Delay | Remove. */
 export default function StepRow({row, dragProps, gripProps, canPick, onChange, onSelectorBlur, onBlur, onPick, onRemove}: StepRowProps) {
     const fill = row.action === "fill"
-    const ValueInput = fill && isSecret(row.selector) ? PasswordInput : TextInput
     return (
         <Group {...dragProps} data-step-row gap={SPACE.cardP} align="flex-start" wrap="nowrap">
             {/* Rows align at the top, so a field's error text grows it downwards;
@@ -42,7 +40,7 @@ export default function StepRow({row, dragProps, gripProps, canPick, onChange, o
                           onChange={e => onChange({action: e.currentTarget.value as StepAction}, true)}/>
             </Group>
             <TextInput data-field="selector" label="CSS selector" flex={1} miw={0}
-                       placeholder="e.g. #login-button" spellCheck={false}
+                       placeholder="e.g. #submit-button" spellCheck={false}
                        value={row.selector} error={row.invalid.selector || false}
                        onChange={e => onChange({selector: e.currentTarget.value})}
                        onBlur={onSelectorBlur}
@@ -55,7 +53,7 @@ export default function StepRow({row, dragProps, gripProps, canPick, onChange, o
                                <IconFocus2 size={ICON.lg}/>
                            </ActionIcon>}/>
             {fill &&
-                <ValueInput data-field="value" label="Value" flex={1} miw={0}
+                <TextInput data-field="value" label="Value" flex={1} miw={0}
                             placeholder="Text to type in" spellCheck={false} autoComplete="off"
                             value={row.value} error={row.invalid.value || false}
                             onChange={e => onChange({value: e.currentTarget.value})}

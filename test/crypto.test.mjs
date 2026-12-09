@@ -3,8 +3,8 @@ import {test} from "node:test"
 import assert from "node:assert/strict"
 import {encryptExport, decryptExport, MAX_IMPORT_BYTES} from "../src/popup/lib/crypto.ts"
 
-const data = {flows: {"https://example.com/login": {"0": {name: "Login", created: 1, steps: [
-    {action: "fill", selector: "#password", value: "hunter2", delay: 0},
+const data = {flows: {"https://example.com/form": {"0": {name: "Form", created: 1, steps: [
+    {action: "fill", selector: "#code", value: "hunter2", delay: 0},
 ]}}}, maxAttempts: {"https://example.com": 3}}
 const FAST = 1000 // the real 600000 would make every case slow
 

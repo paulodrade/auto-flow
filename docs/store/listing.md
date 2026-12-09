@@ -19,9 +19,8 @@ if any is still false, either wait or edit the text that relies on it.
       and auto-run scripts are registered per granted site with `chrome.scripting.registerContentScripts`.
 - [ ] **`activeTab` is in `permissions`.** It is not in `manifest.json` today (the all-sites host
       permission covers Play, Record and Target for now).
-- [ ] **No password or login wording.** Today the masking of values (selector matching
-      `pass|senha|pwd`), the README and two UI texts ("a login that keeps failing" on the Help page,
-      "a failed login that keeps reloading" in the max-attempts tooltip) still mention logins.
+- [x] **No password or login wording.** The value masking by selector, the README and the UI texts
+      no longer mention passwords or logins; values are just values.
 - [ ] **Existing users migrated**: plain values encrypted on first unlock, granted sites registered.
 - [ ] **Version bumped** in `manifest.json` and the zip built from that commit.
 

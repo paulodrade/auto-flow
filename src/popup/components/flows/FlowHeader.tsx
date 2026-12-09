@@ -97,7 +97,7 @@ export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, s
                 : <Group gap="md" wrap="nowrap">
                 {stepCount}
                 {origin &&
-                    <Group gap={8} wrap="nowrap" title="How many times in a row the flow may run in one tab before it stops (e.g. a failed login that keeps reloading)">
+                    <Group gap={8} wrap="nowrap" title="How many times in a row the flow may run in one tab before it stops (e.g. a page that keeps reloading after the flow submits it)">
                         <Text component="label" size="sm" c="dimmed" className="nowrap">Max attempts</Text>
                         <NumberInput w={70} min={1} step={1} value={attempts} aria-label="Max attempts" wrapperProps={{"data-no-toggle": true}}
                                      hideControls

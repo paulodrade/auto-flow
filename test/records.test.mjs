@@ -108,8 +108,6 @@ assert.deepEqual(plain(r.changeSteps(old, {url: "https://a.com", id: "0"}, s => 
     {steps: [click("#go"), click("#new")], created: 0}, "the recorder appends to an old record's flow")
 assert.equal(r.originOf("https://b.com/login"), "https://b.com")
 assert.equal(r.originOf("*://b.com/*"), null)
-for (const selector of ["#password", "input[type=password]", "input[name=senha]", "#user_pwd", "#PASS"]) assert.ok(r.isSecret(selector), selector)
-assert.ok(!r.isSecret("#username"))
 assert.equal(old.autos["https://b.com/login"].length, 2, "input is not mutated")
 assert.equal(Object.keys(data.flows["https://a.com"]).length, 3, "input is not mutated")
 

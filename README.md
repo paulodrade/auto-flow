@@ -50,7 +50,7 @@ of clicks and typed values.
   one (the first counts from page load), then waits for its element and acts. A page can have several
   flows, which run top to bottom (the order can be changed by dragging, or with Alt+Arrow Up/Down on a focused grip).
 - **Auto-run vs Play**: a flow with Auto-run on runs by itself when its page loads, at most "max attempts"
-  times in a row in one tab, so a login that keeps failing doesn't loop. Play runs the page's Auto-run flows,
+  times in a row in one tab, so a page that keeps reloading doesn't loop. Play runs the page's Auto-run flows,
   or a single flow, right away.
 - **Record**: replaces a flow's steps with what you do on the page. Each click becomes a click step and
   each edited field a fill step with its final value. Stop with the bar's button or Esc.
@@ -69,7 +69,6 @@ of clicks and typed values.
   passphrase the file can't be opened or recovered. Import only adds: flows in the file that aren't saved yet
   are added whole, and a flow already saved (same page and flow) is kept exactly as it is. Files over 5 MB,
   or that don't hold Auto Flow records, are refused.
-- Values of fill steps whose selector looks like a password field (`pass`, `senha`, `pwd`) are masked in the editor.
 
 ### URL matching
 
@@ -109,8 +108,8 @@ By default, flows live in each profile's `chrome.storage.sync`. The optional loc
 (`native/host.mjs`) that keeps the flows in one JSON file shared by every Chrome profile on the computer:
 
 - Data file: `~/.config/auto-flow/rules.json` (under your home folder on every OS), written atomically (temp file + rename).
-- **Values are stored unencrypted** in that file (and in the profile's storage), including any value a
-  fill step types, such as a password.
+- **Values are stored unencrypted** in that file (and in the profile's storage), including every value a
+  fill step types.
 - The first time a profile reaches the host, it merges its own `chrome.storage.sync` flows into the file
   (add-only, nothing in the file is changed or removed). `chrome.storage.sync` is never cleared and stays
   the fallback: if the host is missing, the extension reads and writes the profile's storage. Once a profile
@@ -260,7 +259,7 @@ Everything stays on your computer and in your browser profile. Flows are kept in
 / `chrome.storage.session`. Auto Flow sends nothing to any server of its own.
 
 Note that `chrome.storage.sync` is synced by Chrome itself to your Google account when Chrome sync is on.
-Values, including typed passwords, are stored unencrypted; only Export files are encrypted.
+Fill values are stored unencrypted; only Export files are encrypted.
 
 A search of `src/` for `fetch(`, `XMLHttpRequest`, `WebSocket`, `sendBeacon` and `http(s)://` URLs finds
 no network calls. The only URLs are the SVG namespace, a placeholder GitHub link on the Settings/About

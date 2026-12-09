@@ -167,12 +167,6 @@ function originOf(url) {
     try { return new URL(url).origin } catch { return null }
 }
 
-// Fill steps aimed at a password field get their value masked in the editor.
-/** @param {string} selector */
-function isSecret(selector) {
-    return /pass|senha|pwd/i.test(selector)
-}
-
 // Folds extra into base without ever dropping or changing a record: lists are unioned
 // (base order first, then new items; identical items once), objects are merged key by key,
 // and where both hold a plain value base wins. Both sides are first moved to the multi-flow
@@ -247,6 +241,6 @@ function canonical(v) {
 // Set on globalThis: the bundled popup UI and the native host import this file as a
 // module, where declarations aren't global.
 Object.assign(globalThis, {
-    normalize, migrate, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, changeSteps, editSteps, originOf, isSecret,
+    normalize, migrate, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, changeSteps, editSteps, originOf,
     mergeRecords, importRecords, isRecords, isStep, defaultSettings,
 })
