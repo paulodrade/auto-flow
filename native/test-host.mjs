@@ -1,4 +1,5 @@
-// Self-test for the native host: runs host.sh against a throwaway HOME and checks ping/get/set/merge.
+// Self-test for the native host: runs host.mjs with this node against a throwaway HOME (never the
+// real ~/.config/auto-flow) and checks ping/get/set/merge. host.sh only picks the node binary.
 // Usage: node native/test-host.mjs
 import {spawn} from "node:child_process"
 import fs from "node:fs"
@@ -7,7 +8,7 @@ import path from "node:path"
 import assert from "node:assert/strict"
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "auto-flow-test-"))
-const host = spawn(path.join(import.meta.dirname, "host.sh"), [], {env: {...process.env, HOME: home}})
+const host = spawn(process.execPath, [path.join(import.meta.dirname, "host.mjs")], {env: {...process.env, HOME: home}})
 
 const replies = []
 let buffer = Buffer.alloc(0)

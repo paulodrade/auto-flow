@@ -1,0 +1,92 @@
+// The service worker's message routing (src/service_worker.js), loaded in vm with a stubbed
+// chrome: storage requests from content scripts, the manual run's session key and "Open flow
+// to fix". Usage: node --test test/worker.test.mjs
+import {test} from "node:test"
+import fs from "node:fs"
+import vm from "node:vm"
+import assert from "node:assert/strict"
+
+const src = name => fs.readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8")
+const plain = v => JSON.parse(JSON.stringify(v ?? null)) // vm objects come from another realm
+
+// A storage area like chrome.storage.*: get(null | key | [keys]), set, remove.
+function area(data) {
+    return {
+        get: async keys => keys == null ? {...data} : Object.fromEntries([].concat(keys).filter(k => k in data).map(k => [k, data[k]])),
+        set: async o => { Object.assign(data, o) },
+        remove: async keys => { for (const k of [].concat(keys)) delete data[k] },
+    }
+}
+
+function loadWorker({openPopup = async () => {}} = {}) {
+    const listeners = {}
+    const on = name => ({addListener: fn => (listeners[name] ||= []).push(fn)})
+    const sync = {}, local = {}, session = {}
+    const popups = []
+    // Every runtime.onX event the worker listens to, without listing them here.
+    const runtime = new Proxy({id: "self-id"}, {
+        get: (t, k) => k in t ? t[k] : typeof k === "string" && k.startsWith("on") ? (t[k] = on(k)) : undefined,
+    })
+    const chrome = {
+        runtime,
+        contextMenus: {removeAll: done => done(), create() {}, onClicked: on("menu")},
+        action: {openPopup: async opts => { popups.push(opts); return openPopup(opts) }},
+        tabs: {onRemoved: on("tabRemoved"), onUpdated: on("tabUpdated")},
+        scripting: {executeScript: async () => [{result: false}]},
+        storage: {sync: area(sync), local: area(local), session: area(session)},
+    }
+    const ctx = {chrome, console: {log() {}, warn() {}}, location: {protocol: "chrome-extension:"}, URL}
+    ctx.globalThis = ctx
+    ctx.importScripts = (...files) => files.forEach(f => vm.runInContext(src(f), ctx))
+    vm.createContext(ctx)
+    vm.runInContext(src("service_worker.js"), ctx)
+
+    // Delivers a message like chrome.runtime.sendMessage: the answer, or undefined when no
+    // listener keeps the channel open.
+    function send(message, sender = {id: "self-id", tab: {id: 7, windowId: 3}}) {
+        return new Promise(resolve => {
+            let open = false
+            for (const fn of listeners.onMessage || []) if (fn(message, sender, resolve) === true) open = true
+            if (!open) resolve(undefined)
+        }).then(plain)
+    }
+    return {send, sync, local, session, popups}
+}
+
+test("content scripts read and write records through the worker", async () => {
+    const w = loadWorker()
+    const flows = {"https://a.com": {"0": {steps: ["#go"], created: 0}}}
+    assert.deepEqual(await w.send({type: "store", op: "set", obj: {flows}}), {}) // {data: undefined}
+    assert.deepEqual(w.sync.flows, flows, "without the native host the worker writes this profile's storage")
+    assert.deepEqual(await w.send({type: "store", op: "get", keys: "flows"}), {data: {flows}})
+    assert.deepEqual(await w.send({type: "store", op: "get"}), {data: {flows}})
+})
+
+test("a manual run keeps its tab's session key", async () => {
+    const w = loadWorker()
+    assert.equal(await w.send({type: "play-started", which: "all"}), null)
+    await new Promise(setImmediate)
+    assert.deepEqual(plain(w.session), {"playing:7": {which: "all"}})
+    await w.send({type: "play-ended"})
+    await new Promise(setImmediate)
+    assert.deepEqual(plain(w.session), {})
+    await w.send({type: "play-started", which: "all"}, {id: "self-id"}) // not from a tab: ignored
+    await new Promise(setImmediate)
+    assert.deepEqual(plain(w.session), {})
+})
+
+test("Open flow to fix ends the run, keeps the request and opens the popup", async () => {
+    const w = loadWorker()
+    w.session["playing:7"] = {which: "all"}
+    const fix = {url: "https://a.com", id: "0", index: 1, field: "selector", message: "not found"}
+    assert.deepEqual(await w.send({type: "fix-step", fix}), {opened: true})
+    assert.deepEqual(plain(w.session), {})
+    const {at, ...kept} = w.local.fixStep
+    assert.deepEqual(kept, fix)
+    assert.equal(typeof at, "number")
+    assert.deepEqual(plain(w.popups), [{windowId: 3}])
+
+    const failing = loadWorker({openPopup: async () => { throw new Error("no window") }})
+    assert.deepEqual(await failing.send({type: "fix-step", fix}), {opened: false})
+    assert.deepEqual(failing.local.fixStep.url, fix.url, "the request waits for the user to open the popup")
+})
