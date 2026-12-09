@@ -1,13 +1,18 @@
 import {useEffect, useLayoutEffect, useRef, useState} from "react"
 import {
-    ActionIcon, Box, Button, Collapse, Group, Loader, Modal, NativeSelect, NumberInput,
+    ActionIcon, Box, Button, Collapse, Group, Loader, NativeSelect, NumberInput,
     PasswordInput, Stack, Switch, Text, TextInput, Tooltip,
 } from "@mantine/core"
 import {
     IconArrowDown, IconChevronRight,
-    IconDeviceFloppy, IconEraser, IconExternalLink, IconFocus2, IconGripVertical, IconPlayerPlayFilled, IconPlayerRecordFilled, IconPlus, IconTrash,
+    IconDeviceFloppy, IconEraser, IconFocus2, IconGripVertical, IconPlayerPlayFilled, IconPlayerRecordFilled, IconPlus, IconTrash,
 } from "@tabler/icons-react"
-import {normalize, applyEditor, deleteFlow, originOf, isSecret, urlMatches, playOnTab, updateRecords, settings, OPEN_FLOW_KEY} from "./lib.js"
+import {normalize, applyEditor, deleteFlow, originOf, isSecret, urlMatches, updateRecords, deleteRecords} from "./lib/records.ts"
+import {settings} from "./lib/settings.ts"
+import {activeTab, playOnTab, startOnPage} from "./lib/tab.ts"
+import {useTimedMessage} from "./hooks/useTimedMessage.ts"
+import SiteTitle from "./components/SiteTitle.tsx"
+import {useConfirm} from "./components/ConfirmDialog.tsx"
 import {toRow, readRow, missingFields, isComplete} from "./lib/steps.ts"
 import {dropIndex, moveItem} from "./lib/reorder.ts"
 import {plural} from "./lib/text.ts"
@@ -16,61 +21,6 @@ import EmptyState from "./components/EmptyState.tsx"
 import {CARD_ACTION, ICON, MULTILINE_TOOLTIP, SPACE} from "./theme.ts"
 // How long auto save waits after the last keystroke in a text field.
 const AUTO_SAVE_DELAY = 500
-// CSS can only put the "…" at the end of a text. This keeps as much of the URL as
-// fits, split evenly between its start and its end, with the "…" in the middle.
-function fitMiddle(element, text) {
-    const cut = n => text.slice(0, Math.ceil(n / 2)) + "…" + text.slice(text.length - Math.floor(n / 2))
-    const fits = () => element.scrollWidth <= element.clientWidth
-    element.textContent = text
-    if (fits()) return
-    let lo = 0, hi = text.length - 1 // binary search for the most characters that fit
-    while (lo < hi) {
-        const mid = Math.ceil((lo + hi) / 2)
-        element.textContent = cut(mid)
-        if (fits()) lo = mid
-        else hi = mid - 1
-    }
-    element.textContent = cut(lo)
-}
-export function SiteTitle({url, link = true}) {
-    const ref = useRef(null)
-    useEffect(() => {
-        const observer = new ResizeObserver(() => fitMiddle(ref.current, url))
-        observer.observe(ref.current)
-        return () => observer.disconnect()
-    }, [url])
-    // The title box shrinks to the text so the link icon sits right after it; fitMiddle puts
-    // the whole URL back before measuring, so the box first grows to the room it really has.
-    return (
-        <Group gap={6} wrap="nowrap">
-            <Box flex="0 1 auto" miw={0}>
-                <Text ref={ref} className="site-title" fw={700} title={url}>{url}</Text>
-            </Box>
-            {link && /^https?:\/\/[^*]+$/.test(url) &&
-                <ActionIcon size="sm" title="Open in a new tab" aria-label="Open in a new tab"
-                            onClick={() => chrome.tabs.create({url})}>
-                    <IconExternalLink size={ICON.md}/>
-                </ActionIcon>}
-        </Group>
-    )
-}
-// Every delete or clear asks first. confirm = {title, text, label, Icon, run}, or null when closed.
-// Above other modals (it also opens from the records page's URL modal).
-export function ConfirmDialog({confirm, onClose}) {
-    return (
-        <Modal opened={!!confirm} onClose={onClose} title={confirm?.title} centered zIndex={300}>
-            {confirm &&
-                <Stack gap="lg">
-                    <Text size="sm" style={{overflowWrap: "anywhere"}}>{confirm.text}</Text>
-                    <Group justify="flex-end">
-                        <Button variant="default" onClick={onClose}>Cancel</Button>
-                        <Button color="danger" leftSection={<confirm.Icon size={ICON.md}/>}
-                                onClick={() => { onClose(); confirm.run() }}>{confirm.label}</Button>
-                    </Group>
-                </Stack>}
-        </Modal>
-    )
-}
 // One flow (a page can have several) as an accordion card: header (chevron, enable, name over
 // the page URL, max attempts, add step, record), the steps, and the Delete / Clear all / Save
 // row. The URL screen (UrlFlows) renders one per flow, in the popup and in the records page's modal.
@@ -110,8 +60,9 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
     const [open, setOpen] = useState(!!initiallyOpen)
     // Tells the list, which remounts the cards after a reload (e.g. a reorder), so it can keep each one as it was.
     useEffect(() => { onOpenChange?.(open) }, [open])
-    const [feedback, setFeedback] = useState(null) // {kind, text}: kind as in StatusLine
-    const [confirm, setConfirm] = useState(null)
+    // {kind, text}: kind as in StatusLine. Every message fades out on its own.
+    const [feedback, setFeedback] = useTimedMessage(f => f.kind === "saved" ? 2000 : 5000)
+    const [ask, confirmDialog] = useConfirm()
     // Step drag-and-drop, like the flow cards: the dragged step fades in place, a placeholder marks
     // where it lands ({id, at}, at = index into rows), and on drop the steps slide into the new order.
     const [drag, setDrag] = useState(null)
@@ -125,16 +76,10 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
     // A failed step: bring it into view once the card has opened.
     useEffect(() => {
         if (!fix) return
-        const timer = setTimeout(() => root.current.querySelectorAll(".option")[fix.index]
+        const timer = setTimeout(() => root.current.querySelectorAll("[data-step-row]")[fix.index]
             ?.scrollIntoView({behavior: "smooth", block: "center"}), 250)
         return () => clearTimeout(timer)
     }, [])
-    // Every message fades out on its own.
-    useEffect(() => {
-        if (!feedback) return
-        const timer = setTimeout(() => setFeedback(null), feedback.kind === "saved" ? 2000 : 5000)
-        return () => clearTimeout(timer)
-    }, [feedback])
     const error = text => setFeedback({kind: "error", text})
     const warn = text => setFeedback({kind: "warn", text})
     // Marks an edit. now: switches, selects, adding, removing and moving steps auto save at once.
@@ -230,7 +175,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
     async function checkUnique(report = error) {
         if (!tabUrl || !urlMatches(tabUrl, url)) return true
         const checked = rows.filter(r => r.selector.trim())
-        const [tab] = await chrome.tabs.query({active: true, currentWindow: true})
+        const tab = await activeTab()
         let counts
         try {
             [{result: counts}] = await chrome.scripting.executeScript({
@@ -264,18 +209,9 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
         const target = {flow: flowTarget(), index, ...readRow(row)}
         try {
             if (!await save("Saved before picking")) return
-            // Bring the popup back with this card open.
-            await chrome.storage.session.set({[OPEN_FLOW_KEY]: {url, id, at: Date.now()}})
-            const [tab] = await chrome.tabs.query({active: true, currentWindow: true})
-            await chrome.scripting.executeScript({
-                target: {tabId: tab.id},
-                func: t => { window.__autoFlowPickTarget = t },
-                args: [target],
-            })
-            await chrome.scripting.executeScript({target: {tabId: tab.id}, files: ["src/store.js", "src/records-data.js", "src/selector.js", "src/picker.js"]})
+            await startOnPage("pick", flow, target)
             window.close()
         } catch (err) {
-            chrome.storage.session.remove(OPEN_FLOW_KEY)
             error("Can't pick on this page: " + err.message)
         }
     }
@@ -284,7 +220,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
     // A recording replaces the flow's steps, so with steps already there it asks first.
     function askRecord() {
         if (!steps) return record()
-        setConfirm({
+        ask({
             title: "Record new steps?",
             text: <>Recording replaces this flow's steps: the {steps} existing {plural(steps, "step")} will be deleted. Do you want to continue?</>,
             label: "Delete and record", Icon: IconPlayerRecordFilled, run: record,
@@ -295,18 +231,10 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
     async function record() {
         try {
             if (!await save("Saved before recording")) return
-            await chrome.storage.session.set({[OPEN_FLOW_KEY]: {url, id, at: Date.now()}})
-            const [tab] = await chrome.tabs.query({active: true, currentWindow: true})
-            await chrome.scripting.executeScript({
-                target: {tabId: tab.id},
-                func: t => { window.__autoFlowRecordTarget = t },
-                args: [{flow: flowTarget(), firstDelay: settings.defaultDelay, clear: true}],
-            })
-            await chrome.scripting.executeScript({target: {tabId: tab.id}, files: ["src/store.js", "src/records-data.js", "src/selector.js", "src/script.js", "src/recorder.js"]})
+            await startOnPage("record", flow, {flow: flowTarget(), firstDelay: settings.defaultDelay, clear: true})
             setRows([])
             window.close()
         } catch (err) {
-            chrome.storage.session.remove(OPEN_FLOW_KEY)
             error("Can't record on this page: " + err.message)
         }
     }
@@ -317,15 +245,15 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
         const missing = last ? missingFields(last) : []
         if (missing.length) {
             setRows(rs => rs.map(r => r === last ? {...r, invalid: Object.fromEntries(missing.map(f => [f, true]))} : r))
-            lastRow()?.querySelector(`.${missing[0]} input`)?.focus()
+            lastRow()?.querySelector(`[data-field="${missing[0]}"]`)?.focus()
             return error(`Finish step ${rows.length} first: add ${missing[0] === "selector" ? "a CSS selector" : "the text to fill in"}.`)
         }
         setRows(rs => [...rs, toRow(normalize({selector: "", delay: settings.defaultDelay}))])
         touch(true)
         setOpen(true)
-        setTimeout(() => lastRow()?.querySelector(".selector input")?.focus())
+        setTimeout(() => lastRow()?.querySelector('[data-field="selector"]')?.focus())
     }
-    const lastRow = () => [...root.current.querySelectorAll(".option")].at(-1)
+    const lastRow = () => [...root.current.querySelectorAll("[data-step-row]")].at(-1)
     // Starts the saved flow on the current tab and closes the popup, leaving only the page:
     // its bar shows the progress and has the Stop button. Only offered when there is nothing
     // unsaved (with auto save, a waiting save runs first), so what runs is exactly what is saved.
@@ -346,19 +274,14 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
         if (await save("All steps removed and saved.", [])) setRows([])
     }
     // Nothing to lose in a flow without steps: delete it without asking.
-    const askDeleteFlow = () => rows.length === 0 ? removeFlow() : setConfirm({
+    const askDeleteFlow = () => rows.length === 0 ? removeFlow() : ask({
         title: "Delete this flow?",
         text: <>{name || "This flow"} and its {steps} {plural(steps, "step")} for <strong>{url}</strong> will be deleted from every profile. Do you want to continue?</>,
         label: "Delete flow", Icon: IconTrash, run: removeFlow,
     })
     async function removeFlow() {
         pending.current = null // nothing left to save
-        try {
-            await updateRecords(fresh => deleteFlow(fresh, url, id))
-        } catch (err) {
-            return error("Couldn't delete, nothing was changed: " + err.message)
-        }
-        onDeleted()
+        if (await deleteRecords(fresh => deleteFlow(fresh, url, id), error)) onDeleted()
     }
     // Drag-and-drop reorder within this flow; only the handle starts a drag.
     const dragFrom = drag ? rows.findIndex(r => r.id === drag.id) : -1
@@ -408,7 +331,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
 
     // The header area itself opens and closes the card; its controls keep their own clicks.
     function onHeaderClick(e) {
-        if (!e.target.closest("input, button, label, select, a, .mantine-NumberInput-root, .mantine-TextInput-root, .flow-grip")) setOpen(o => !o)
+        if (!e.target.closest("input, button, label, select, a, [data-no-toggle]")) setOpen(o => !o)
     }
     const steps = rows.length
     // Play runs the saved steps: with auto save they are the complete ones on screen.
@@ -438,7 +361,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
                         </Tooltip>
                         <Stack gap={2} flex={1} miw={0}>
                             <Group gap={8} wrap="nowrap">
-                                <TextInput size="xs" w={220} value={name} aria-label="Flow name"
+                                <TextInput size="xs" w={220} value={name} aria-label="Flow name" wrapperProps={{"data-no-toggle": true}}
                                            placeholder="Flow name" spellCheck={false}
                                            onChange={e => {
                                                setName(e.currentTarget.value)
@@ -476,7 +399,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
                     {origin &&
                         <Group gap={8} wrap="nowrap" title="How many times in a row the flow may run in one tab before it stops (e.g. a failed login that keeps reloading)">
                             <Text component="label" size="sm" c="dimmed" className="nowrap">Max attempts</Text>
-                            <NumberInput w={70} min={1} step={1} value={attempts} aria-label="Max attempts"
+                            <NumberInput w={70} min={1} step={1} value={attempts} aria-label="Max attempts" wrapperProps={{"data-no-toggle": true}}
                                          hideControls
                                          onChange={value => {
                                              setAttempts(value)
@@ -519,7 +442,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
                                 <div key={row.id}>
                                     {dropAt === i && stepPlaceholder}
                                     {i > 0 && <div className="step-arrow"><IconArrowDown size={ICON.xl}/></div>}
-                                    <Group className={"option" + (drag?.id === row.id ? " dragging" : "")} data-id={row.id}
+                                    <Group className={"option" + (drag?.id === row.id ? " dragging" : "")} data-id={row.id} data-step-row
                                            gap={SPACE.cardP} align="flex-start" wrap="nowrap"
                                            onDragStart={e => {
                                                if (e.target !== e.currentTarget) return
@@ -562,7 +485,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
                                                       data={[{value: "click", label: "Click"}, {value: "fill", label: "Fill"}]}
                                                       onChange={e => update(row.id, {action: e.currentTarget.value}, true)}/>
                                         </Group>
-                                        <TextInput className="selector" label="CSS selector" flex={1} miw={0}
+                                        <TextInput data-field="selector" label="CSS selector" flex={1} miw={0}
                                                    placeholder="e.g. #login-button" spellCheck={false}
                                                    value={row.selector} error={row.invalid.selector || false}
                                                    onChange={e => update(row.id, {selector: e.currentTarget.value})}
@@ -579,7 +502,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
                                                            <IconFocus2 size={ICON.lg}/>
                                                        </ActionIcon>}/>
                                         {fill &&
-                                            <ValueInput className="value" label="Value" flex={1} miw={0}
+                                            <ValueInput data-field="value" label="Value" flex={1} miw={0}
                                                         placeholder="Text to type in" spellCheck={false} autoComplete="off"
                                                         value={row.value} error={row.invalid.value || false}
                                                         onChange={e => update(row.id, {value: e.currentTarget.value})}
@@ -600,7 +523,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
                                                         }
                                                         // A blank step goes without asking.
                                                         if (!row.selector?.trim() && !String(row.value ?? "").trim()) return remove()
-                                                        setConfirm({
+                                                        ask({
                                                         title: `Remove step ${i + 1}?`,
                                                         text: <>Step {i + 1} ({row.action}{row.selector ? <> on <code>{row.selector}</code></> : null}) will be removed.{!autoSave && " Click Save afterwards to apply."}</>,
                                                         label: "Remove step", Icon: IconTrash, run: remove,
@@ -623,7 +546,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
                         </Box>
                         {/* Clear all and Play only show when the flow has steps. */}
                         {steps > 0 &&
-                        <Button variant="subtle" color="danger" onClick={() => setConfirm({
+                        <Button variant="subtle" color="danger" onClick={() => ask({
                                     title: "Clear all steps?",
                                     text: <>All {steps} {plural(steps, "step")} of {name || "this flow"} for <strong>{url}</strong> will be removed and saved right away, in every profile. Do you want to continue?</>,
                                     label: "Clear all", Icon: IconEraser, run: clearAll,
@@ -644,7 +567,7 @@ export default function FlowPanel({flow, data, tabUrl, onDeleted, initiallyOpen,
                     </Group>
                 </Stack>
             </Collapse>
-            <ConfirmDialog confirm={confirm} onClose={() => setConfirm(null)}/>
+            {confirmDialog}
         </Stack>
     )
 }

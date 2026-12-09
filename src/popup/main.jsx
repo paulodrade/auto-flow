@@ -5,7 +5,7 @@ import "@mantine/core/styles.css"
 import "./options.css"
 import App from "./App.jsx"
 import {theme, cssVariablesResolver} from "./theme.ts"
-import {loadSettings} from "./lib.js"
+import {loadSettings} from "./lib/settings.ts"
 
 // The same page is the toolbar popup (options.html?popup) and the options page.
 const isPopup = location.search.includes("popup")

@@ -1,0 +1,74 @@
+// The extension pages' work on the tab under the popup: Play, Stop, and starting the picker or the
+// recorder there. The file lists are "files: [...]" literals: test/manifest.test.mjs reads them.
+import {OPEN_FLOW_KEY, playingKey} from "./keys.ts"
+
+/** The tab the popup is over (on the records page, that page's own tab). */
+export async function activeTab(): Promise<chrome.tabs.Tab> {
+    const [tab] = await chrome.tabs.query({active: true, currentWindow: true})
+    return tab
+}
+
+/** Starts steps on the active tab and returns "started", or "busy" when it is already recording or
+ * playing. The run outlives the popup: the page's bar shows it and has Stop.
+ * which: the Play button that started it, "all" or "<url>\n<flowId>" (see usePlaying). */
+export async function playOnTab(rules: RunStep[], which: PlayWhich): Promise<"started" | "busy"> {
+    const tabId = (await activeTab()).id!
+    // A tab opened before the extension (re)loaded has no content script; script.js
+    // only defines the runner (it skips itself when already there), so injecting it is safe.
+    // records-data.js first: the runner reads its defaultSettings (and it is safe to inject again).
+    await chrome.scripting.executeScript({target: {tabId}, files: ["src/records-data.js", "src/script.js"]})
+    const [{result}] = await chrome.scripting.executeScript({
+        target: {tabId},
+        func: (rules: RunStep[], which: PlayWhich) => {
+            if (window.__autoFlowRecording || window.__autoFlowPlaying) return "busy" as const
+            globalThis.autoFlowRun(rules, {manual: true, which}) // not awaited
+            return "started" as const
+        },
+        args: [rules, which],
+    })
+    return result!
+}
+
+/** Whether a manual run is playing in that tab, asked of the page itself. */
+export const isPlaying = (tabId: number) => chrome.scripting.executeScript({target: {tabId}, func: () => !!window.__autoFlowPlaying})
+    .then(([r]) => r?.result === true, () => false)
+
+/** The popup's Stop: stops the run like the bar's Stop; its end then clears the entry. */
+export async function stopPlaying(tabId: number) {
+    const [{result} = {result: false}] = await chrome.scripting.executeScript({target: {tabId}, func: () => {
+        if (!globalThis.autoFlowStop) return false
+        globalThis.autoFlowStop()
+        return true
+    }}).catch(() => [])
+    if (!result) await chrome.storage.session.remove(playingKey(tabId)) // nothing left to stop
+}
+
+// The page tools: the window global each one reads its target from, and its scripts in load order.
+const TOOLS = {
+    pick: {global: "__autoFlowPickTarget", files: ["src/store.js", "src/records-data.js", "src/selector.js", "src/picker.js"]},
+    record: {global: "__autoFlowRecordTarget", files: ["src/store.js", "src/records-data.js", "src/selector.js", "src/script.js", "src/recorder.js"]},
+} as const
+interface ToolTargets { pick: PickTarget; record: RecordTarget }
+
+/** Sets window[name] = value in the tab, then injects files there (in order). */
+export async function injectOnTab(tabId: number, name: string, value: unknown, files: readonly string[]) {
+    await chrome.scripting.executeScript({
+        target: {tabId},
+        func: (name: string, value: unknown) => { (window as unknown as Record<string, unknown>)[name] = value },
+        args: [name, value],
+    })
+    await chrome.scripting.executeScript({target: {tabId}, files: [...files]})
+}
+
+/** Starts the picker or the recorder on the active tab for flow, after leaving the request that
+ * brings the popup back with that flow's card open. The caller closes the popup. */
+export async function startOnPage<K extends keyof ToolTargets>(kind: K, flow: {url: PageKey, id: FlowId}, target: ToolTargets[K]) {
+    try {
+        await chrome.storage.session.set({[OPEN_FLOW_KEY]: {url: flow.url, id: flow.id, at: Date.now()}})
+        const {global, files} = TOOLS[kind]
+        await injectOnTab((await activeTab()).id!, global, target, files)
+    } catch (err) {
+        chrome.storage.session.remove(OPEN_FLOW_KEY)
+        throw err
+    }
+}

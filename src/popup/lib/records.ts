@@ -1,0 +1,39 @@
+// The records as the extension pages read and write them. Runs in the popup and the records page.
+// The shared plain scripts (also used by content scripts and the service worker) put their helpers
+// on globalThis; this hands them to the UI as imports.
+import "../../match.js"
+import "../../store.js"
+import "../../records-data.js"
+
+export const {
+    store, pageKey, urlMatches, normalize, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows,
+    applyEditor, originOf, isSecret, importRecords, isRecords, defaultSettings,
+} = globalThis
+
+// Every read-change-write of the records goes through here, one at a time, so two saves
+// started together (auto save, Save all, a reorder) can't read the same records and drop
+// each other's change. change gets the fresh records and returns the keys to write; the
+// result is the records as written.
+let queue: Promise<unknown> = Promise.resolve()
+export function updateRecords(change: (fresh: Records) => RecordsPatch): Promise<Records> {
+    const run = queue.then(async () => {
+        const fresh = await store.get()
+        const patch = change(fresh)
+        await store.set(patch)
+        return {...fresh, ...patch}
+    })
+    queue = run.catch(() => {})
+    return run
+}
+
+/** A delete or clear through updateRecords. On failure report gets the message and nothing was
+ * written; the result says whether it was. */
+export async function deleteRecords(change: (fresh: Records) => RecordsPatch, report: (text: string) => void): Promise<boolean> {
+    try {
+        await updateRecords(change)
+        return true
+    } catch (err) {
+        report("Couldn't delete, nothing was changed: " + (err as Error).message)
+        return false
+    }
+}

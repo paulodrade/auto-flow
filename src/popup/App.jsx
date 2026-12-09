@@ -5,13 +5,19 @@ import {
     IconPlayerPauseFilled, IconPlayerPlayFilled, IconSettings, IconTrash, IconUpload, IconX,
 } from "@tabler/icons-react"
 import UrlFlows from "./UrlFlows.jsx"
-import {SiteTitle, ConfirmDialog} from "./FlowPanel.jsx"
+import SiteTitle from "./components/SiteTitle.tsx"
+import {useConfirm} from "./components/ConfirmDialog.tsx"
 import {SettingsPage, HelpPage, AboutPage} from "./Pages.jsx"
 import StatusLine from "./components/StatusLine.tsx"
 import EmptyState from "./components/EmptyState.tsx"
 import Notice from "./components/Notice.tsx"
 import {ICON, MULTILINE_TOOLTIP, SPACE} from "./theme.ts"
-import {store, pageKey, listFlows, deleteUrl, importRecords, isRecords, updateRecords, useAutoSave, usePausedAll, usePlaying, stopPlaying, OPEN_FLOW_KEY, FIX_STEP_KEY, RECORDS_ACTION_KEY} from "./lib.js"
+import {store, pageKey, listFlows, deleteUrl, importRecords, isRecords, updateRecords} from "./lib/records.ts"
+import {OPEN_FLOW_KEY, FIX_STEP_KEY, RECORDS_ACTION_KEY} from "./lib/keys.ts"
+import {activeTab, stopPlaying} from "./lib/tab.ts"
+import {onStorageChange, useAutoSave, usePausedAll} from "./hooks/useChromeStorage.ts"
+import {usePlaying} from "./hooks/usePlaying.ts"
+import {useRecords} from "./hooks/useRecords.ts"
 import {encryptExport, decryptExport, MAX_IMPORT_BYTES} from "./crypto.js"
 import {plural} from "./lib/text.ts"
 
@@ -105,7 +111,7 @@ function Popup() {
 
     useEffect(() => {
         (async () => {
-            const [active] = await chrome.tabs.query({active: true, currentWindow: true})
+            const active = await activeTab()
             const tabUrl = active?.url && /^https?:/.test(active.url) ? active.url : null
             // Left by Target / Record so the popup comes back with that flow's card open.
             const {[OPEN_FLOW_KEY]: request} = await chrome.storage.session.get(OPEN_FLOW_KEY).catch(() => ({}))
@@ -141,21 +147,11 @@ function Popup() {
 // screen in a modal, without Target / Record / Play (no page under it).
 function RecordsPage() {
     const [page, setPage] = useState("records") // "records" | "settings" | "help" | "about"
-    const [records, setRecords] = useState(null)
+    const {records, setRecords, load, remove} = useRecords()
     const [openUrl, setOpenUrl] = useState(null)
-    const [confirm, setConfirm] = useState(null)
+    const [ask, confirmDialog] = useConfirm()
     const [dialog, setDialog] = useState(null) // "export" | "import"
     const [notice, setNotice] = useState(null) // the last import's result line
-
-    const load = useCallback(async () => {
-        try {
-            setRecords({data: await store.get()})
-        } catch (err) {
-            setRecords({error: err.message})
-        }
-    }, [])
-
-    useEffect(() => { load() }, [load])
 
     // A menu item picked in the popup: open that dialog or page, on load or when this tab was already open.
     const act = useCallback(action => {
@@ -171,28 +167,18 @@ function RecordsPage() {
             act(action)
         }
         take()
-        const listen = (changes, area) => { if (area === "session" && changes[RECORDS_ACTION_KEY]?.newValue) take() }
-        chrome.storage.onChanged.addListener(listen)
-        return () => chrome.storage.onChanged.removeListener(listen)
+        return onStorageChange("session", RECORDS_ACTION_KEY, action => { if (action) take() })
     }, [act])
 
     const counts = {}
     for (const flow of records?.data ? listFlows(records.data) : []) counts[flow.url] = (counts[flow.url] || 0) + 1
     const urls = Object.keys(counts) // listFlows is already sorted by URL
     // Same as the URL screen's Clear all: every flow saved under that URL, in every profile.
-    const askDeleteUrl = url => setConfirm({
+    const askDeleteUrl = url => ask({
         title: "Delete this URL?",
         text: <>All {counts[url]} {plural(counts[url], "flow")} for <strong>{url}</strong> will be deleted from every profile. Do you want to continue?</>,
         label: "Delete", Icon: IconTrash,
-        run: async () => {
-            try {
-                await updateRecords(fresh => deleteUrl(fresh, url))
-            } catch (err) {
-                setRecords(r => ({...r, error: "Couldn't delete, nothing was changed: " + err.message}))
-                return
-            }
-            load()
-        },
+        run: () => remove(fresh => deleteUrl(fresh, url), text => setRecords(r => ({...r, error: text}))),
     })
     const close = () => {
         setOpenUrl(null)
@@ -239,7 +225,7 @@ function RecordsPage() {
                 </Stack>}
             </Container>
 
-            <ConfirmDialog confirm={confirm} onClose={() => setConfirm(null)}/>
+            {confirmDialog}
             <Modal opened={dialog === "export"} onClose={() => setDialog(null)} title="Export records" centered>
                 <ExportForm onClose={() => setDialog(null)}/>
             </Modal>

@@ -1,42 +1,12 @@
 // The extension tab's Settings, Help and About pages (RecordsPage in App.jsx switches between them).
-import {useCallback, useEffect, useState} from "react"
-import {ActionIcon, Anchor, Button, Group, List, NumberInput, Paper, Stack, Switch, Text, Title} from "@mantine/core"
-import {IconArrowLeft, IconDeviceFloppy, IconRefresh} from "@tabler/icons-react"
-import {DEFAULT_SETTINGS, HOST_REPO_URL, settings, saveSettings, hostStatus} from "./lib.js"
+import {useEffect, useState} from "react"
+import {Anchor, Button, Group, List, NumberInput, Stack, Switch, Text} from "@mantine/core"
+import {IconDeviceFloppy, IconRefresh} from "@tabler/icons-react"
+import {DEFAULT_SETTINGS, settings, saveSettings} from "./lib/settings.ts"
+import {HOST_REPO_URL, useHostStatus} from "./hooks/useHostStatus.ts"
 import StatusLine from "./components/StatusLine.tsx"
-import {ACTION_SIZE, ICON} from "./theme.ts"
-
-// A page's title with the way back to All records above it.
-function PageTitle({title, onBack}) {
-    return (
-        <Group gap={8} wrap="nowrap">
-            <ActionIcon size={ACTION_SIZE.lg} onClick={onBack} aria-label="Back to all records" title="Back to all records">
-                <IconArrowLeft size={22}/>{/* bigger than ICON.lg: it stands next to a heading */}
-            </ActionIcon>
-            <Title order={2} size="h3">{title}</Title>
-        </Group>
-    )
-}
-
-const Section = ({title, children}) => (
-    <Paper withBorder radius="md" p="lg" bg="white">
-        <Stack gap="sm">
-            <Title order={3} size="h4">{title}</Title>
-            {children}
-        </Stack>
-    </Paper>
-)
-
-// The local app's state (see hostStatus): null while checking. check() asks again.
-function useHostStatus() {
-    const [status, setStatus] = useState(null)
-    const check = useCallback(() => {
-        setStatus(null)
-        hostStatus().then(setStatus)
-    }, [])
-    useEffect(() => { check() }, [check])
-    return [status, check]
-}
+import {PageTitle, Section} from "./components/PageLayout.tsx"
+import {ICON} from "./theme.ts"
 
 // The defaults' fields: [key, label, unit hint, minimum].
 const FIELDS = [

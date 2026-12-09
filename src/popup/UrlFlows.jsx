@@ -1,8 +1,14 @@
-import {useCallback, useEffect, useLayoutEffect, useRef, useState} from "react"
+import {useEffect, useLayoutEffect, useRef, useState} from "react"
 import {Box, Button, Group, Loader, Paper, Stack, Text} from "@mantine/core"
 import {IconArrowDown, IconDeviceFloppy, IconEraser, IconGripVertical, IconPlayerPlayFilled, IconPlayerStopFilled, IconPlus} from "@tabler/icons-react"
-import FlowPanel, {ConfirmDialog, SiteTitle} from "./FlowPanel.jsx"
-import {store, urlMatches, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, playOnTab, updateRecords, useAutoSave} from "./lib.js"
+import FlowPanel from "./FlowPanel.jsx"
+import SiteTitle from "./components/SiteTitle.tsx"
+import {useConfirm} from "./components/ConfirmDialog.tsx"
+import {store, urlMatches, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, updateRecords} from "./lib/records.ts"
+import {playOnTab} from "./lib/tab.ts"
+import {useAutoSave} from "./hooks/useChromeStorage.ts"
+import {useRecords} from "./hooks/useRecords.ts"
+import {useTimedMessage} from "./hooks/useTimedMessage.ts"
 import {dropIndex, moveItem} from "./lib/reorder.ts"
 import {plural} from "./lib/text.ts"
 import StatusLine from "./components/StatusLine.tsx"
@@ -51,15 +57,14 @@ function useScrollbarPadding(ref, padding) {
 // set, a notice (with onStop) shows on top and everything below is disabled by one <fieldset disabled>;
 // the button that started the run shows it playing.
 export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = null, extra = null, playing = null, onStop = null}) {
-    // null while loading; {data} once read; {error} when the read failed. A failed read
-    // draws no editor at all, so nothing can be saved over the real records.
-    const [records, setRecords] = useState(null)
-    const [loadCount, setLoadCount] = useState(0)
     // New flows not read back from storage yet. A page with no flows shows the empty state,
-    // never a placeholder flow, so deleting the last one really leaves none.
+    // never a placeholder flow, so deleting the last one really leaves none. A read drops them.
     const [drafts, setDrafts] = useState([])
-    const [error, setError] = useState(null)
-    const [confirm, setConfirm] = useState(null)
+    // A failed read draws no editor at all, so nothing can be saved over the real records.
+    // loadCount: the cards' keys, so they remount after every read.
+    const {records, setRecords, load, loads: loadCount, remove} = useRecords(() => setDrafts([]))
+    const [error, setError] = useTimedMessage(5000)
+    const [ask, confirmDialog] = useConfirm()
     // While a card is dragged it stays in place, faded, and a placeholder marks where it would
     // land: {key, at}, at = index into shown (0 = before the first card).
     const [drag, setDrag] = useState(null)
@@ -76,25 +81,6 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
     // Cards with unsaved changes (key -> true), for the footer's Save all; saveAll bumps to run it.
     const [unsaved, setUnsaved] = useState({})
     const [saveAll, setSaveAll] = useState(0)
-
-    const load = useCallback(async () => {
-        try {
-            const data = await store.get()
-            setDrafts([])
-            setRecords({data})
-        } catch (err) {
-            setRecords({error: err.message})
-        }
-        setLoadCount(n => n + 1)
-    }, [])
-
-    useEffect(() => { load() }, [load])
-
-    useEffect(() => {
-        if (!error) return
-        const timer = setTimeout(() => setError(null), 5000)
-        return () => clearTimeout(timer)
-    }, [error])
 
     const data = records?.data
     const flows = data ? listFlows(data) : []
@@ -180,14 +166,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
         Drop here
     </div>
 
-    async function clearUrl() {
-        try {
-            await updateRecords(fresh => deleteUrl(fresh, url))
-        } catch (err) {
-            return setError("Couldn't delete, nothing was changed: " + err.message)
-        }
-        load()
-    }
+    const clearUrl = () => remove(fresh => deleteUrl(fresh, url), setError)
 
     // Same as a page load: the saved, enabled flows that match the page, in creation order.
     // Manual, so it isn't counted against max attempts.
@@ -225,7 +204,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                     {/* Clear all and Play All Flows only show when there is a flow to act on. */}
                     {count > 0 &&
                     <Button variant="subtle" color="danger" leftSection={<IconEraser size={ICON.md}/>}
-                            onClick={() => setConfirm({
+                            onClick={() => ask({
                                 title: "Clear all flows?",
                                 text: <>All {count} {plural(count, "flow")} for <strong>{url}</strong> will be deleted from every profile. Do you want to continue?</>,
                                 label: "Clear all", Icon: IconEraser, run: clearUrl,
@@ -281,6 +260,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                                        grip={canDrag &&
                                            // Inside the card's header, left of the chevron; it makes the whole row draggable.
                                            <Box className="flow-grip" title="Drag to change the run order"
+                                                data-no-toggle
                                                 onMouseDown={e => { e.currentTarget.closest(".flow-row").draggable = true }}
                                                 onMouseUp={e => { e.currentTarget.closest(".flow-row").draggable = false }}>
                                                <IconGripVertical size={ICON.lg}/>
@@ -306,7 +286,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                 </Group>}
             </fieldset>
 
-            <ConfirmDialog confirm={confirm} onClose={() => setConfirm(null)}/>
+            {confirmDialog}
         </div>
     )
 }
