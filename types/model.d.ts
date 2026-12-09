@@ -78,6 +78,8 @@ type HostStatus = "ok" | "missing" | "denied"
 interface LocalStorage {
     autoSave?: boolean; pausedAll?: boolean; settings?: Partial<Settings>
     migratedToShared?: boolean; fixStep?: FixRequest; vaultKey?: VaultKeyEntry
+    /** Why this profile's first merge into the shared file was refused (store.js readFrom); shown in Settings. */
+    sharingError?: string
     /** The "Enter the encryption key" dialog opened on its own once here and was closed. */
     keyPromptDismissed?: boolean
     /** The sites auto-run wanted at the service worker's last sync (their access is given back once no flow needs it). */

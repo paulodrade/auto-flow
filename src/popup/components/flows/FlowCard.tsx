@@ -183,7 +183,7 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, isNew, showUrl, g
         <fieldset className="lock" disabled={locked}>
         <Stack ref={root} gap={0} className={"flow" + (open ? "" : " flow-closed")}>
             <FlowHeader editor={editor} url={url} open={open} bodyId={bodyId} onToggle={() => setOpen(o => !o)} grip={grip} showUrl={showUrl}
-                        canPlay={canPlay} playing={playing} canRecord={!!tabUrl && !profileLocked} locked={locked}
+                        canPlay={canPlay} playing={playing} canRecord={!!tabUrl && !profileLocked} recordLocked={!!tabUrl && profileLocked} locked={locked}
                         onPlay={play} onDelete={askDeleteFlow} onAddStep={addStep} onRecord={askRecord}/>
             {/* The one spacing that can't be a gap: a gap stays even while the Collapse is closed (0px tall),
                 so the space below the header is padding inside it. */}

@@ -36,8 +36,9 @@ function profile() {
         local.vaultKey = ctx.keyEntry(records.vault, raw, code)
     }
     // store.js write: the guard, then the patch written over the shared records.
-    ctx.write = async (records, patch, read = async () => ({...records})) =>
-        Object.assign(records, await ctx.sealForWrite(patch, read, async p => { Object.assign(records, p) }))
+    // replaceVault: "Generate a new key" (lib/vault.ts newKey).
+    ctx.write = async (records, patch, read = async () => ({...records}), replaceVault = false) =>
+        Object.assign(records, await ctx.sealForWrite(patch, read, async p => { Object.assign(records, p) }, replaceVault))
     ctx.local = local
     return ctx
 }
@@ -226,7 +227,10 @@ test("two profiles share one synced vault: locked until the key is entered; a ne
     const opened = await a.openRecords(synced, await a.vaultKeyFor(synced.vault), true)
     const next = a.generateKey()
     const {vault, raw} = await a.createVault(next, FAST)
-    await a.write(synced, {...await a.sealRecords(opened, await a.aesKey(raw)), vault})
+    const patch = {...await a.sealRecords(opened, await a.aesKey(raw)), vault}
+    await assert.rejects(a.write(synced, patch), {message: "This profile's key doesn't match the shared flows' key"},
+        "a write never replaces the saved vault on its own")
+    await a.write(synced, patch, undefined, true)
     a.local.vaultKey = a.keyEntry(vault, raw, next)
     assert.notEqual(synced.flows["https://e.com"].e.steps[0].value, oldValue)
     assert.equal(await b.vaultKeyFor(synced.vault), null)
@@ -259,4 +263,18 @@ test("export decrypts values into the passphrase file; import encrypts them with
     assert.deepEqual(openB.flows["https://b.com"]["0"].steps, legacy().autos["https://b.com"], "the old page shape too")
     // A strict open refuses values it can't decrypt, so an export never holds ciphertext.
     await assert.rejects(a.openRecords(recordsB, await a.vaultKeyFor(recordsA.vault), true), /can't be decrypted/)
+})
+
+test("first sharing: values sealed with this profile's key go decrypted, without its vault; locked refuses", async () => {
+    const b = profile()
+    const own = legacy()
+    await b.setUp(own)
+    const fileVault = {v: 1, salt: "file-salt", iterations: FAST, check: "x"}
+    const sent = plain(await b.recordsToShare(own, fileVault))
+    assert.equal(sent.vault, undefined)
+    assert.deepEqual(sent.flows, legacy().flows, "values decrypted")
+    assert.deepEqual(plain(await b.recordsToShare(own, own.vault)), plain(own), "same key: as it is")
+    assert.deepEqual(plain(await b.recordsToShare(own, undefined)), plain(own), "no key in the file yet: as it is")
+    delete b.local.vaultKey
+    await assert.rejects(b.recordsToShare(own, fileVault), /enter this profile's encryption key first/)
 })

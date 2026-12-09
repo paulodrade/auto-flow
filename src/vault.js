@@ -36,6 +36,8 @@ const CHECK_TEXT = "auto-flow-vault"
 const VAULT_KEY = "vaultKey"
 const KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 const KEY_LENGTH = 8
+// The same text as the local app's refusal (native/host.mjs).
+const VAULT_MISMATCH = "This profile's key doesn't match the shared flows' key"
 
 // A new random key: KEY_LENGTH symbols of KEY_ALPHABET. Rejection sampling keeps every symbol equally
 // likely for any alphabet size (with 32 symbols no byte is ever rejected).
@@ -130,13 +132,20 @@ function keyEntry(vault, raw, code) {
 
 // A vault with a freshly generated key, its entry saved in this profile first, then the vault
 // written with save. Key first: the pages never see a vault this profile has no key for (which
-// would read as locked); a key whose vault never got written is just ignored and replaced.
+// would read as locked). When the write fails (e.g. the local app refuses another vault), the key
+// this profile had before is put back, so a failed attempt never costs it the key it holds.
 /** @param {(patch: RecordsPatch) => Promise<void>} save @param {number} [iterations] */
 async function newVault(save, iterations) {
     const code = generateKey()
     const {vault, raw} = await createVault(code, iterations)
+    const before = (await chrome.storage.local.get(VAULT_KEY))[VAULT_KEY]
     await chrome.storage.local.set({[VAULT_KEY]: keyEntry(vault, raw, code)})
-    await save({vault})
+    try {
+        await save({vault})
+    } catch (err) {
+        await (before ? chrome.storage.local.set({[VAULT_KEY]: before}) : chrome.storage.local.remove(VAULT_KEY))
+        throw err
+    }
     return vault
 }
 
@@ -222,22 +231,44 @@ async function openRecords(data, key, strict = false) {
 //   (refused while locked). With no vault yet, one is created first with a generated key
 //   (newVault), under the vault lock and only after reading the records again, so a vault another
 //   profile just synced in is used instead of making a second one.
-// readRecords: the saved records, read fresh. save: writes a patch as it is (no guard), for the new
-// vault.
-/** @param {RecordsPatch} patch @param {() => Promise<Records>} readRecords @param {(patch: RecordsPatch) => Promise<void>} save @returns {Promise<RecordsPatch>} */
-async function sealForWrite(patch, readRecords, save) {
+// - A saved vault is never replaced by another one, unless replaceVault ("Generate a new key").
+// readRecords: the saved records, read fresh; forVault asks for a read that may decide the vault, which
+// throws rather than read a store the write won't go to (store.js readFrom). save: writes a patch as
+// it is (no guard), for the new vault.
+/** @param {RecordsPatch} patch @param {(forVault?: boolean) => Promise<Records>} readRecords @param {(patch: RecordsPatch) => Promise<void>} save @param {boolean} [replaceVault] @returns {Promise<RecordsPatch>} */
+async function sealForWrite(patch, readRecords, save, replaceVault = false) {
     if (!("flows" in patch || "autos" in patch || "vault" in patch)) return patch
-    const current = await readRecords()
+    const current = await readRecords("vault" in patch || hasPlainValues(patch))
+    const otherVault = "vault" in patch && !!current.vault && patch.vault?.salt !== current.vault.salt
     if (current.vault && !await vaultKeyFor(current.vault)) {
-        if ("vault" in patch && patch.vault?.salt !== current.vault.salt || !keepsLockedFlows(current, patch))
+        if (otherVault || !keepsLockedFlows(current, patch))
             throw new Error("This profile is locked: flows that fill values can't be changed or removed here")
     }
+    if (otherVault && !replaceVault) throw new Error(VAULT_MISMATCH)
     if (!hasPlainValues(patch)) return patch
     const vault = patch.vault || current.vault
-        || await withVaultLock(async () => (await readRecords()).vault || newVault(save))
+        || await withVaultLock(async () => (await readRecords(true)).vault || newVault(save))
     const key = await vaultKeyFor(vault)
     if (!key) throw new Error("This profile is locked: enter the encryption key to save values")
     return {...patch, ...await sealRecords(patch, key)}
+}
+
+// What this profile sends the shared file the first time it shares (store.js readFrom): its own
+// records, made fit for the file's key (fileVault). Same vault, or none in the file yet: as they are.
+// Otherwise its values sealed with its own key are decrypted and its vault left out, so the file
+// keeps one key; the plain values are encrypted by the next profile holding the file's key that
+// opens (lib/vault.ts). This one-time merge may add plain values even while this profile is locked
+// for the file's key: they are its own data, and only the merge's add-only union writes them.
+// Throws when a value can't be decrypted with this profile's key (it is locked for its own vault).
+/** @param {Records} own @param {Vault | undefined} fileVault @returns {Promise<Records>} */
+async function recordsToShare(own, fileVault) {
+    if (!fileVault || own.vault?.salt === fileVault.salt) return own
+    const {vault, ...rest} = own
+    try {
+        return await openRecords(rest, await vaultKeyFor(vault), true)
+    } catch {
+        throw new Error("Can't share this profile's flows: enter this profile's encryption key first, so its values can join the shared ones")
+    }
 }
 
 // Whether every flow of current with a fill step is still there, unchanged, once patch is written.
@@ -277,5 +308,5 @@ async function openRunSteps(data, pageUrl) {
 
 Object.assign(globalThis, {
     generateKey, parseKey, formatKey, newVault, isSealed, createVault, unlockVault, keyEntry, aesKey, vaultKeyFor, hasPlainValues,
-    sealRecords, openRecords, sealForWrite, isLockedFlow, openRunSteps,
+    sealRecords, openRecords, sealForWrite, isLockedFlow, openRunSteps, recordsToShare,
 })

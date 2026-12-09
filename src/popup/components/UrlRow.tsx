@@ -2,6 +2,7 @@
 import {ActionIcon, Box, Group, Paper, Text} from "@mantine/core"
 import {IconChevronRight, IconTrash} from "@tabler/icons-react"
 import SiteTitle from "./SiteTitle.tsx"
+import LockedButton from "./LockedButton.tsx"
 import {ICON, SPACE} from "../theme.ts"
 import {plural} from "../lib/text.ts"
 
@@ -31,11 +32,11 @@ export default function UrlRow({url, label, count, onOpen, onDelete, locked = fa
                     <Text size="sm" c="dimmed" className="nowrap">
                         {count} {plural(count, "flow")}
                     </Text>
-                    {onDelete &&
-                    <ActionIcon color="danger" aria-label="Delete URL" disabled={locked} onClick={onDelete}
-                                title={locked ? "Locked: it has flows that fill values. Enter the encryption key to delete it." : "Delete URL"}>
-                        <IconTrash size={ICON.md}/>
-                    </ActionIcon>}
+                    {onDelete && (locked
+                        ? <LockedButton label="Locked: enter the encryption key to delete this page's flows"/>
+                        : <ActionIcon color="danger" aria-label="Delete URL" title="Delete URL" onClick={onDelete}>
+                            <IconTrash size={ICON.md}/>
+                        </ActionIcon>)}
                     <IconChevronRight size={ICON.lg} className="chevron"/>
                 </Group>
             </Group>

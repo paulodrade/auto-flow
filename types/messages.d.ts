@@ -22,5 +22,5 @@ type AutorunReply = { steps: RunStep[]; maxAttempts?: number; settings?: Partial
 type StoreReply<T> = { data: T } | { error: string }
 
 /** Extension -> native host (com.autoflow.rules), see native/host.mjs. */
-type HostRequest = { op: "ping" } | { op: "get" } | { op: "set"; data: RecordsPatch } | { op: "merge"; data: Records }
+type HostRequest = { op: "ping" } | { op: "get" } | { op: "set"; data: RecordsPatch; replaceVault?: boolean } | { op: "merge"; data: Records }
 type HostReply = { ok: true; data: Records | { version: 1 }; exists?: boolean } | { ok: false; error: string }

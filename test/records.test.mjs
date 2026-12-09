@@ -136,7 +136,11 @@ function loadStore(host, sync, {syncFails = false, local = {}} = {}) {
                 get: async () => { if (syncFails) throw new Error("sync down"); return {...sync} },
                 set: async o => { if (syncFails) throw new Error("sync down"); Object.assign(sync, o) },
             },
-            local: {get: async () => ({...local}), set: async o => Object.assign(local, o)},
+            local: {
+                get: async key => key == null ? {...local} : Object.fromEntries([].concat(key).filter(k => k in local).map(k => [k, local[k]])),
+                set: async o => Object.assign(local, o),
+                remove: async key => { for (const k of [].concat(key)) delete local[k] },
+            },
         },
     }}
     ctx.globalThis = ctx
@@ -158,10 +162,10 @@ const host = async (_, m) => {
 const local = {}
 let s = loadStore(host, {autos: {a: [1]}, disabled: {}}, {local})
 assert.deepEqual(plain(await s.get("autos")), {autos: {a: [1]}})
-assert.deepEqual(calls, ["merge"], "first contact merges this profile's records")
+assert.deepEqual(calls, ["get", "merge"], "first contact reads the file's key, then merges this profile's records")
 assert.equal(local.migratedToShared, true)
 await s.get()
-assert.deepEqual(calls, ["merge", "get"], "only once per profile")
+assert.deepEqual(calls, ["get", "merge", "get"], "only once per profile")
 await s.set({maxAttempts: {x: 2}})
 assert.deepEqual(plain(await s.get(["maxAttempts", "nope"])), {maxAttempts: {x: 2}})
 
@@ -192,7 +196,7 @@ calls.length = 0
 loadStore.chrome.runtime.sendNativeMessage = async (h, m) => m.op === "ping" ? {ok: true, data: {version: 1}} : host(h, m)
 assert.deepEqual(plain(await s.ping()), {ok: true, data: {version: 1}})
 assert.deepEqual(plain(await s.get("autos")), {autos: {d: [4]}})
-assert.deepEqual(calls, ["merge"], "the first call after the grant merges this profile's records")
+assert.deepEqual(calls, ["get", "merge"], "the first call after the grant merges this profile's records")
 assert.equal(later.migratedToShared, true)
 // Sharing on (permission granted, host answered before) and the host fails a write: the error
 // reaches the caller and nothing lands in this profile's storage, which the next read wouldn't show.
@@ -206,4 +210,77 @@ assert.deepEqual(plain(await s.get()), {autos: {e: [5]}}, "reads still fall back
 s = loadStore(undefined, shared, {local: {migratedToShared: true}})
 await s.set({maxAttempts: {y: 1}})
 assert.deepEqual(shared.maxAttempts, {y: 1})
+
+// The incident: sharing wanted (permission granted), the host didn't answer the read, and a value is
+// saved (the recorder, autosave) with no vault in this profile's storage. No vault is created from
+// that read: the shared file may hold one, and this profile's key must stay as it is.
+const fillStep = {action: "fill", selector: "#u", value: "secret", delay: 0}
+for (const marked of [false, true]) {
+    const own = {flows: {"https://a.com": {r: {created: 1, steps: []}}}}
+    const keyBefore = {salt: "older", key: "AAAA", code: "ABCDEFGH"}
+    const loc = {vaultKey: keyBefore, ...(marked ? {migratedToShared: true} : {})}
+    s = loadStore(failing, own, {local: loc})
+    assert.deepEqual(plain(await s.get()), own, "reads for display still fall back")
+    await assert.rejects(s.set({flows: {"https://a.com": {r: {created: 1, steps: [fillStep]}}}}), /Shared storage unavailable/)
+    await assert.rejects(s.readForVault(), /Shared storage unavailable/)
+    assert.equal(own.vault, undefined, "no vault written to this profile's storage")
+    assert.equal(loc.vaultKey, keyBefore, "this profile's key untouched")
+}
+// Without the permission, this profile's storage is the only store: the key is made there as before.
+{
+    const own = {}, loc = {}
+    s = loadStore(undefined, own, {local: loc})
+    await s.set({flows: {"https://a.com": {r: {created: 1, steps: [fillStep]}}}})
+    assert.equal(own.vault.salt, loc.vaultKey.salt)
+    assert.match(own.flows["https://a.com"].r.steps[0].value, /^enc:v1:/)
+}
+
+// First sharing from a profile whose values are sealed with its own key, while the file has another
+// key: they are sent decrypted and without this profile's vault, so the file keeps one key.
+{
+    const own = {}, loc = {}
+    s = loadStore(undefined, own, {local: loc})
+    await s.set({flows: {"https://b.com": {r: {created: 1, steps: [fillStep]}}}}) // B's own key, in its storage
+    const ownVault = own.vault
+    assert.match(own.flows["https://b.com"].r.steps[0].value, /^enc:v1:/)
+    const fileVault = {v: 1, salt: "file-salt", iterations: 1000, check: "enc:v1:x:y"}
+    let sent = null
+    file = {vault: fileVault, flows: {"https://a.com": {f: {created: 2, steps: [click("#a")]}}}}
+    loadStore.chrome.runtime.sendNativeMessage = async (_, m) => {
+        if (m.op === "merge") sent = m.data
+        return host(_, m)
+    }
+    const read = plain(await s.get())
+    assert.equal(sent.vault, undefined, "this profile's vault is left out")
+    assert.equal(sent.flows["https://b.com"].r.steps[0].value, "secret", "its values go decrypted")
+    assert.equal(read.vault.salt, "file-salt", "the file keeps its key")
+    assert.equal(loc.migratedToShared, true)
+    assert.equal(own.vault, ownVault, "this profile's storage is left as it was")
+}
+// Same, but this profile can't decrypt its own values (its key is gone): no merge, an error for
+// Settings, and reads fall back until the key is entered.
+{
+    const own = {}, loc = {}
+    s = loadStore(undefined, own, {local: loc})
+    await s.set({flows: {"https://b.com": {r: {created: 1, steps: [fillStep]}}}})
+    delete loc.vaultKey
+    file = {vault: {v: 1, salt: "file-salt", iterations: 1000, check: "enc:v1:x:y"}}
+    calls.length = 0
+    loadStore.chrome.runtime.sendNativeMessage = host
+    assert.equal(plain(await s.get()).vault.salt, own.vault.salt, "this profile's records, from its storage")
+    assert.deepEqual(calls, ["get"], "nothing merged")
+    assert.match(loc.sharingError, /enter this profile's encryption key first/)
+    assert.equal(loc.migratedToShared, undefined)
+    assert.equal(file.flows, undefined)
+}
+
+// The local app refuses the new vault (another profile made one meanwhile): the key this profile had
+// before is put back.
+{
+    const own = {}, keyBefore = {salt: "older", key: "AAAA", code: "ABCDEFGH"}, loc = {vaultKey: keyBefore, migratedToShared: true}
+    file = {}
+    s = loadStore(async (_, m) => m.op === "set" && m.data.vault ? {ok: false, error: "This profile's key doesn't match the shared flows' key"} : host(_, m), own, {local: loc})
+    await assert.rejects(s.set({flows: {"https://a.com": {r: {created: 1, steps: [fillStep]}}}}), /doesn't match the shared flows' key/)
+    assert.equal(loc.vaultKey, keyBefore)
+}
 console.log("records + store checks PASS")

@@ -57,13 +57,25 @@ host.stdin.write(frame({op: "merge", data: multi}))
 // A profile still on the old shape merged after that: its steps land in flow "0", not beside it.
 host.stdin.write(frame({op: "merge", data: {autos: {"https://example.com/login": ["#late"]}}}))
 host.stdin.write(frame({op: "nope"}))
+// One encryption key per file: a set or merge carrying another vault is refused, the file unchanged;
+// only "Generate a new key" (set with replaceVault) replaces it.
+const vaultA = {v: 1, salt: "salt-A", iterations: 1000, check: "enc:v1:a:a"}
+const vaultB = {v: 1, salt: "salt-B", iterations: 1000, check: "enc:v1:b:b"}
+const sealedB = {flows: {"https://k.example/": {k: {created: 5, steps: [{action: "fill", selector: "#k", value: "enc:v1:bb:bb", delay: 0}]}}}}
+host.stdin.write(frame({op: "set", data: {vault: vaultA}}))              // no vault yet: taken
+host.stdin.write(frame({op: "set", data: {vault: vaultB}}))              // another: refused
+host.stdin.write(frame({op: "merge", data: {...sealedB, vault: vaultB}})) // another, by merge: refused
+host.stdin.write(frame({op: "merge", data: {vault: vaultB}, replaceVault: true})) // merge never replaces
+host.stdin.write(frame({op: "set", data: {vault: vaultA, maxAttempts: {"https://k.example": 2}}})) // the same: fine
+host.stdin.write(frame({op: "merge", data: {vault: vaultA, autos: {}}}))  // the same, by merge: fine
+host.stdin.write(frame({op: "set", data: {vault: vaultB}, replaceVault: true})) // Generate a new key
 host.stdin.end()
 
 const code = await new Promise(resolve => host.on("close", resolve))
 try {
     for (const r of replies) console.log(JSON.stringify(r))
     assert.equal(code, 0, "host exits cleanly when stdin closes")
-    assert.equal(replies.length, 10)
+    assert.equal(replies.length, 17)
     assert.deepEqual(replies.shift(), {ok: true, data: {version: 1}}, "ping answers")
     assert.deepEqual(replies[0], {ok: true, exists: false, data: {}})
     assert.deepEqual(replies[1], {ok: true, data: {autos: rule}})
@@ -91,8 +103,18 @@ try {
     assert.deepEqual(final.flows["https://example.com/login"]["0"].steps.at(-1), "#late", "an old record merged late joins flow 0")
     assert.deepEqual(Object.keys(final.flows["https://example.com/login"]).sort(), ["0", "f2"])
     assert.equal(replies[8].ok, false)
+    const mismatch = {ok: false, error: "This profile's key doesn't match the shared flows' key"}
+    assert.deepEqual(replies[9].data.vault, vaultA, "a file without a vault takes one")
+    assert.deepEqual(replies[10], mismatch, "set with another vault refused")
+    assert.deepEqual(replies[11], mismatch, "merge with another vault refused")
+    assert.deepEqual(replies[12], mismatch, "replaceVault doesn't apply to merge")
+    assert.deepEqual(replies[13].data.vault, vaultA)
+    assert.equal(replies[13].data.flows["https://k.example/"], undefined, "the refused merge added nothing")
+    assert.deepEqual(replies[14].data.vault, vaultA, "same vault by merge: accepted")
+    assert.deepEqual(replies[15].data.vault, vaultB, "replaceVault on set replaces it")
+    const final2 = replies[15].data
     const onDisk = JSON.parse(fs.readFileSync(path.join(home, ".config/auto-flow/rules.json"), "utf8"))
-    assert.deepEqual(onDisk, final)
+    assert.deepEqual(onDisk, final2)
     assert.deepEqual(fs.readdirSync(path.join(home, ".config/auto-flow")), ["rules.json"], "no temp file left behind")
     console.log("PASS")
 } finally {

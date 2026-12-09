@@ -3,6 +3,7 @@ import type {MouseEvent, ReactNode} from "react"
 import {ActionIcon, Box, Group, NumberInput, Stack, Switch, Text, TextInput, Tooltip, UnstyledButton} from "@mantine/core"
 import {IconChevronRight, IconLock, IconPlayerPlayFilled, IconPlayerRecordFilled, IconPlus, IconTrash} from "@tabler/icons-react"
 import SiteTitle from "../SiteTitle.tsx"
+import LockedButton from "../LockedButton.tsx"
 import {plural} from "../../lib/text.ts"
 import {settings} from "../../lib/settings.ts"
 import {sitePattern} from "../../lib/records.ts"
@@ -26,6 +27,8 @@ interface FlowHeaderProps {
     playing: boolean
     /** Record is offered: it needs the page under the popup. */
     canRecord: boolean
+    /** Record would be offered but the profile is locked: a lock takes its place. */
+    recordLocked: boolean
     /** Fills values this profile can't decrypt: a lock says why everything is off. */
     locked: boolean
     onPlay: () => void
@@ -36,7 +39,7 @@ interface FlowHeaderProps {
 
 /** [grip] | chevron | Auto-run switch | name (+ URL), then the step count and the card's actions:
  * Play and Delete while closed; max attempts, Add step and Record while open. */
-export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, showUrl, canPlay, playing, canRecord, locked, onPlay, onDelete, onAddStep, onRecord}: FlowHeaderProps) {
+export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, showUrl, canPlay, playing, canRecord, recordLocked, locked, onPlay, onDelete, onAddStep, onRecord}: FlowHeaderProps) {
     const {name, setName, nameToSave, enabled, setEnabled, attempts, setAttempts, attemptsChanged, setAttemptsChanged, origin, rows, touch, flush, warn} = editor
     // The header area itself opens and closes the card; its controls keep their own clicks.
     function onHeaderClick(e: MouseEvent) {
@@ -109,11 +112,13 @@ export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, s
                                 <IconPlayerPlayFilled size={ICON.lg}/>
                             </ActionIcon>
                         </Tooltip>}
-                    <Tooltip label="Delete flow">
-                        <ActionIcon {...CARD_ACTION} color="danger" aria-label="Delete flow" onClick={onDelete}>
-                            <IconTrash size={ICON.lg}/>
-                        </ActionIcon>
-                    </Tooltip>
+                    {locked
+                        ? <LockedButton label="Locked: enter the encryption key to delete this flow" size={CARD_ACTION.size} iconSize={ICON.lg}/>
+                        : <Tooltip label="Delete flow">
+                            <ActionIcon {...CARD_ACTION} color="danger" aria-label="Delete flow" onClick={onDelete}>
+                                <IconTrash size={ICON.lg}/>
+                            </ActionIcon>
+                        </Tooltip>}
                 </Group>
                 : <Group gap="md" wrap="nowrap">
                 {stepCount}
@@ -145,6 +150,9 @@ export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, s
                             <IconPlayerRecordFilled size={ICON.lg}/>
                         </ActionIcon>
                     </Tooltip>}
+                {recordLocked &&
+                    <LockedButton label="Locked: enter the encryption key to record (recordings save fill values)"
+                                  size={CARD_ACTION.size} iconSize={ICON.lg}/>}
             </Group>}
         </Group>
     )

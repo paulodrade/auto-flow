@@ -3,6 +3,7 @@ import type {ReactNode} from "react"
 import {Button, Group, Loader, Stack, Text} from "@mantine/core"
 import {IconEraser, IconPlayerPlayFilled, IconPlus} from "@tabler/icons-react"
 import SiteTitle from "../SiteTitle.tsx"
+import LockedButton from "../LockedButton.tsx"
 import {plural} from "../../lib/text.ts"
 import {ICON} from "../../theme.ts"
 
@@ -38,11 +39,11 @@ export default function UrlBar({url, tabUrl, count, playingAll, canAdd, onClearA
             </Stack>
             <Group gap={8} wrap="nowrap">
                 {/* Clear all and Play All Flows only show when there is a flow to act on. */}
-                {count > 0 &&
-                <Button variant="subtle" color="danger" leftSection={<IconEraser size={ICON.md}/>} onClick={onClearAll} disabled={locked}
-                        title={locked ? "Locked: flows that fill values can't be removed until you enter the encryption key" : undefined}>
-                    Clear all
-                </Button>}
+                {count > 0 && (locked
+                    ? <LockedButton label="Locked: enter the encryption key to delete this page's flows">Clear all</LockedButton>
+                    : <Button variant="subtle" color="danger" leftSection={<IconEraser size={ICON.md}/>} onClick={onClearAll}>
+                        Clear all
+                    </Button>)}
                 {tabUrl && count > 1 &&
                     <Button variant="outline" onClick={onPlayAll}
                             leftSection={playingAll ? <Loader size={ICON.md} color="currentColor"/> : <IconPlayerPlayFilled size={ICON.md}/>}

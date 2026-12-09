@@ -40,8 +40,10 @@ export default function StepRow({row, dragProps, gripProps, canPick, canFill, on
                     <div className="drag" title="Drag to reorder" {...gripProps} aria-label="Move step (Alt+Arrow Up or Down)">
                         <IconGripVertical size={ICON.lg}/>
                     </div>}
+            {/* A native option can't hold the lock icon or open the key dialog: its text and the select's tooltip say why. */}
             <NativeSelect label="Action" w={90} value={row.action}
-                          data={[{value: "click", label: "Click"}, {value: "fill", label: "Fill", disabled: !canFill && !fill}]}
+                          title={!canFill && !fill ? "Locked: enter the encryption key to fill values" : undefined}
+                          data={[{value: "click", label: "Click"}, {value: "fill", label: !canFill && !fill ? "Fill (locked)" : "Fill", disabled: !canFill && !fill}]}
                           onChange={e => onChange({action: e.currentTarget.value as StepAction}, true)}/>
             </Group>
             <TextInput data-field="selector" label="CSS selector" flex={1} miw={0}

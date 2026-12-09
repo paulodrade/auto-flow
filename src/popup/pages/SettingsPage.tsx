@@ -37,6 +37,11 @@ export default function SettingsPage({onBack}: {onBack: () => void}) {
     })
 
     useEffect(() => { chrome.permissions.contains({permissions: ["nativeMessaging"]}).then(setGranted) }, [])
+    // Why this profile's flows couldn't join the shared ones (store.js), read again after each check.
+    const [shareError, setShareError] = useState<string | null>(null)
+    useEffect(() => {
+        chrome.storage.local.get<LocalStorage>("sharingError").then(local => setShareError(granted ? local.sharingError ?? null : null))
+    }, [granted, status, vault])
 
     const errors = Object.fromEntries(FIELDS.map(([key, , , min]) => {
         const v = values[key]
@@ -85,7 +90,10 @@ export default function SettingsPage({onBack}: {onBack: () => void}) {
                 {vault?.status === "none" && <>
                     <Text size="sm">No key yet. One is created the first time a flow saves a value.</Text>
                     <Group gap="sm">
-                        <Button leftSection={<IconKey size={ICON.md}/>} onClick={() => createKeyNow()}>Create key now</Button>
+                        <Button leftSection={<IconKey size={ICON.md}/>} onClick={() => {
+                            setKeyError(null)
+                            createKeyNow().catch(err => setKeyError("Couldn't create the key: " + (err as Error).message))
+                        }}>Create key now</Button>
                     </Group>
                 </>}
                 {vault?.status === "locked" && <>
@@ -130,6 +138,7 @@ export default function SettingsPage({onBack}: {onBack: () => void}) {
                     <Button size="xs" variant="default" leftSection={<IconRefresh size={ICON.sm}/>} loading={status === null}
                             onClick={check}>Test again</Button>
                 </Group>
+                {shareError && <Text c="red" size="sm">{shareError}</Text>}
                 <Text size="sm">
                     The local app is installed separately. See the installation details on <Anchor href={HOST_REPO_URL} target="_blank">GitHub</Anchor>.
                 </Text>

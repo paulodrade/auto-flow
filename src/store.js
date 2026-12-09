@@ -1,8 +1,8 @@
 // @ts-check
 // Storage shared by every Chrome profile on this machine. The records live in a
 // JSON file kept by a native messaging host (native/host.mjs); when the host is
-// not installed, this uses chrome.storage.sync as before. Reads also fall back to it
-// when the host fails; writes don't once this profile shares through the host (see write).
+// not installed, this uses chrome.storage.sync as before. Reads for display also fall back to it
+// when the host fails; writes and vault decisions don't (see readFrom and write).
 // Extension pages and the service worker talk to the host directly. Content
 // scripts can't use native messaging, so they ask the service worker instead.
 // A read that fails everywhere rejects: it never resolves to "no records", so
@@ -35,50 +35,104 @@ globalThis.store = globalThis.store || (() => {
         return reply
     }
 
+    // Sharing is on: the permission is granted and this profile already folded its records into the
+    // shared file. From then on the host is the only place records are written.
+    const sharingOn = async () => typeof chrome.runtime.sendNativeMessage === "function"
+        && !!(await chrome.storage.local.get("migratedToShared")).migratedToShared
+
     // Each profile folds its own chrome.storage.sync records into the shared file
     // once, the first time the host answers, then marks itself in storage.local.
     // The host's merge only adds (see mergeRecords in src/records-data.js), so profiles with
     // different records all end up in the file. storage.sync is never cleared: it
     // stays the fallback and an extra copy.
-    async function readAll() {
+    // The file keeps one encryption key: when this profile's values are sealed with another key than
+    // the file's, they are sent decrypted and without this profile's vault (recordsToShare in
+    // vault.js); a profile holding the file's key encrypts them the next time it opens (lib/vault.ts).
+    // A profile that can't decrypt its own values doesn't merge: the error is kept in "sharingError"
+    // for Settings, and the merge is tried again on the next read.
+    // strict: "write" throws instead of falling back once sharing is on (the write would be refused
+    // anyway); "vault" also throws while the permission is granted but the host didn't answer, so a
+    // vault is never created or chosen from this profile's storage when the shared file may hold one.
+    // Reads for display (no strict) still fall back.
+    /** @param {"write" | "vault"} [strict] @returns {Promise<{data: Records, shared: boolean}>} */
+    async function readFrom(strict) {
         try {
             const {migratedToShared} = await chrome.storage.local.get("migratedToShared")
-            if (migratedToShared) return (await call({op: "get"})).data
-            const merged = (await call({op: "merge", data: await chrome.storage.sync.get()})).data
+            if (migratedToShared) return {data: (await call({op: "get"})).data, shared: true}
+            const file = (await call({op: "get"})).data
+            let own
+            try {
+                own = await globalThis.recordsToShare(await chrome.storage.sync.get(), file.vault)
+            } catch (err) {
+                await chrome.storage.local.set({sharingError: String(/** @type {Error} */ (err)?.message || err)})
+                throw err
+            }
+            const merged = (await call({op: "merge", data: own})).data
             await chrome.storage.local.set({migratedToShared: true})
-            return merged
+            await chrome.storage.local.remove("sharingError")
+            return {data: merged, shared: true}
         } catch (err) {
+            const granted = typeof chrome.runtime.sendNativeMessage === "function"
+            if (strict === "vault" && granted || strict && await sharingOn())
+                throw new Error("Shared storage unavailable: " + (/** @type {Error} */ (err)?.message || err))
             console.warn("Auto Flow: shared storage unavailable, using this profile's storage", err)
-            return chrome.storage.sync.get()
+            return {data: await chrome.storage.sync.get(), shared: false}
         }
     }
+    const readAll = async () => (await readFrom()).data
 
     // sealForWrite (vault.js, loaded before any write in the worker and the extension pages)
     // encrypts plain values (creating the vault the first time), and refuses while locked a write
-    // that would store a plain value or change a flow that fills values.
-    /** @param {RecordsPatch} obj */
-    async function write(obj) {
-        await writeAsIs(await sealForWrite(obj, readAll, writeAsIs))
+    // that would store a plain value or change a flow that fills values, or one that would put
+    // another vault in place of the saved one (unless replaceVault: "Generate a new key").
+    // Every read it makes and the write itself use one store: a vault read from this profile's
+    // storage is never written to the shared file, or the other way around.
+    /** @param {RecordsPatch} obj @param {boolean} [replaceVault] */
+    async function write(obj, replaceVault = false) {
+        /** @type {boolean | undefined} */
+        let shared
+        /** @param {boolean} [forVault] */
+        const read = async forVault => {
+            const r = await readFrom(forVault ? "vault" : "write")
+            if (shared !== undefined && shared !== r.shared) throw new Error("Shared storage changed during the save; try again")
+            shared = r.shared
+            return r.data
+        }
+        /** @param {RecordsPatch} patch */
+        const save = patch => writeTo(patch, shared, replaceVault)
+        await save(await sealForWrite(obj, read, save, replaceVault))
     }
 
-    /** @param {RecordsPatch} obj */
-    async function writeAsIs(obj) {
+    // shared: where the write's reads came from (undefined: it read nothing), so it lands there too.
+    /** @param {RecordsPatch} obj @param {boolean | undefined} shared @param {boolean} replaceVault */
+    async function writeTo(obj, shared, replaceVault) {
+        if (shared === false) {
+            if (await sharingOn()) throw new Error("Shared storage unavailable")
+            return chrome.storage.sync.set(obj)
+        }
         try {
-            await call({op: "set", data: obj})
+            await call(replaceVault ? {op: "set", data: obj, replaceVault} : {op: "set", data: obj})
         } catch (err) {
             // Sharing is on (the permission is granted and the host answered before): a write the
             // host missed must not land in this profile's storage instead, since the next read
             // comes from the host again and the edit would look saved, then vanish. The caller
-            // reports the error. Without sharing, this profile's storage is the normal place.
-            if (typeof chrome.runtime.sendNativeMessage === "function" && (await chrome.storage.local.get("migratedToShared")).migratedToShared)
-                throw new Error("Shared storage unavailable: " + (/** @type {Error} */ (err)?.message || err))
+            // reports the error. The host refusing the write (another vault) is never retried here.
+            // Without sharing, this profile's storage is the normal place.
+            if (shared || await sharingOn()) throw new Error("Shared storage unavailable: " + (/** @type {Error} */ (err)?.message || err))
             console.warn("Auto Flow: shared storage unavailable, using this profile's storage", err)
             await chrome.storage.sync.set(obj)
         }
     }
 
     // ping: the Settings and About pages' check that the host answers; touches no records.
-    if (extensionPage) return {get: async keys => pick(await readAll(), keys), set: write, ping: () => call({op: "ping"})}
+    // readForVault: the records from the store writes go to, or throws (see readFrom), for the pages'
+    // own vault decisions (creating the key, encrypting plain values).
+    if (extensionPage) return {
+        get: async keys => pick(await readAll(), keys),
+        set: (obj, options) => write(obj, !!options?.replaceVault),
+        readForVault: async () => (await readFrom("vault")).data,
+        ping: () => call({op: "ping"}),
+    }
 
     // Content script: the service worker answers {data} or {error}. No answer at all
     // means a service worker without the handler, so read this profile's storage directly.

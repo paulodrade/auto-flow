@@ -39,15 +39,29 @@ export async function refreshVault() {
     const entry = local[VAULT_KEY]
     const status: VaultStatus = !data.vault ? "none" : entry?.salt === data.vault.salt ? "unlocked" : "locked"
     set({status, code: status === "unlocked" ? entry!.code ?? null : null, prompted: !!local[PROMPT_KEY]})
-    // Values saved before any key existed (an older version, or the local app's file) don't wait for
-    // the next save to get encrypted.
+    // Values saved before any key existed (an older version, or the local app's file), or added plain
+    // by another profile's first merge into the shared file (recordsToShare in vault.js), don't wait
+    // for the next save to get encrypted. Both read again from the store the write goes to: with
+    // sharing on and the local app not answering, nothing is created or written (store.js readFrom).
     // Once per page: a failed write must not retry in a loop.
-    if (status === "none" && !writing && !autoCreated && hasPlainValues(data)) {
+    if (writing || !hasPlainValues(data)) return
+    if (status === "none" && !autoCreated) {
         autoCreated = true
         await createKeyNow()
+    } else if (status === "unlocked" && !autoSealed) {
+        autoSealed = true
+        await sealPlainValues()
     }
 }
 let autoCreated = false
+let autoSealed = false
+
+/** Encrypts the plain values still in the records with this profile's key, if it holds the saved vault's. */
+async function sealPlainValues() {
+    const data = await store.readForVault!()
+    const key = await vaultKeyFor(data.vault)
+    if (key && hasPlainValues(data)) await store.set(await sealRecords(data, key))
+}
 
 // While this page writes a new vault and then its key, the records briefly hold a vault this
 // profile has no key for: reading then would show "locked" for a moment (and reload the flows,
@@ -128,7 +142,9 @@ export async function dismissKeyPrompt() {
 /** Creates the key now (Settings' Create key, or values still stored plain): every plain value is
  * encrypted with it. Does nothing when a vault already exists, e.g. one another profile made. */
 export const createKeyNow = () => whileWriting(async () => {
-    const data = await store.get()
+    // Read from the store the vault will be written to: never decided from this profile's storage
+    // while the shared file (which may hold a key already) doesn't answer.
+    const data = await store.readForVault!()
     if (data.vault) return
     const code = generateKey()
     const {vault, raw} = await createVault(code)
@@ -140,7 +156,7 @@ export const createKeyNow = () => whileWriting(async () => {
  * the new one. Refused when one can't be decrypted, so no value is lost. Other profiles read as
  * locked until the new key is entered there. */
 export const newKey = () => whileWriting(async () => {
-    const data = await store.get()
+    const data = await store.readForVault!()
     const key = await vaultKeyFor(data.vault)
     if (!key) throw new Error("Enter the encryption key first")
     const opened = await openRecords(data, key, true)
@@ -148,6 +164,6 @@ export const newKey = () => whileWriting(async () => {
     const {vault, raw} = await createVault(code)
     // Records first, key second: if the write fails, the old key still opens the old values. The
     // moment in between reads as locked; whileWriting hides it from this page.
-    await store.set({...await sealRecords(opened, await aesKey(raw)), vault})
+    await store.set({...await sealRecords(opened, await aesKey(raw)), vault}, {replaceVault: true})
     await chrome.storage.local.set({[VAULT_KEY]: keyEntry(vault, raw, code)})
 })

@@ -18,6 +18,8 @@ function read() {
     }
 }
 
+const VAULT_MISMATCH = "This profile's key doesn't match the shared flows' key"
+
 const isObject = v => v !== null && typeof v === "object" && !Array.isArray(v)
 
 function save(data) {
@@ -35,7 +37,15 @@ function handle(msg) {
     if (msg?.op === "set" || msg?.op === "merge") {
         if (!isObject(msg.data)) throw new Error(msg.op + " needs an object in data")
         const current = read().data
-        return save(msg.op === "set" ? {...current, ...msg.data} : globalThis.mergeRecords(current, msg.data))
+        // The file keeps one encryption key: a write carrying another vault than the file's would leave
+        // every value sealed with the old key unreadable (or the new ones, to the other profiles). Only
+        // "Generate a new key" replaces it (replaceVault, on set; it re-encrypts every value first).
+        // A merge never brings a vault into a file that has one.
+        const otherVault = "vault" in msg.data && isObject(current.vault) && msg.data.vault?.salt !== current.vault.salt
+        if (otherVault && !(msg.op === "set" && msg.replaceVault === true)) throw new Error(VAULT_MISMATCH)
+        if (msg.op === "set") return save({...current, ...msg.data})
+        const {vault, ...extra} = msg.data
+        return save(globalThis.mergeRecords(current, isObject(current.vault) ? extra : msg.data))
     }
     throw new Error("unknown op: " + msg?.op)
 }
