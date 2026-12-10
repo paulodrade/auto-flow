@@ -98,16 +98,18 @@ function autorunPlan(wanted, granted, before) {
     return {matches: wanted.filter(p => granted.includes(p)), release: before.filter(p => !wanted.includes(p))}
 }
 
-/** @returns {Promise<void>} */
-async function syncAutorunNow() {
-    const wanted = autorunSites(await store.get())
+// Reads from the store writes go to, or throws: sites missing from a fallback read (the local app
+// not answering) would look unused, and their access would be given back.
+/** @param {boolean} fresh register again whatever is listed @returns {Promise<void>} */
+async function syncAutorunNow(fresh) {
+    const wanted = autorunSites(await /** @type {() => Promise<Records>} */ (store.readForVault)())
     /** @type {string[]} */
     const granted = []
     for (const p of wanted) if (await chrome.permissions.contains({origins: [p]})) granted.push(p)
     const {autorunSites: before = []} = /** @type {LocalStorage} */ (await chrome.storage.local.get("autorunSites"))
     const {matches, release} = autorunPlan(wanted, granted, before)
     const [current] = await chrome.scripting.getRegisteredContentScripts({ids: [AUTORUN_ID]})
-    if (String(current?.matches) !== String(matches)) {
+    if (fresh || String(current?.matches) !== String(matches)) {
         if (current) await chrome.scripting.unregisterContentScripts({ids: [AUTORUN_ID]})
         if (matches.length) await chrome.scripting.registerContentScripts([{id: AUTORUN_ID, js: AUTORUN_JS, matches, persistAcrossSessions: true}])
     }
@@ -116,8 +118,8 @@ async function syncAutorunNow() {
 }
 // One sync at a time (they read and write the same registration), and errors only logged.
 let syncing = Promise.resolve()
-function syncAutorun() {
-    syncing = syncing.then(syncAutorunNow).catch(err => console.warn("Auto Flow: could not update auto-run", err))
+function syncAutorun(fresh = false) {
+    syncing = syncing.then(() => syncAutorunNow(fresh)).catch(err => console.warn("Auto Flow: could not update auto-run", err))
     return syncing
 }
 // A flow's Auto-run switch asked for its site (PENDING_AUTORUN_KEY in the UI's lib/keys.ts) and the
@@ -136,10 +138,10 @@ async function finishPendingAutorun(added) {
         await store.set(withFlow(data, pending.url, pending.id, on))
     })
 }
-chrome.runtime.onStartup.addListener(syncAutorun)
+chrome.runtime.onStartup.addListener(() => syncAutorun())
 chrome.permissions.onAdded.addListener(added => finishPendingAutorun(added).catch(err => console.warn("Auto Flow: could not turn auto-run on", err)))
-chrome.permissions.onAdded.addListener(syncAutorun)
-chrome.permissions.onRemoved.addListener(syncAutorun)
+chrome.permissions.onAdded.addListener(() => syncAutorun())
+chrome.permissions.onRemoved.addListener(() => syncAutorun())
 // A save in an extension page (Auto-run switched, a flow or URL deleted, an import), or flows that
 // arrived through Chrome sync.
 chrome.storage.onChanged.addListener((changes, area) => { if (area === "sync" && "flows" in changes) syncAutorun() })
@@ -173,9 +175,12 @@ chrome.runtime.onStartup.addListener(() => makeKey(false))
 
 chrome.runtime.onInstalled.addListener(details => {
     if (details.reason === "install" || details.reason === "update") makeKey(details.reason === "install")
-    // Registrations don't survive an update. On an install there is nothing to give back.
-    if (details.reason === "update") releaseAllSites().catch(err => console.warn("Auto Flow: could not release site access", err)).then(syncAutorun)
-    else {
+    // Registrations don't survive an update, and the notice for sites without access shows again
+    // even where "Not now" hid it. On an install there is nothing to give back.
+    if (details.reason === "update") {
+        chrome.storage.local.remove("autorunDismissed")
+        releaseAllSites().catch(err => console.warn("Auto Flow: could not release site access", err)).then(() => syncAutorun(true))
+    } else {
         chrome.storage.local.set({releasedAllSites: true})
         syncAutorun()
     }

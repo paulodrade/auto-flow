@@ -289,6 +289,29 @@ test("the update from all-sites access gives it back once and keeps flows on", a
     assert.deepEqual(plain(wild.removed), [])
 })
 
+test("an update registers auto-run again and brings the access notice back", async () => {
+    const w = loadWorker({granted: ["https://a.com/*"]})
+    w.sync.flows = {"https://a.com/p": {f: {steps: [{action: "click", selector: "#x", value: "", delay: 0}], created: 1}}}
+    w.local.autorunDismissed = ["https://b.com/*"]
+    w.registered.push({id: "autorun", matches: ["https://a.com/*"], stale: true})
+    await w.fire("onInstalled", {reason: "update"})
+    await settle()
+    assert.equal(w.local.autorunDismissed, undefined)
+    assert.equal(w.registered.length, 1)
+    assert.equal(w.registered[0].stale, undefined)
+})
+
+test("an unreadable shared store gives no site's access back", async () => {
+    const w = loadWorker({granted: ["https://a.com/*"]})
+    w.local.migratedToShared = true
+    w.local.autorunSites = ["https://a.com/*"]
+    w.ctx.chrome.runtime.sendNativeMessage = async () => { throw new Error("no host") }
+    await w.fire("onInstalled", {reason: "update"})
+    await settle()
+    assert.deepEqual(plain(w.removed), [])
+    assert.deepEqual(plain(w.local.autorunSites), ["https://a.com/*"])
+})
+
 test("a switch's pending request turns the flow on once Chrome grants the site", async () => {
     const w = loadWorker()
     const off = {steps: [], created: 1, disabled: true}

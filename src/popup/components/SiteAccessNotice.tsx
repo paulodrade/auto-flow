@@ -1,6 +1,6 @@
 // Under the header, in the popup and on the records page: sites whose flows have Auto-run on but that
 // Auto Flow has no access to yet (flows saved before access was per site, imported, or synced from
-// another computer). One click asks for all of them; "Not now" hides it for those sites.
+// another computer). One click asks for all of them; "Not now" hides it for those sites until the next update.
 import {useCallback, useEffect, useState} from "react"
 import {Alert, Button, Group, Text} from "@mantine/core"
 import {IconWorld} from "@tabler/icons-react"
@@ -23,6 +23,8 @@ export default function SiteAccessNotice() {
     useEffect(() => {
         const recheck = () => { check().catch(() => {}) }
         recheck()
+        // The popup opening also has the worker put back a missing auto-run registration.
+        chrome.runtime.sendMessage({type: "autorun-changed"}).catch(() => {})
         // Access granted or removed anywhere, and the worker's sync after a save (its autorunSites).
         const onStorage = (changes: Record<string, unknown>, area: string) => {
             if (area === "local" && "autorunSites" in changes || area === "sync" && "flows" in changes) recheck()
