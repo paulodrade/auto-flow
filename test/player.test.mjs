@@ -43,8 +43,18 @@ test("with onStep, a failed step ends the run with its number and reason", async
     assert.deepEqual(plain(result), {end: "failed", step: 2, reason: 'no element matches "#missing"'})
     assert.deepEqual(ran, [1])
     assert.equal(elements["#b"].clicks, 0)
-    assert.equal(bar.ended, "Auto Flow: step 2 of 3 failed")
+    assert.equal(bar.closed, true)
     assert.equal(ctx.window.__autoFlowPlaying, false)
+})
+
+test("the bar closes at the end with onStep, and stays after the popup's Play", async () => {
+    const played = loadPlayer({"#a": button()})
+    assert.equal(await played.ctx.autoFlowRun(steps.slice(0, 1), {manual: true, settings, onStep() {}}), "done")
+    assert.equal(played.bar.closed, true)
+    const byHand = loadPlayer({"#a": button()})
+    await byHand.ctx.autoFlowRun(steps.slice(0, 1), {manual: true, settings})
+    assert.equal(byHand.bar.closed, undefined)
+    assert.equal(byHand.bar.ended, "Auto Flow: played 1 step")
 })
 
 test("without it, a failed step still waits for the user, and an auto-run still skips it", async () => {

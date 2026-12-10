@@ -346,8 +346,6 @@ if (!globalThis.autoFlowRun) {
                 if (!element && manual) {
                     const message = whyMissing(selector)
                     if (onStep) {
-                        list.fail(i, `Step ${i + 1}: ${message}`)
-                        ending = `Auto Flow: step ${i + 1} of ${steps.length} failed`
                         failed = {end: "failed", step: i + 1, reason: message}
                         break
                     }
@@ -396,8 +394,9 @@ if (!globalThis.autoFlowRun) {
                 window.__autoFlowPlaying = false
                 globalThis.autoFlowStop = null
                 chrome.runtime.sendMessage({type: "play-ended"}).catch(() => {})
-                // Stopped by the user, or the popup opened to fix a step: the bar goes at once.
-                if (stopped || ending === "") bar.close()
+                // Stopped by the user, the popup opened to fix a step, or a caller that gets the
+                // result (onStep): the bar goes at once.
+                if (stopped || ending === "" || onStep) bar.close()
                 else if (ending) bar.done(ending)
                 else bar.done(`Auto Flow: played ${steps.length} ${plural(steps.length, "step")}`)
             }
