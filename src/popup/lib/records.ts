@@ -7,7 +7,7 @@ import "../../records-data.js"
 
 export const {
     store, pageKey, urlMatches, normalize, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows,
-    applyEditor, moveFlow, originOf, importRecords, isRecords, defaultSettings, sitePattern, autorunSites,
+    applyEditor, moveUrl, originOf, importRecords, isRecords, defaultSettings, sitePattern, autorunSites,
 } = globalThis
 
 // Every read-change-write of the records goes through here, one at a time, so two saves
@@ -29,6 +29,9 @@ export function updateRecords(change: (fresh: Records) => RecordsPatch): Promise
     queue = run.catch(() => {})
     return run
 }
+
+/** Once every write asked for so far is done, or failed. */
+export const writesDone = () => queue
 
 /** A delete or clear through updateRecords. On failure report gets the message and nothing was
  * written; the result says whether it was. */

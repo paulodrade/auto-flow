@@ -94,8 +94,8 @@ From `src/match.js`:
 - A flow belongs to one page: its origin + path, without the query (`?…`) or hash (`#…`). Trailing slashes
   are ignored.
 - A flow made in the popup is saved for the open page and runs only on that exact page, so it can't click
-  buttons on unrelated pages of the same site. Its **Runs on** field changes the address (in the popup, to
-  one that still matches the open page).
+  buttons on unrelated pages of the same site. Editing the address
+  at the top (in the popup, to one that still matches the open page) moves every flow saved under it.
 - An address containing `*` is a wildcard. In the path each `*` matches any text, slashes included:
   `https://example.com/app/*` covers every page under `/app/`. In the site it never leaves the host name:
   `https://*.example.com/*` covers every page of `example.com` itself and of its subdomains, and no other

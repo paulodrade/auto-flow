@@ -25,12 +25,10 @@ interface SiteTitleProps {
     url: string
     /** The text shown instead of the whole URL (the popup's other pages show only their path). */
     label?: string
-    /** Offer to open it in a new tab (only for a real URL, not a wildcard). */
-    link?: boolean
 }
 
 /** The URL in bold, cut in the middle when it doesn't fit, with an open-in-a-new-tab button. */
-export default function SiteTitle({url, label = url, link = true}: SiteTitleProps) {
+export default function SiteTitle({url, label = url}: SiteTitleProps) {
     const ref = useRef<HTMLParagraphElement>(null)
     useEffect(() => {
         const observer = new ResizeObserver(() => fitMiddle(ref.current!, label))
@@ -44,11 +42,16 @@ export default function SiteTitle({url, label = url, link = true}: SiteTitleProp
             <Box flex="0 1 auto" miw={0}>
                 <Text ref={ref} className="site-title" fw={700} title={url}>{label}</Text>
             </Box>
-            {link && /^https?:\/\/[^*]+$/.test(url) &&
-                <ActionIcon size="sm" title="Open in a new tab" aria-label="Open in a new tab"
-                            onClick={() => chrome.tabs.create({url})}>
-                    <IconExternalLink size={ICON.md}/>
-                </ActionIcon>}
+            <OpenInTab url={url}/>
         </Group>
     )
+}
+
+/** The button that opens url in a new tab; nothing for a wildcard. */
+export function OpenInTab({url}: {url: string}) {
+    return /^https?:\/\/[^*]+$/.test(url) &&
+        <ActionIcon size="sm" title="Open in a new tab" aria-label="Open in a new tab"
+                    onClick={() => chrome.tabs.create({url})}>
+            <IconExternalLink size={ICON.md}/>
+        </ActionIcon>
 }

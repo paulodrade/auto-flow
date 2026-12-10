@@ -74,40 +74,40 @@ for (const [key, yes, no] of [
     for (const url of no) assert.equal(r.urlMatches(url, key), false, `${key} doesn't run on ${url}`)
 }
 
-// A new address moves the flow: in one patch, same id, name, steps, created and Auto-run state.
+// A new address moves every flow of the old one, in one patch, whole.
 {
     const flow = (name, created, more) => ({name, steps: [click("#" + name)], created, ...more})
     const data = {
         flows: {
-            "https://a.com/x": {m: flow("M", 20, {disabled: true}), "0": flow("Old", 0)},
+            "https://a.com/x": {m: flow("M", 20, {disabled: true}), "0": flow("Old", 0), n: flow("N", 10)},
             "https://*.a.com/*": {"0": flow("Other", 0)},
             "https://b.com": {b: flow("B", 5)},
         },
-        autos: {"https://c.com": ["#legacy"]}, maxAttempts: {"https://b.com": 2},
+        autos: {"https://c.com": ["#legacy"]}, maxAttempts: {"https://b.com": 2, "https://a.com": 4},
     }
+    const x = data.flows["https://a.com/x"], w = data.flows["https://*.a.com/*"]
     const before = JSON.stringify(data)
-    const values = {name: "M", steps: [click("#M")], enabled: false, created: 20, origin: null, maxAttempts: null}
-    const {id, patch} = plain(r.moveFlow(data, {url: "https://a.com/x", id: "m"}, "https://*.a.com/*", values))
-    assert.equal(id, "m")
-    assert.deepEqual(patch.flows["https://*.a.com/*"], {"0": data.flows["https://*.a.com/*"]["0"], m: data.flows["https://a.com/x"].m})
-    assert.deepEqual(Object.keys(patch.flows["https://a.com/x"]), ["0"])
+    const {ids, patch} = plain(r.moveUrl(data, "https://a.com/x", "https://*.a.com/*"))
+    assert.notEqual(ids["0"], "0", "an id taken at the new address changes")
+    assert.deepEqual(ids, {m: "m", n: "n", "0": ids["0"]})
+    assert.deepEqual(patch.flows["https://*.a.com/*"], {"0": w["0"], m: x.m, n: x.n, [ids["0"]]: x["0"]}, "nothing there is overwritten")
+    assert.deepEqual(Object.keys(patch.flows).sort(), ["https://*.a.com/*", "https://b.com", "https://c.com"])
     assert.deepEqual([patch.flows["https://b.com"], patch.flows["https://c.com"]["0"].steps, patch.autos], [data.flows["https://b.com"], ["#legacy"], {}], "the rest is untouched")
     assert.equal(JSON.stringify(data), before, "what was read isn't changed")
-    // The id is taken at the new address: the flow gets another, the one there stays.
-    const taken = plain(r.moveFlow(data, {url: "https://a.com/x", id: "0"}, "https://*.a.com/*", {...values, name: "Old"}))
-    assert.notEqual(taken.id, "0")
-    assert.deepEqual(taken.patch.flows["https://*.a.com/*"], {
-        "0": data.flows["https://*.a.com/*"]["0"], [taken.id]: {name: "Old", steps: [click("#M")], created: 20, disabled: true},
-    })
-    assert.deepEqual(Object.keys(taken.patch.flows["https://a.com/x"]), ["m"])
-    // The last flow of an address takes the address with it; a draft that was never saved just lands there.
-    assert.equal("https://b.com" in r.moveFlow(data, {url: "https://b.com", id: "b"}, "https://*.b.com/*", values).patch.flows, false)
-    assert.deepEqual(Object.keys(r.moveFlow({}, {url: "https://b.com", id: "new"}, "https://*.b.com/*", values).patch.flows["https://*.b.com/*"]), ["new"])
+    // The site's max attempts come along, and stay for the flows left on that site.
+    assert.deepEqual(patch.maxAttempts, {"https://b.com": 2, [r.originOf("https://*.a.com/*")]: 4})
+    const limits = (from, to, maxAttempts) => plain(r.moveUrl({flows: {"https://a.com/x": {}, "https://a.com/y": {y: {}}}, maxAttempts}, from, to).patch.maxAttempts ?? null)
+    assert.deepEqual(limits("https://a.com/x", "https://d.com", {"https://a.com": 4}), {"https://a.com": 4, "https://d.com": 4})
+    assert.deepEqual(limits("https://a.com/x", "https://d.com", {"https://a.com": 4, "https://d.com": 6}), {"https://a.com": 4, "https://d.com": 6})
+    assert.equal(limits("https://a.com/x", "https://a.com/z", {"https://a.com": 4}), null, "same site")
+    assert.equal(limits("https://a.com/x", "*://*.a.com/*", {"https://a.com": 4}), null, "no site to save it under")
+    assert.deepEqual(plain(r.moveUrl({}, "https://a.com", "https://b.com")), {ids: {}, patch: {flows: {}, autos: {}, disabled: {}}}, "nothing saved there")
     // Folding in records that still have the old address doesn't bring it back.
-    const after = {...data, ...patch}
-    for (const merged of [r.mergeRecords(after, data), r.importRecords(after, data)])
-        assert.deepEqual(plain(merged.flows), plain(r.migrate(after).flows))
-    assert.deepEqual(Object.keys(r.mergeRecords({}, data).flows["https://a.com/x"]).sort(), ["0", "m"])
+    const moved = {flows: {"https://a.com/x": {m: x.m}}}
+    const after = {...moved, ...r.moveUrl(moved, "https://a.com/x", "https://*.a.com/*").patch}
+    for (const merged of [r.mergeRecords(after, moved), r.importRecords(after, moved)])
+        assert.deepEqual(plain(merged.flows), plain(after.flows))
+    assert.deepEqual(Object.keys(r.mergeRecords({}, data).flows["https://a.com/x"]).sort(), ["0", "m", "n"])
 }
 
 // Old shape (one flow per page): each page becomes its flow "0", nothing lost.

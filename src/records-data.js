@@ -122,14 +122,31 @@ function applyEditor(data, url, id, {name, steps, enabled, created, origin, maxA
     return patch
 }
 
-// The editor's Save of a flow whose address changed: the flow from = {url, id} saved with values under
-// to and gone from its old address, as one patch, so it is never in both places or neither. It keeps
-// its id, unless another flow already has it there ("0", pre-1.3). Returns {id, patch}.
-/** @param {Records} data @param {{url: PageKey, id: FlowId}} from @param {PageKey} to @param {EditorValues} values */
-function moveFlow(data, from, to, values) {
-    const rest = {...data, ...deleteFlow(data, from.url, from.id)}
-    const id = rest.flows?.[to]?.[from.id] ? crypto.randomUUID() : from.id
-    return {id, patch: applyEditor(rest, to, id, values)}
+// A new address for every flow saved under from, as one patch: they join the ones saved under to, so
+// nothing is left under from. A flow keeps its id, unless one under to already has it ("0", pre-1.3);
+// ids = {id under from: id under to}. from's max attempts come along when to's site has none, and are
+// dropped once no flow is left on from's site (a page's own site wins over a wildcard one's).
+/** @param {Records} data @param {PageKey} from @param {PageKey} to @returns {{ids: Record<FlowId, FlowId>, patch: RecordsPatch}} */
+function moveUrl(data, from, to) {
+    const {flows} = migrate(data)
+    const page = {...flows[to]}
+    /** @type {Record<FlowId, FlowId>} */
+    const ids = {}
+    for (const [id, flow] of Object.entries(flows[from] || {})) {
+        ids[id] = page[id] ? crypto.randomUUID() : id
+        page[ids[id]] = flow
+    }
+    delete flows[from]
+    if (Object.keys(page).length) flows[to] = page
+    /** @type {RecordsPatch} */
+    const patch = {flows, autos: {}, disabled: {}}
+    const site = originOf(from), toSite = originOf(to)
+    const limit = site && data.maxAttempts?.[site]
+    if (limit && toSite && site !== toSite) {
+        patch.maxAttempts = {[toSite]: limit, ...data.maxAttempts}
+        if (!Object.keys(flows).some(url => originOf(url) === site)) delete patch.maxAttempts[site]
+    }
+    return {ids, patch}
 }
 
 // The picker and the recorder change one flow's steps on their own: change gets the
@@ -388,7 +405,7 @@ function resolveKeys(records, sources) {
 // Set on globalThis: the bundled popup UI and the native host import this file as a
 // module, where declarations aren't global.
 Object.assign(globalThis, {
-    normalize, migrate, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, moveFlow, changeSteps, editSteps, originOf,
+    normalize, migrate, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, moveUrl, changeSteps, editSteps, originOf,
     mergeRecords, importRecords, isRecords, isStep, defaultSettings, sitePattern, fixedDomain, autorunSites,
     keyIdOf, sealedKeyId, mapFills, referencedKeyIds, upgradeKeys, resolveKeys,
 })

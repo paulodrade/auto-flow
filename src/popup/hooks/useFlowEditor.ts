@@ -3,7 +3,7 @@
 // (text fields AUTO_SAVE_DELAY after typing stops, or on blur; everything else at once); off, edits
 // stay on screen until Save (or the list's Save all, which bumps saveAllTick).
 import {useEffect, useRef, useState} from "react"
-import {applyEditor, moveFlow, originOf, updateRecords, urlMatches} from "../lib/records.ts"
+import {applyEditor, originOf, updateRecords, urlMatches} from "../lib/records.ts"
 import {settings} from "../lib/settings.ts"
 import {afterValuesSaved} from "../lib/vault.ts"
 import {activeTab} from "../lib/tab.ts"
@@ -18,10 +18,12 @@ const AUTO_SAVE_DELAY = 500
 /** A message under the card. at: makes each "Saved" a new one, so its fade starts over. */
 export interface Feedback { kind: StatusKind; text: string; at?: number }
 
-/** Where a flow is saved. */
-export interface FlowPlace { url: PageKey; id: FlowId }
+/** Where a card's flow is saved. The list changes it in place when the address changes, so a save
+ * already waiting goes to the new one. card: the card's own key, which stays the same. */
+export interface FlowPlace { url: PageKey; id: FlowId; card: string }
 
 export interface FlowEditorOptions {
+    place: FlowPlace
     /** As listFlows gives it. */
     flow: Flow
     /** The site's own max attempts, if it has one (else the Settings default shows). */
@@ -36,8 +38,6 @@ export interface FlowEditorOptions {
     fix: FixRequest | null
     /** Gets the records as written. */
     onSaved?: (records: Records) => void
-    /** The flow was saved under a new address (called right before onSaved). */
-    onMoved?: (from: FlowPlace, to: FlowPlace) => void
     /** Tells the list what is unsaved. */
     onDirtyChange?: (dirty: boolean) => void
     /** Opens the card, so a message about it shows. */
@@ -46,12 +46,9 @@ export interface FlowEditorOptions {
     needsKey?: boolean
 }
 
-export function useFlowEditor({flow, siteAttempts, tabUrl, autoSave, unsaved, saveAllTick, fix, onSaved, onMoved, onDirtyChange, reveal}: FlowEditorOptions) {
-    const {url, id, created} = flow
-    const [address, setAddress] = useState(url) // the "Runs on" field; a save moves the flow there
-    // Where the flow is saved now: ahead of the props, for a save or delete queued behind a move.
-    const place = useRef<FlowPlace>({url, id})
-    const origin = originOf(address) // the attempts limit is per site, not per page
+export function useFlowEditor({flow, place, siteAttempts, tabUrl, autoSave, unsaved, saveAllTick, fix, onSaved, onDirtyChange, reveal}: FlowEditorOptions) {
+    const {url, created} = flow
+    const origin = originOf(url) // the attempts limit is per site, not per page
     const [rows, setRows] = useState<StepRow[]>(() => flow.steps.map(toRow)
         .map((row, i) => fix && i === fix.index ? {...row, invalid: {[fix.field]: fix.message}} : row))
     const [name, setName] = useState(() => flow.name || "Flow 1") // only pre-1.3 flows have no name, and each was its page's only one
@@ -61,8 +58,8 @@ export function useFlowEditor({flow, siteAttempts, tabUrl, autoSave, unsaved, sa
     // "" while the field is empty.
     const [attempts, setAttempts] = useState<number | string>(() => siteAttempts || settings.maxAttempts)
     const [attemptsChanged, setAttemptsChanged] = useState(false)
-    // Moved to another site: that site's limit.
-    useEffect(() => { if (!attemptsChanged) setAttempts(siteAttempts || settings.maxAttempts) }, [originOf(url)])
+    // Its address changed to another site: that site's limit.
+    useEffect(() => { if (!attemptsChanged) setAttempts(siteAttempts || settings.maxAttempts) }, [origin])
     const [dirty, setDirty] = useState(!!unsaved)
     // Bumped on every edit, so a save that finishes after a newer edit doesn't mark it saved.
     const revision = useRef(0)
@@ -95,20 +92,8 @@ export function useFlowEditor({flow, siteAttempts, tabUrl, autoSave, unsaved, sa
         const limit = keepAttempts ? Math.max(1, parseInt(String(attempts), 10) || settings.maxAttempts) : null
         const savedAs = nameToSave()
         try {
-            let to = place.current
-            const written = await updateRecords(fresh => {
-                const values = {name: savedAs, steps, enabled, created, origin, maxAttempts: limit}
-                to = place.current
-                if (address === to.url) return applyEditor(fresh, to.url, to.id, values)
-                const moved = moveFlow(fresh, to, address, values)
-                to = {url: address, id: moved.id}
-                return moved.patch
-            })
-            if (to !== place.current) {
-                onMoved?.(place.current, to)
-                place.current = to
-            }
-            onSaved?.(written)
+            onSaved?.(await updateRecords(fresh => applyEditor(fresh, place.url, place.id,
+                {name: savedAs, steps, enabled, created, origin: originOf(place.url), maxAttempts: limit})))
         } catch (err) {
             error("Couldn't save: " + (err as Error).message)
             return false
@@ -137,7 +122,7 @@ export function useFlowEditor({flow, siteAttempts, tabUrl, autoSave, unsaved, sa
         urgent.current = false
         pending.current = run
         return () => clearTimeout(timer)
-    }, [autoSave, dirty, rows, name, enabled, attempts, address])
+    }, [autoSave, dirty, rows, name, enabled, attempts])
     const flush = () => pending.current?.()
     // A save still waiting when the card unmounts (the modal closes) or the popup closes runs then.
     useEffect(() => {
@@ -180,7 +165,7 @@ export function useFlowEditor({flow, siteAttempts, tabUrl, autoSave, unsaved, sa
     // show up later in the flow. Flows for other pages can't be checked here.
     // report: error blocks a manual save; auto save only warns (report = warn).
     async function checkUnique(report = error) {
-        if (!tabUrl || !urlMatches(tabUrl, address)) return true
+        if (!tabUrl || !urlMatches(tabUrl, url)) return true
         const checked = rows.filter(r => r.selector.trim())
         const tab = await activeTab()
         let counts: number[]
@@ -219,12 +204,12 @@ export function useFlowEditor({flow, siteAttempts, tabUrl, autoSave, unsaved, sa
         return !problem
     }
     // Where the picker and the recorder write: this flow, recreated as it is now if it was deleted meanwhile.
-    const flowTarget = (): FlowTarget => ({...place.current, name: nameToSave(), created, disabled: !enabled})
+    const flowTarget = (): FlowTarget => ({url: place.url, id: place.id, name: nameToSave(), created, disabled: !enabled})
     // Nothing left to save (the flow is being deleted).
     const dropPending = () => { pending.current = null }
 
     return {
-        autoSave, origin, address, setAddress, rows, setRows, name, setName, nameToSave, enabled, setEnabled,
+        autoSave, origin, rows, setRows, name, setName, nameToSave, enabled, setEnabled,
         attempts, setAttempts, attemptsChanged, setAttemptsChanged, dirty, feedback, error, warn,
         touch, update, save, flush, saveNow, checkUnique, flowTarget, dropPending,
     }

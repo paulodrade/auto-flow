@@ -1,4 +1,4 @@
-// The address typed in a flow's "Runs on" field. Runs in the extension pages (and in node for the tests).
+// The address typed in the URL bar. Runs in the extension pages (and in node for the tests).
 import "../../match.js"
 import "../../records-data.js"
 

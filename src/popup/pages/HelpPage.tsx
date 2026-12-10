@@ -31,7 +31,7 @@ export default function HelpPage({onBack}: {onBack: () => void}) {
                     <List.Item>A flow belongs to one page: its address without the query (<code>?…</code>) or hash (<code>#…</code>).
                         Trailing slashes are ignored.</List.Item>
                     <List.Item>A flow made in the popup is saved for the open page and runs only on that exact page, until you
-                        change its address in the flow's <strong>Runs on</strong> field.</List.Item>
+                        change the address at the top: that moves every flow saved under it.</List.Item>
                     <List.Item>A <code>*</code> in the address is a wildcard. In the path it matches any text, slashes included, so
                         <code>https://example.com/app/*</code> covers every page under <code>/app/</code>. In the site it stays inside the
                         name: <code>https://*.example.com/*</code> covers every page of example.com itself and of its subdomains, and no

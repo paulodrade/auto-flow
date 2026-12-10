@@ -15,10 +15,8 @@ fs.writeFileSync(entry, `
 import {renderToStaticMarkup} from "react-dom/server"
 import {MantineProvider} from "@mantine/core"
 import UrlRow from ${JSON.stringify(path.join(root, "src/popup/components/UrlRow.tsx"))}
-import RunsOnField from ${JSON.stringify(path.join(root, "src/popup/components/flows/RunsOnField.tsx"))}
 import UrlBar from ${JSON.stringify(path.join(root, "src/popup/components/flows/UrlBar.tsx"))}
-export const renderBar = (props: any) => renderToStaticMarkup(<MantineProvider><UrlBar url="https://a.com/x" tabUrl="https://a.com/x" {...props}/></MantineProvider>)
-export const renderRunsOn = (props: any) => renderToStaticMarkup(<MantineProvider><RunsOnField tabUrl={null} onChange={() => {}} {...props}/></MantineProvider>)
+export const renderBar = (props: any) => renderToStaticMarkup(<MantineProvider><UrlBar address="https://a.com/x" tabUrl="https://a.com/x" {...props}/></MantineProvider>)
 export * as vaultState from ${JSON.stringify(path.join(root, "src/popup/lib/vault.ts"))}
 export const render = (props: any) => renderToStaticMarkup(<MantineProvider><UrlRow url="https://a.com/x" count={2} onOpen={() => {}} {...props}/></MantineProvider>)
 `)
@@ -50,7 +48,7 @@ globalThis.store = {
 const out = path.join(dir, "out.mjs")
 await build({input: entry, cwd: root, platform: "node", transform: {jsx: "react-jsx"}, logLevel: "silent",
     output: {file: out, format: "esm"}, external: [/^node:/]})
-const {render: renderRow, renderBar, renderRunsOn, vaultState} = await import(out)
+const {render: renderRow, renderBar, vaultState} = await import(out)
 const render = Object.assign(renderRow, {vault: vaultState})
 fs.rmSync(dir, {recursive: true, force: true})
 
@@ -60,14 +58,21 @@ test("All records: a URL keeps its Delete button, locked flows or not (deleting 
     assert.doesNotMatch(html, /Locked/)
 })
 
-test("a flow's card: the Runs on field holds its address, with the wildcard hint", () => {
-    const html = renderRunsOn({address: "https://*.a.com/*"})
-    assert.match(html, /<label[^>]*>Runs on/)
-    assert.match(html, /value="https:\/\/\*\.a\.com\/\*"/)
-    assert.match(html, /\* matches anything/)
+test("the URL bar's address is a labelled input, read-only when one of its flows is locked", () => {
+    const html = renderBar({address: "https://*.a.com/*"})
+    const input = /<input[^>]*aria-label="Address"[^>]*>/.exec(html)[0]
+    assert.match(input, /value="https:\/\/\*\.a\.com\/\*"/)
+    assert.doesNotMatch(input, /readOnly/i)
+    assert.match(renderBar({addressLocked: true}), /<input[^>]*readOnly/i)
 })
 
-test("the popup's bar counts the wildcard flows listed, but offers Clear all only for the page's own", () => {
+test("the URL bar offers to open the address in a tab on the records page only, and never a wildcard", () => {
+    assert.doesNotMatch(renderBar({}), /Open in a new tab/)
+    assert.match(renderBar({tabUrl: null}), /Open in a new tab/)
+    assert.doesNotMatch(renderBar({tabUrl: null, address: "https://*.a.com/*"}), /Open in a new tab/)
+})
+
+test("the popup's bar counts the wildcard flows listed, but offers Clear all only for the address's own", () => {
     const html = renderBar({count: 1, ownCount: 0})
     assert.match(html, /This page · 1 flow</)
     assert.doesNotMatch(html, /Clear all/)

@@ -2,17 +2,22 @@
 import type {ReactNode} from "react"
 import {Button, Group, Loader, Stack, Text} from "@mantine/core"
 import {IconEraser, IconPlayerPlayFilled, IconPlus} from "@tabler/icons-react"
-import SiteTitle from "../SiteTitle.tsx"
+import AddressField from "./AddressField.tsx"
+import {OpenInTab} from "../SiteTitle.tsx"
 import {plural} from "../../lib/text.ts"
 import {ICON} from "../../theme.ts"
 
 interface UrlBarProps {
-    url: PageKey
+    /** The address of the page's own flows: Add flow adds to it, Clear all clears it. */
+    address: PageKey
+    /** One of them is locked, so the address can't be changed. */
+    addressLocked: boolean
+    onAddressChange: (address: PageKey) => Promise<boolean>
     /** The page under the popup, or null (records page). */
     tabUrl: string | null
-    /** The saved flows listed (wildcard flows that run on the page included). */
+    /** The flows listed (the ones of other addresses that run on the page included). */
     count: number
-    /** The page's own flows, which Clear all deletes (wildcard flows not counted). */
+    /** The saved flows of address. */
     ownCount: number
     /** Play All Flows is running. */
     playingAll: boolean
@@ -25,8 +30,8 @@ interface UrlBarProps {
     extra: ReactNode
 }
 
-/** "This page · n flows" over the URL; Clear all, Play All Flows, Add flow. */
-export default function UrlBar({url, tabUrl, count, ownCount, playingAll, canAdd, onClearAll, onPlayAll, onAdd, extra}: UrlBarProps) {
+/** "This page · n flows" over the address; Clear all, Play All Flows, Add flow. */
+export default function UrlBar({address, addressLocked, onAddressChange, tabUrl, count, ownCount, playingAll, canAdd, onClearAll, onPlayAll, onAdd, extra}: UrlBarProps) {
     return (
         <Group className="url-bar" justify="space-between" wrap="nowrap" gap="md">
             <Stack gap={2} flex={1} miw={0}>
@@ -34,7 +39,10 @@ export default function UrlBar({url, tabUrl, count, ownCount, playingAll, canAdd
                     {tabUrl ? "This page" : "Page"} · {count} {plural(count, "flow")}
                 </Text>
                 {/* In the popup that page is the open tab: no link to open it again. */}
-                <SiteTitle url={url} link={!tabUrl}/>
+                <Group gap={6} wrap="nowrap" align="flex-start">
+                    <AddressField address={address} tabUrl={tabUrl} locked={addressLocked} onChange={onAddressChange}/>
+                    {!tabUrl && <OpenInTab url={address}/>}
+                </Group>
             </Stack>
             <Group gap={8} wrap="nowrap">
                 {/* Clear all and Play All Flows only show when there is a flow to act on. */}

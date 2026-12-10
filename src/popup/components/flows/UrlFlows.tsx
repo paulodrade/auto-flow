@@ -11,9 +11,9 @@ import StatusLine from "../StatusLine.tsx"
 import EmptyState from "../EmptyState.tsx"
 import Notice from "../Notice.tsx"
 import {useConfirm} from "../ConfirmDialog.tsx"
-import {store, urlMatches, listFlows, deleteFlow, deleteUrl, reorderFlows, applyEditor, originOf, updateRecords} from "../../lib/records.ts"
+import {store, urlMatches, listFlows, deleteFlow, deleteUrl, reorderFlows, applyEditor, moveUrl, originOf, updateRecords, writesDone} from "../../lib/records.ts"
 import {playOnTab} from "../../lib/tab.ts"
-import {isLockedFlow, openRunSteps, useVault} from "../../lib/vault.ts"
+import {isLockedFlow, openRecords, openRunSteps, readKeyring, useVault} from "../../lib/vault.ts"
 import {plural} from "../../lib/text.ts"
 import {useAutoSave} from "../../hooks/useChromeStorage.ts"
 import {useRecords} from "../../hooks/useRecords.ts"
@@ -27,7 +27,7 @@ import {ICON, SPACE} from "../../theme.ts"
 // Save all, Record / Target (which save first) or a reorder. Auto-run starts off: turning it on asks
 // for access to the site.
 const newDraft = (url: PageKey, n: number): Flow => ({url, id: crypto.randomUUID(), name: `Flow ${n}`, steps: [], disabled: true, created: Date.now()})
-const keyOf = (f: FlowPlace) => `${f.url}\n${f.id}`
+const keyOf = (f: {url: PageKey, id: FlowId}) => `${f.url}\n${f.id}`
 const NO_KEYS = new Set<string>()
 
 interface UrlFlowsProps {
@@ -68,12 +68,16 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
     const wrote = () => writeRef.current?.()
     const [error, setError] = useTimedMessage<string>(5000)
     const [ask, confirmDialog] = useConfirm()
-    // Each card's open state by key. Cards remount after every reload (Clear all…);
+    // Each card's open state (FlowPlace.card). Cards remount after every reload (Clear all…);
     // this keeps an open card open and a closed one closed, wherever it ends up.
     const openCards = useRef<Record<string, boolean>>({})
-    // A flow saved under a new address keeps its card as it is: the new key -> the card's first one.
-    const movedKeys = useRef<Record<string, string>>({})
-    const cardKey = (f: FlowPlace) => movedKeys.current[keyOf(f)] ?? keyOf(f)
+    // Each flow's place by key: what its card keeps when its address changes.
+    const places = useRef(new Map<string, FlowPlace>())
+    const placeOf = ({url, id}: Flow) => {
+        let place = places.current.get(keyOf({url, id}))
+        if (!place) places.current.set(keyOf({url, id}), place = {url, id, card: crypto.randomUUID()})
+        return place
+    }
     const flowsBox = useRef<HTMLDivElement>(null)
     useScrollbarPadding(flowsBox, SPACE.pagePx) // .flows' padding, --af-page-px
     const [autoSave] = useAutoSave()
@@ -81,26 +85,30 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
     const vault = useVault()
     const held = vault?.held ?? NO_KEYS
     const needsKey = !!vault?.needsKey
-    // Cards with unsaved changes (key -> true), for the footer's Save all; saveAll bumps to run it.
+    // Cards with unsaved changes (FlowPlace.card -> true), for the footer's Save all; saveAll bumps to run it.
     const [unsaved, setUnsaved] = useState<Record<string, boolean>>({})
     const [saveAll, setSaveAll] = useState(0)
 
     const data = records?.data
     const flows = useMemo(() => data ? listFlows(data) : [], [data])
-    const own = flows.filter(f => f.url === url)
-    const added = drafts.filter(d => !own.some(f => f.id === d.id))
-    // Saved flows in run order (creation order, wildcard flows that also run here included),
-    // then the new unsaved ones.
-    const saved = [...own, ...(tabUrl ? flows.filter(f => f.url !== url && urlMatches(tabUrl, f.url)) : [])]
-        .sort((a, b) => a.created - b.created)
+    // The flows that run on the page, oldest first: its own and the wildcard ones.
+    const onPage = tabUrl ? flows.filter(f => f.url === url || urlMatches(tabUrl, f.url)).sort((a, b) => a.created - b.created) : []
+    // The address in the bar, which Add flow and Clear all act on: the one typed there; else the page's
+    // own, unless only wildcard flows run on it.
+    const [typed, setTyped] = useState<PageKey | null>(null)
+    const address = typed ?? (onPage.some(f => f.url === url) ? url : onPage[0]?.url ?? url)
+    const own = flows.filter(f => f.url === address)
+    // Saved flows in run order (creation order), then the new unsaved ones.
+    const saved = tabUrl ? onPage : own
+    const added = drafts.filter(d => !saved.some(f => f.id === d.id))
     const shown = [...saved, ...added]
     // Reordering rewrites every flow's place, locked ones included, which this profile can't change.
     const anyLocked = shown.some(f => isLockedFlow(f, held))
     const canDrag = shown.length > 1 && !anyLocked
 
-    const addFlow = () => setDrafts([...added, newDraft(url, own.length + added.length + 1)])
+    const addFlow = () => setDrafts([...added, newDraft(address, own.length + added.length + 1)])
     // The cards' callbacks: the same functions on every render (FlowCard is memoized), told which flow.
-    const removeFlow = useCallback((flow: Flow) => {
+    const removeFlow = useCallback((flow: {url: PageKey, id: FlowId}) => {
         setDrafts(ds => ds.filter(d => d.id !== flow.id))
         setRecords(r => ({...r, data: {...r!.data, ...deleteFlow(r!.data!, flow.url, flow.id)}}))
         wrote()
@@ -109,13 +117,38 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
         setRecords({data: written})
         wrote()
     }, [])
-    const onDirtyChange = useCallback((flow: Flow, dirty: boolean) =>
-        setUnsaved(u => !!u[cardKey(flow)] === dirty ? u : {...u, [cardKey(flow)]: dirty}), [])
-    const onOpenChange = useCallback((flow: Flow, open: boolean) => { openCards.current[cardKey(flow)] = open }, [])
-    const onMoved = useCallback((from: FlowPlace, to: FlowPlace) => {
-        movedKeys.current[keyOf(to)] = cardKey(from)
-        setDrafts(ds => ds.filter(d => d.id !== from.id)) // saved now, maybe not on this page
-    }, [])
+    const onDirtyChange = useCallback((card: string, dirty: boolean) =>
+        setUnsaved(u => !!u[card] === dirty ? u : {...u, [card]: dirty}), [])
+    const onOpenChange = useCallback((card: string, open: boolean) => { openCards.current[card] = open }, [])
+
+    // A new address in the bar: every flow of the old one moves there, saved at once. The cards stay as
+    // they are, unsaved edits included.
+    async function changeAddress(to: PageKey) {
+        const from = address
+        if (own.length || added.length) {
+            try {
+                let ids: Record<FlowId, FlowId> = {}
+                const written = await updateRecords(fresh => {
+                    if (listFlows(fresh).some(f => f.url === from && isLockedFlow(f, held))) throw new Error("one of its flows is locked")
+                    const moved = moveUrl(fresh, from, to)
+                    ids = moved.ids
+                    return moved.patch
+                })
+                for (const place of places.current.values()) {
+                    if (place.url === from) Object.assign(place, {url: to, id: ids[place.id] ?? place.id})
+                }
+                const data = await openRecords(written, (await readKeyring()).keys) // cards of flows already there may show up
+                places.current = new Map([...places.current.values()].map(place => [keyOf(place), place]))
+                setDrafts(ds => ds.map(d => d.url === from ? {...d, url: to} : d))
+                onSaved(data)
+            } catch (err) {
+                setError("Couldn't change the address: " + (err as Error).message)
+                return false
+            }
+        }
+        setTyped(to)
+        return true
+    }
 
     // Drag-and-drop of whole flows; only the card's grip starts it. The new order shows in the same
     // frame as the drop (no reload in between, which flashed the old order), the cards slide into it,
@@ -141,15 +174,16 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
     const lockedHere = own.filter(f => isLockedFlow(f, held)).length
     const askClearUrl = () => ask({
         title: "Clear all flows?",
-        text: <>All {own.length} {plural(own.length, "flow")} for <strong>{url}</strong> will be deleted from every profile.{lockedHere > 0 &&
+        text: <>All {own.length} {plural(own.length, "flow")} for <strong>{address}</strong> will be deleted from every profile.{lockedHere > 0 &&
             <> {lockedHere} {plural(lockedHere, "is", "are")} locked (encrypted on another profile): deleting {plural(lockedHere, "it", "them")} here deletes {plural(lockedHere, "it", "them")} on every profile and device that shares your flows, including ones that may still have the key.</>} Do you want to continue?</>,
-        label: "Clear all", Icon: IconEraser, run: () => remove(fresh => deleteUrl(fresh, url), setError).then(wrote),
+        label: "Clear all", Icon: IconEraser, run: () => remove(fresh => deleteUrl(fresh, address), setError).then(wrote),
     })
 
     // Same as a page load: the saved, enabled flows that match the page, in creation order.
     // Manual, so it isn't counted against max attempts.
     async function playAll() {
         try {
+            await writesDone()
             const steps = await openRunSteps(await store.get(), tabUrl!) // locked flows left out, values decrypted
             if (!steps.length) return setError(anyLocked
                 ? "No flow to play: the locked flows run once you enter their key."
@@ -161,7 +195,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
         }
     }
 
-    const unsavedCount = shown.filter(f => unsaved[cardKey(f)]).length
+    const unsavedCount = shown.filter(f => unsaved[placeOf(f).card]).length
     return (
         <div className="url-flows">
             {playing &&
@@ -171,7 +205,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                 </Notice>}
             {/* display: contents, so the bar, the cards and the footer stay the column's own items. */}
             <fieldset className="lock" disabled={!!playing}>
-            <UrlBar url={url} tabUrl={tabUrl} count={saved.length} ownCount={own.length} playingAll={playing === "all"} canAdd={!!data}
+            <UrlBar address={address} addressLocked={lockedHere > 0} onAddressChange={changeAddress} tabUrl={tabUrl} count={shown.length} ownCount={own.length} playingAll={playing === "all"} canAdd={!!data}
                     onClearAll={askClearUrl} onPlayAll={playAll} onAdd={addFlow} extra={extra}/>
 
             <Stack ref={flowsBox} className="flows" gap="sm">
@@ -185,17 +219,17 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                 {data && shown.map((flow, i) => [
                     drag.placeholder(i),
                     i > 0 && <div key={`arrow:${keyOf(flow)}`} className="flow-arrow" {...drag.arrowProps}><IconArrowDown size={ICON.xl}/></div>,
-                    <Group key={`${loadCount}:${cardKey(flow)}`} {...drag.itemProps(i, keyOf(flow))} gap={8} align="flex-start" wrap="nowrap"
+                    <Group key={`${loadCount}:${placeOf(flow).card}`} {...drag.itemProps(i, keyOf(flow))} gap={8} align="flex-start" wrap="nowrap"
                            className={"flow-row" + (drag.dragging === keyOf(flow) ? " dragging" : "")}>
                         <Paper withBorder radius="md" p={SPACE.cardP} bg="white" flex={1} miw={0}>
-                            <FlowCard flow={flow} siteAttempts={data.maxAttempts?.[originOf(flow.url) ?? ""]} tabUrl={tabUrl}
-                                      isNew={drafts.includes(flow)} showUrl={flow.url !== url}
+                            <FlowCard flow={flow} place={placeOf(flow)} siteAttempts={data.maxAttempts?.[originOf(flow.url) ?? ""]} tabUrl={tabUrl}
+                                      isNew={drafts.includes(flow)} showUrl={flow.url !== address}
                                       playing={playing === keyOf(flow)} locked={isLockedFlow(flow, held)} needsKey={needsKey}
                                       autoSave={autoSave} unsaved={added.includes(flow)} saveAllTick={saveAll}
                                       fix={loadCount === 1 && fix?.url === flow.url && fix.id === flow.id ? fix : null}
-                                      onSaved={onSaved} onMoved={onMoved} onDirtyChange={onDirtyChange} onOpenChange={onOpenChange} onDeleted={removeFlow}
+                                      onSaved={onSaved} onDirtyChange={onDirtyChange} onOpenChange={onOpenChange} onDeleted={removeFlow}
                                       gripProps={canDrag ? drag.gripProps : null}
-                                      initiallyOpen={openCards.current[cardKey(flow)] ??
+                                      initiallyOpen={openCards.current[placeOf(flow).card] ??
                                           (drafts.includes(flow) || (openFlow ? openFlow.url === flow.url && openFlow.id === flow.id : i === 0))}/>
                         </Paper>
                     </Group>,
