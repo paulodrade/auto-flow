@@ -20,7 +20,7 @@ import type {StepRow as Row} from "../../lib/steps.ts"
 import {plural} from "../../lib/text.ts"
 import {useDragReorder} from "../../hooks/useDragReorder.tsx"
 import {useFlowEditor} from "../../hooks/useFlowEditor.ts"
-import type {FlowEditorOptions} from "../../hooks/useFlowEditor.ts"
+import type {FlowEditorOptions, FlowPlace} from "../../hooks/useFlowEditor.ts"
 import {reducedMotion} from "../../lib/motion.ts"
 import {ICON, SPACE} from "../../theme.ts"
 
@@ -28,7 +28,7 @@ import {ICON, SPACE} from "../../theme.ts"
 interface FlowCardProps extends Omit<FlowEditorOptions, "reveal" | "onDirtyChange"> {
     initiallyOpen: boolean
     /** Tells the list, which remounts the cards after a reload, so it can keep each one as it was. */
-    onOpenChange?: (card: string, open: boolean) => void
+    onOpenChange?: (place: FlowPlace, open: boolean) => void
     /** Tells the list what is unsaved. */
     onDirtyChange?: (card: string, dirty: boolean) => void
     /** Just added with Add flow: brought into view. */
@@ -56,7 +56,7 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, isNew, showUrl, g
     const editor = useFlowEditor({...options, reveal: () => setOpen(true)})
     const {rows, setRows, name, autoSave, dirty, touch, update, save, flush, saveNow, checkUnique, flowTarget, error, warn} = editor
     const [ask, confirmDialog] = useConfirm()
-    useEffect(() => { onOpenChange?.(place.card, open) }, [open])
+    useEffect(() => { onOpenChange?.(place, open) }, [open])
     // A flow just added shows up at the end of the page: bring it into view.
     useEffect(() => {
         if (isNew) root.current!.scrollIntoView({behavior: reducedMotion() ? "auto" : "smooth", block: "nearest"})

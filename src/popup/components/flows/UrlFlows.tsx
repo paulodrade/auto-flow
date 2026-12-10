@@ -15,6 +15,7 @@ import {store, urlMatches, listFlows, deleteFlow, deleteUrl, reorderFlows, apply
 import {playOnTab} from "../../lib/tab.ts"
 import {isLockedFlow, openRecords, openRunSteps, readKeyring, useVault} from "../../lib/vault.ts"
 import {plural} from "../../lib/text.ts"
+import {readOpenFlows, updateOpenFlows} from "../../lib/openFlows.ts"
 import {useAutoSave} from "../../hooks/useChromeStorage.ts"
 import {useRecords} from "../../hooks/useRecords.ts"
 import {useTimedMessage} from "../../hooks/useTimedMessage.ts"
@@ -33,7 +34,7 @@ const NO_KEYS = new Set<string>()
 interface UrlFlowsProps {
     url: PageKey
     tabUrl?: string | null
-    /** The card to show open; without it the first card opens. */
+    /** The card to show open, however it was left; without it (and nothing saved) the first card opens. */
     openFlow?: {url: PageKey, id: FlowId} | null
     /** A step that failed in a run, marked in its card on the first read only (cards remount on later ones). */
     fix?: FixRequest | null
@@ -71,6 +72,8 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
     // Each card's open state (FlowPlace.card). Cards remount after every reload (Clear all…);
     // this keeps an open card open and a closed one closed, wherever it ends up.
     const openCards = useRef<Record<string, boolean>>({})
+    // How each flow's card was left the last time.
+    const [savedOpen] = useState(readOpenFlows)
     // Each flow's place by key: what its card keeps when its address changes.
     const places = useRef(new Map<string, FlowPlace>())
     const placeOf = ({url, id}: Flow) => {
@@ -109,6 +112,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
     const addFlow = () => setDrafts([...added, newDraft(address, own.length + added.length + 1)])
     // The cards' callbacks: the same functions on every render (FlowCard is memoized), told which flow.
     const removeFlow = useCallback((flow: {url: PageKey, id: FlowId}) => {
+        updateOpenFlows(saved => { delete saved[keyOf(flow)] })
         setDrafts(ds => ds.filter(d => d.id !== flow.id))
         setRecords(r => ({...r, data: {...r!.data, ...deleteFlow(r!.data!, flow.url, flow.id)}}))
         wrote()
@@ -119,7 +123,10 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
     }, [])
     const onDirtyChange = useCallback((card: string, dirty: boolean) =>
         setUnsaved(u => !!u[card] === dirty ? u : {...u, [card]: dirty}), [])
-    const onOpenChange = useCallback((card: string, open: boolean) => { openCards.current[card] = open }, [])
+    const onOpenChange = useCallback(({url, id, card}: FlowPlace, open: boolean) => {
+        openCards.current[card] = open
+        updateOpenFlows(saved => { saved[keyOf({url, id})] = open })
+    }, [])
 
     // A new address in the bar: every flow of the old one moves there, saved at once. The cards stay as
     // they are, unsaved edits included.
@@ -134,9 +141,14 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                     ids = moved.ids
                     return moved.patch
                 })
-                for (const place of places.current.values()) {
-                    if (place.url === from) Object.assign(place, {url: to, id: ids[place.id] ?? place.id})
-                }
+                updateOpenFlows(saved => {
+                    for (const place of places.current.values()) {
+                        if (place.url !== from) continue
+                        delete saved[keyOf(place)]
+                        Object.assign(place, {url: to, id: ids[place.id] ?? place.id})
+                        if (place.card in openCards.current) saved[keyOf(place)] = openCards.current[place.card]
+                    }
+                })
                 const data = await openRecords(written, (await readKeyring()).keys) // cards of flows already there may show up
                 places.current = new Map([...places.current.values()].map(place => [keyOf(place), place]))
                 setDrafts(ds => ds.map(d => d.url === from ? {...d, url: to} : d))
@@ -230,7 +242,8 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                                       onSaved={onSaved} onDirtyChange={onDirtyChange} onOpenChange={onOpenChange} onDeleted={removeFlow}
                                       gripProps={canDrag ? drag.gripProps : null}
                                       initiallyOpen={openCards.current[placeOf(flow).card] ??
-                                          (drafts.includes(flow) || (openFlow ? openFlow.url === flow.url && openFlow.id === flow.id : i === 0))}/>
+                                          (drafts.includes(flow) || (openFlow?.url === flow.url && openFlow.id === flow.id) ||
+                                              (savedOpen[keyOf(flow)] ?? (!openFlow && i === 0)))}/>
                         </Paper>
                     </Group>,
                 ])}
