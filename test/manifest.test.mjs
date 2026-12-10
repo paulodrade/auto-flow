@@ -63,7 +63,7 @@ test("the page scripts always come after the helpers they use", () => {
         for (const [, list] of text.matchAll(/files:\s*\[([^\]]*)\]/g)) lists.push([...list.matchAll(/"([^"]+)"/g)].map(m => m[1]))
     }
     const using = script => lists.filter(list => list.includes(script))
-    assert.equal(using("src/script.js").length, 2, "found the auto-run content script and Play")
+    assert.equal(using("src/script.js").length, 3, "found the auto-run content script, Play and autoFlowPlay")
     assert.deepEqual(autorunFiles(), ["src/match.js", "src/records-data.js", "src/store.js", "src/overlay.js", "src/selector.js", "src/script.js", "src/autorun.js"])
     assert.equal(using("src/recorder.js").length, 1, "found Record")
     assert.equal(using("src/picker.js").length, 1, "found Target")

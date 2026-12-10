@@ -270,7 +270,10 @@ if (!globalThis.autoFlowRun) {
     // service worker so the popup shows that tab locked until the run ends.
     // settings: the Settings page's values, handed in by the service worker (auto-run) or the popup
     // (Play), since content scripts can't read chrome.storage.local (see service_worker.js).
-    async function run(steps, maxAttempts, manual = false, which = "all", settings = {}) {
+    // onStep (a manual run whose caller waits for the result, autoFlowPlay in service_worker.js): told
+    // how many steps ran after each one. A failed step then ends the run, which resolves with
+    // {end: "failed", step, reason}, instead of waiting for "Open flow to fix".
+    async function run(steps, maxAttempts, manual = false, which = "all", settings = {}, onStep = null) {
         // The Settings page's values over the defaults (defaultSettings in records-data.js, loaded
         // before this file); a site's own max attempts wins. A step whose element never shows up
         // is skipped after stepTimeout seconds.
@@ -297,6 +300,7 @@ if (!globalThis.autoFlowRun) {
         const list = manual ? stepList(bar.bar, steps) : null
         // Set when the run ends on "Open flow to fix": "" closes the bar at once, a text stays in it.
         let ending = null
+        let failed = null // onStep's result for a failed step
         async function untilResumed() {
             while (paused && !stopped) await Promise.race([nextPauseChange(), stopping])
         }
@@ -341,6 +345,12 @@ if (!globalThis.autoFlowRun) {
                 // On page load it is skipped, as before.
                 if (!element && manual) {
                     const message = whyMissing(selector)
+                    if (onStep) {
+                        list.fail(i, `Step ${i + 1}: ${message}`)
+                        ending = `Auto Flow: step ${i + 1} of ${steps.length} failed`
+                        failed = {end: "failed", step: i + 1, reason: message}
+                        break
+                    }
                     let fix
                     const fixing = new Promise(resolve => { fix = resolve })
                     list.fail(i, `Step ${i + 1}: ${message}`, source && fix)
@@ -376,6 +386,7 @@ if (!globalThis.autoFlowRun) {
                     console.log(`Auto Flow: ${label} clicked`)
                 }
                 list?.finish(i, "done")
+                onStep?.(i + 1)
             }
             if (!counted) sessionStorage.removeItem(RUNS_KEY)
         } finally {
@@ -391,7 +402,7 @@ if (!globalThis.autoFlowRun) {
                 else bar.done(`Auto Flow: played ${steps.length} ${plural(steps.length, "step")}`)
             }
         }
-        return stopped ? "stopped" : ending !== null ? "fix" : "done"
+        return failed || (stopped ? "stopped" : ending !== null ? "fix" : "done")
     }
 
     // The one entry point: autorun.js and the popup's Play button ({manual: true}, same isolated
@@ -399,11 +410,11 @@ if (!globalThis.autoFlowRun) {
     // Last line of defense for locked flows: a fill value still encrypted ("enc:v2:…", see vault.js)
     // means the caller couldn't decrypt it, so that step's whole flow is dropped (all of it when a
     // step has no source) rather than typing ciphertext or running half a flow.
-    globalThis.autoFlowRun = (steps, {manual = false, maxAttempts, which, settings} = {}) => {
+    globalThis.autoFlowRun = (steps, {manual = false, maxAttempts, which, settings, onStep} = {}) => {
         const flowOf = step => step.source ? step.source.url + "\n" + step.source.id : ""
         const locked = new Set(steps.filter(s => s.action === "fill" && /^enc:v[12]:/.test(String(s.value))).map(flowOf))
         if (locked.has("")) steps = []
         else steps = steps.filter(s => !locked.has(flowOf(s)))
-        return run(steps, maxAttempts, manual, which, settings)
+        return run(steps, maxAttempts, manual, which, settings, onStep)
     }
 }

@@ -228,3 +228,83 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         })
     return true
 })
+
+// List and play for a local script that drives this Chrome through its debug port (CDP), which
+// evaluates autoFlowList(url) and autoFlowPlay(url, id) in this worker. Nothing else can reach them:
+// keep them out of every message and port listener, or a page could start a flow.
+// Neither returns or throws anything that could hold a step's value or a key.
+/** @param {string} url */
+async function flowsAt(url) {
+    return listFlows(await store.get()).filter(flow => urlMatches(url, flow.url))
+}
+
+/** @param {string} url @returns {Promise<{id: FlowId, name: string, steps: number, locked: boolean}[] | null>} */
+function autoFlowList(url) {
+    return Promise.all([flowsAt(url), readKeyring()]).then(([flows, {keys}]) => flows.map(flow =>
+        ({id: flow.id, name: flow.name, steps: flow.steps.length, locked: isLockedFlow(flow, keys)})), () => null)
+}
+
+/** Plays one flow in the tab open at url, and resolves when the run ends.
+ * @param {string} url @param {FlowId} id @returns {Promise<PlayResult>} */
+function autoFlowPlay(url, id) {
+    return playAt(url, id).catch(() => ({end: "error"}))
+}
+
+const PLAY_TIMEOUT = 5 * 60 * 1000
+/** @param {string} url @param {FlowId} id @returns {Promise<PlayResult>} */
+async function playAt(url, id) {
+    const [flow, ...others] = (await flowsAt(url)).filter(f => f.id === id)
+    if (!flow) return {end: "flow-not-found"}
+    if (others.length) return {end: "several-flows"} // "0" (pre-1.3) on this page and on a wildcard
+    const total = flow.steps.length
+    if (!total) return {end: "no-steps"}
+    // The flow alone and enabled (Play ignores Auto-run), so the locks and values work as in an auto-run.
+    const steps = await openRunSteps({flows: {[flow.url]: {[id]: {steps: flow.steps}}}}, url)
+    if (!steps.length) return {end: "locked"}
+    // A tab's url only shows with access to its site (the caller already knows the tab is open).
+    const [tab, ...more] = (await chrome.tabs.query({})).filter(t => t.url === url)
+    if (!tab) return {end: "no-access"}
+    if (more.length) return {end: "several-tabs"}
+    const target = {tabId: /** @type {number} */ (tab.id)}
+    const {settings} = /** @type {LocalStorage} */ (await chrome.storage.local.get("settings"))
+
+    // The run reports over a port it opens: a page that navigates away closes it, and closing it
+    // here (timeout) stops the run.
+    const name = "play:" + crypto.randomUUID()
+    let ran = 0
+    /** @type {chrome.runtime.Port | undefined} */
+    let port
+    /** @type {(result: PlayResult) => void} */
+    let finish = () => {}
+    const ended = new Promise(/** @param {(result: PlayResult) => void} resolve */ resolve => { finish = resolve })
+    const onConnect = (/** @type {chrome.runtime.Port} */ p) => {
+        if (p.name !== name) return
+        port = p
+        p.onMessage.addListener(m => m.end ? finish(m) : ran = m.ran)
+        p.onDisconnect.addListener(() => finish({end: ran === total ? "done" : "navigated"}))
+    }
+    chrome.runtime.onConnect.addListener(onConnect)
+    const timer = setTimeout(() => finish({end: "timeout"}), PLAY_TIMEOUT)
+    try {
+        await chrome.scripting.executeScript({target, files: ["src/records-data.js", "src/overlay.js", "src/selector.js", "src/script.js"]})
+        const [started] = await chrome.scripting.executeScript({
+            target,
+            func: (/** @type {string} */ url, /** @type {string} */ name, /** @type {RunStep[]} */ steps, /** @type {PlayWhich} */ which, /** @type {Partial<Settings>} */ settings) => {
+                if (location.href !== url) return "tab-moved"
+                if (window.__autoFlowRecording || window.__autoFlowPlaying) return "busy"
+                const port = chrome.runtime.connect({name})
+                port.onDisconnect.addListener(() => globalThis.autoFlowStop?.())
+                globalThis.autoFlowRun(steps, {manual: true, which, settings, onStep: ran => port.postMessage({ran})})
+                    .then(r => port.postMessage(typeof r === "string" ? {end: r} : r), () => port.postMessage({end: "error"}))
+                return "started"
+            },
+            args: [url, name, steps, `${flow.url}\n${id}`, settings || {}],
+        })
+        if (started?.result !== "started") return {end: started?.result || "error"}
+        return {...await ended, ran, total}
+    } finally {
+        clearTimeout(timer)
+        chrome.runtime.onConnect.removeListener(onConnect)
+        port?.disconnect()
+    }
+}

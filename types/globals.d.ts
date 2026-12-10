@@ -43,7 +43,7 @@ declare var autoFlowOverlay: {
     stepRow(text: string, ms: number, mark?: string): { line: HTMLElement; mark: HTMLElement | null; text: HTMLElement; time: HTMLElement }
     bar(text: string, onStop: () => void, onPause?: () => void): AutoFlowBar
 }
-declare var autoFlowRun: (steps: RunStep[], options?: { maxAttempts?: number; manual?: boolean; which?: PlayWhich; settings?: Partial<Settings> }) => Promise<"done" | "stopped" | "fix">
+declare var autoFlowRun: (steps: RunStep[], options?: { maxAttempts?: number; manual?: boolean; which?: PlayWhich; settings?: Partial<Settings>; onStep?: (ran: number) => void }) => Promise<"done" | "stopped" | "fix" | PlayFailure>
 declare var autoFlowStop: (() => void) | undefined
 
 interface Window {

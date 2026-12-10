@@ -73,6 +73,10 @@ interface Settings {
 
 /** The Play that started a manual run: "all", or "<url>\n<flowId>" for one flow. */
 type PlayWhich = string
+/** A failed step of a run started with onStep (script.js). */
+interface PlayFailure { end: "failed"; step: number; reason: string }
+/** How a run started by autoFlowPlay (service_worker.js) ended; ran of total steps. */
+interface PlayResult { end: string; ran?: number; total?: number; step?: number; reason?: string }
 /** A failed step's "Open flow to fix" (chrome.storage.local "fixStep"). */
 interface FixRequest extends StepSource { field: "selector" | "value"; message: string; at: number }
 /** {site}: All records showing only that origin's URLs (the popup's "See all on this site"). */

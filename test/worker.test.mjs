@@ -20,9 +20,13 @@ function area(data) {
 }
 
 // granted: the host permissions this profile has (exact patterns; "*://*/*" covers every site).
-function loadWorker({openPopup = async () => {}, granted = []} = {}) {
+// tabs: the open tabs (url only where this profile has access); run: the page's autoFlowRun stub.
+function loadWorker({openPopup = async () => {}, granted = [], tabs = [], run} = {}) {
     const listeners = {}
-    const on = name => ({addListener: fn => (listeners[name] ||= []).push(fn)})
+    const on = name => ({
+        addListener: fn => (listeners[name] ||= []).push(fn),
+        removeListener: fn => { listeners[name] = listeners[name].filter(f => f !== fn) },
+    })
     const sync = {}, local = {}, session = {}
     const popups = [], registered = [], removed = []
     // Every runtime.onX event the worker listens to, without listing them here.
@@ -33,9 +37,10 @@ function loadWorker({openPopup = async () => {}, granted = []} = {}) {
         runtime,
         contextMenus: {removeAll: done => done(), create() {}, onClicked: on("menu")},
         action: {openPopup: async opts => { popups.push(opts); return openPopup(opts) }},
-        tabs: {onRemoved: on("tabRemoved"), onUpdated: on("tabUpdated")},
+        tabs: {query: async () => tabs, onRemoved: on("tabRemoved"), onUpdated: on("tabUpdated")},
         scripting: {
-            executeScript: async () => [{result: false}],
+            // A function runs right here: ctx has what it needs of the page (run).
+            executeScript: async ({func, args}) => [{result: args ? func(...args) : false}],
             getRegisteredContentScripts: async ({ids}) => registered.filter(s => ids.includes(s.id)),
             registerContentScripts: async scripts => { registered.push(...scripts) },
             unregisterContentScripts: async ({ids}) => { registered.splice(0, Infinity, ...registered.filter(s => !ids.includes(s.id))) },
@@ -47,7 +52,7 @@ function loadWorker({openPopup = async () => {}, granted = []} = {}) {
         },
         storage: {sync: area(sync), local: area(local), session: area(session), onChanged: on("storageChanged")},
     }
-    const ctx = {chrome, console: {log() {}, warn() {}}, location: {protocol: "chrome-extension:"}, URL, crypto, TextEncoder, TextDecoder, btoa, atob}
+    const ctx = {chrome, console: {log() {}, warn() {}}, location: {protocol: "chrome-extension:"}, URL, crypto, TextEncoder, TextDecoder, btoa, atob, setTimeout, clearTimeout, window: {}, autoFlowRun: run}
     ctx.globalThis = ctx
     ctx.importScripts = (...files) => files.forEach(f => vm.runInContext(src(f), ctx))
     vm.createContext(ctx)
@@ -68,7 +73,20 @@ function loadWorker({openPopup = async () => {}, granted = []} = {}) {
         for (const fn of listeners[name] || []) fn(...args)
         await settle()
     }
-    return {send, sync, local, session, popups, ctx, registered, removed, granted, fire}
+    // The page's end of a port to the worker; leave() is the page navigating away.
+    runtime.connect = ({name}) => {
+        const ends = [0, 1].map(() => ({name, message: [], gone: []}))
+        ends.forEach((end, i) => Object.assign(end, {
+            onMessage: {addListener: fn => end.message.push(fn)},
+            onDisconnect: {addListener: fn => end.gone.push(fn)},
+            postMessage: m => ends[1 - i].message.forEach(fn => fn(m)),
+            disconnect: () => ends[1 - i].gone.forEach(fn => fn()),
+        }))
+        for (const fn of listeners.onConnect || []) fn(ends[1])
+        ctx.leave = ends[0].disconnect
+        return ends[0]
+    }
+    return {send, sync, local, session, popups, ctx, listeners, registered, removed, granted, fire}
 }
 
 test("content scripts read and write records through the worker", async () => {
@@ -283,4 +301,77 @@ test("a switch's pending request turns the flow on once Chrome grants the site",
     await new Promise(setImmediate)
     assert.equal(w.sync.flows["https://a.com/p"].f.disabled, undefined)
     assert.equal(w.session.pendingAutorun, undefined)
+})
+
+// autoFlowList and autoFlowPlay, which only a debug port client calls (evaluated in the worker).
+const PAGE = "https://a.com/login?x=1"
+function playable(run, {tabs = [{id: 7, url: PAGE}]} = {}) {
+    const w = loadWorker({tabs, run})
+    w.ctx.location.href = PAGE
+    const step = (action, selector, value = "") => ({action, selector, value, delay: 0})
+    w.sync.flows = {
+        "https://a.com/login": {
+            f: {name: "Sign in", created: 1, disabled: true, steps: [step("fill", "#pass", "s3cret"), step("click", "#go")]},
+            lock: {created: 2, steps: [step("fill", "#pass", "enc:v2:OTHERKEY:i:d")]},
+        },
+        "https://other.com": {o: {created: 3, steps: [step("click", "#o")]}},
+    }
+    return w
+}
+
+test("debug port list: the page's flows with their lock, never a value", async () => {
+    const w = playable()
+    const list = plain(await w.ctx.autoFlowList(PAGE))
+    assert.deepEqual(list, [{id: "f", name: "Sign in", steps: 2, locked: false}, {id: "lock", name: "", steps: 1, locked: true}])
+    w.ctx.store.get = async () => { throw new Error("s3cret") }
+    assert.equal(await w.ctx.autoFlowList(PAGE), null)
+    assert.deepEqual(plain(await w.ctx.autoFlowPlay(PAGE, "f")), {end: "error"})
+})
+
+test("debug port play: reports how the run ended", async () => {
+    const play = async (run, id = "f", options) => {
+        const w = playable(run, options)
+        const result = plain(await w.ctx.autoFlowPlay(PAGE, id))
+        assert.equal(JSON.stringify(result).includes("s3cret"), false)
+        assert.deepEqual(w.listeners.onConnect || [], [], "no port listener stays")
+        return result
+    }
+    let got
+    assert.deepEqual(await play(async (steps, o) => { got = [steps, o]; o.onStep(1); o.onStep(2); return "done" }), {end: "done", ran: 2, total: 2})
+    assert.deepEqual(plain(got[0]).map(s => s.value), ["s3cret", ""], "the page gets the values, with Auto-run off too")
+    assert.equal(got[1].manual, true)
+    const failed = {end: "failed", step: 2, reason: "no element matches \"#go\""}
+    assert.deepEqual(await play(async (_, o) => { o.onStep(1); return failed }), {...failed, ran: 1, total: 2})
+    assert.deepEqual(await play(async () => "stopped"), {end: "stopped", ran: 0, total: 2})
+    assert.deepEqual(await play(async () => { throw new Error("s3cret") }), {end: "error", ran: 0, total: 2})
+    const never = () => assert.fail("must not run")
+    assert.deepEqual(await play(never, "lock"), {end: "locked"})
+    assert.deepEqual(await play(never, "o"), {end: "flow-not-found"}, "another page's flow")
+    assert.deepEqual(await play(never, "f", {tabs: [{id: 7}]}), {end: "no-access"})
+    assert.deepEqual(await play(never, "f", {tabs: [{id: 7, url: PAGE}, {id: 8, url: PAGE}]}), {end: "several-tabs"})
+})
+
+test("debug port play: a page that navigates away is done only when every step ran", async () => {
+    for (const [ran, end] of [[1, "navigated"], [2, "done"]]) {
+        const w = playable((_, o) => { o.onStep(ran); setImmediate(() => w.ctx.leave()); return new Promise(() => {}) })
+        assert.deepEqual(plain(await w.ctx.autoFlowPlay(PAGE, "f")), {end, ran, total: 2})
+    }
+})
+
+test("debug port play: nothing runs on a tab that moved or is busy", async () => {
+    const w = playable(() => assert.fail("must not run"))
+    w.ctx.location.href = "https://a.com/elsewhere"
+    assert.deepEqual(plain(await w.ctx.autoFlowPlay(PAGE, "f")), {end: "tab-moved"})
+    w.ctx.location.href = PAGE
+    w.ctx.window.__autoFlowPlaying = true
+    assert.deepEqual(plain(await w.ctx.autoFlowPlay(PAGE, "f")), {end: "busy"})
+})
+
+test("no message starts a play", async () => {
+    const w = playable(() => assert.fail("must not run"))
+    for (const type of ["autoFlowPlay", "autoFlowList", "play"])
+        assert.equal(await w.send({type, url: PAGE, id: "f"}), null)
+    await settle()
+    const manifest = JSON.parse(fs.readFileSync(new URL("../manifest.json", import.meta.url), "utf8"))
+    assert.equal(manifest.externally_connectable, undefined)
 })
