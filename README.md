@@ -54,8 +54,9 @@ of clicks and typed values.
   or a single flow, right away.
 - **Site access only where you allow it**: Auto-run is off for a new flow. Turning it on asks Chrome for
   access to that flow's site; if you decline, it stays off. Play, Record and Target need no site access:
-  they work on the open tab when you click the icon (`activeTab`). A site's access is given back when none
-  of its flows has Auto-run on anymore.
+  they work on the open tab when you click the icon (`activeTab`). A notice offers to allow the sites of
+  saved flows without access, which doesn't turn Auto-run on. Turning Auto-run off keeps a site's access; it
+  is given back when the site has no saved flow left.
 - **Encrypted fill values**: when Auto Flow is installed it makes an encryption key for that Chrome profile,
   with no prompt: 8 characters (letters and digits, no 0/O/1/I), shown as `XXXX-XXXX` in Settings with Show
   and Copy. Every fill value is stored encrypted (AES-GCM, 256-bit, a random IV per value) with a key derived
@@ -100,7 +101,7 @@ From `src/match.js`:
   `https://example.com/app/*` covers every page under `/app/`. In the site it never leaves the host name:
   `https://*.example.com/*` covers every page of `example.com` itself and of its subdomains, and no other
   site. Those flows also show in the popup of every page they match.
-- Auto-run's site access is per site, so a wildcard key asks for its whole site: `*` as the scheme means
+- Site access is per site, so a wildcard key asks for its whole site: `*` as the scheme means
   http and https, `*.example.com` the domain and its subdomains, `*` alone every site. A `*` anywhere else in
   the host asks for the subdomains of the domain after it (`https://pr-*.example.com/…` for `*.example.com`);
   without a domain there (`https://ex*.com/…`) the flow can only run with Play.
@@ -108,8 +109,8 @@ From `src/match.js`:
 ### Updating from 1.5.49 or older
 
 Older versions had access to every site. On the update that access is given back. Flows keep their
-Auto-run switch, and the popup and the records page show "Auto-run is on for flows on N sites Auto Flow
-can't access yet" with **Allow auto-run on these sites**, which asks for all of them in one prompt. Until
+Auto-run switch, and the popup and the records page show a notice with the sites Auto Flow
+can't access yet and **Allow access to these sites**, which asks for all of them in one prompt. Until
 then those flows only run with Play. Fill values saved before encryption existed are encrypted the next
 time a page opens; records from before per-profile keys (one shared key, values `enc:v1:`) are read as
 they are and stored in the new shape on the next save, without decrypting anything.

@@ -42,6 +42,21 @@ const click = sel => ({action: "click", selector: sel, value: "", delay: 0});
         "https://c*.com/bad": {w: {steps: [], created: 5}},
     }, autos: {"https://d.com/old": ["#legacy"]}}
     assert.deepEqual(plain(r.autorunSites(data)), ["https://a.com/*", "https://d.com/*"], "enabled flows only, one per site, old records too")
+    // Every site with flows, Auto-run on or off; for a page, its flows' sites and the ones with Auto-run on.
+    const a = "https://a.com/*", b = "https://b.com/*", d = "https://d.com/*"
+    assert.deepEqual(plain(r.flowSites(data)), [a, b, d])
+    assert.deepEqual(plain(r.flowSites(data, "https://b.com/off?q=1")), [a, b, d])
+    assert.deepEqual(plain(r.flowSites(data, "https://b.com/other")), [a, d])
+    assert.deepEqual(plain(r.flowSites(data, null)), [a, d])
+    const wild = {flows: {"https://*.e.com/*": {w: {steps: [], disabled: true}}, "*": {x: {steps: [], disabled: true}}}}
+    assert.deepEqual(plain(r.flowSites(wild, "https://pr-1.e.com/x")), ["https://*.e.com/*"], "wildcards too; not an address that names no site")
+    assert.deepEqual(plain(r.flowSites(wild, "https://e.org/x")), [])
+    for (const [wide, narrow, covers] of [
+        ["https://*.a.com/*", "https://x.a.com/*", true], ["https://*.a.com/*", "https://a.com/*", true], ["https://*.a.com/*", "https://*.x.a.com/*", true],
+        ["https://x.a.com/*", "https://*.a.com/*", false], ["https://*.a.com/*", "https://xa.com/*", false], ["https://*.a.com/*", "http://x.a.com/*", false],
+        ["*://a.com/*", "https://a.com/*", true], ["https://a.com/*", "*://a.com/*", false], ["*://*/*", "http://a.com:81/*", true],
+        ["https://a.com/*", "https://a.com:81/*", true], ["https://a.com:81/*", "https://a.com/*", false], ["https://a.com/*", "https://b.com/*", false],
+    ]) assert.equal(r.siteCovers(wide, narrow), covers, `${wide} covers ${narrow}`)
 }
 
 // Wildcard addresses: a "*" never lets a key leave the site it names.

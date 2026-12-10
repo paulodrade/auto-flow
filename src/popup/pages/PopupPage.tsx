@@ -68,7 +68,7 @@ export default function PopupPage() {
         <div className="app">
             <AppHeader isPopup locked={!!playing}/>
             <PausedNotice locked={!!playing}/>
-            <SiteAccessNotice/>
+            <SiteAccessNotice tabUrl={state.tabUrl}/>
             {state.tabUrl
                 ? <UrlFlows url={pageKey(state.tabUrl)} tabUrl={state.tabUrl} openFlow={state.openFlow} fix={state.fix}
                             playing={playing} onStop={() => stopPlaying(state.tabId!)} initialData={records.data}

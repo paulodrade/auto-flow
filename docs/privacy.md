@@ -39,9 +39,10 @@ Auto Flow stores only what you create in it:
 
 - Auto Flow has no server. It sends nothing to the developer or to any third party.
 - There are no analytics, no tracking, no ads, and no remote code.
-- It does not read pages you have not set it to act on. It only has access to a site after you turn
-  on Auto-run for a flow there and allow it, or for the open tab when you use the extension on
-  it.
+- It does not read pages you have not set it to act on. It only has access to a site with
+  saved flows after you allow it (when turning on Auto-run, or from the notice that offers it), or
+  to the open tab when you use the extension on it. A site's access is given back when you delete
+  its last flow.
 - Your data is not sold, shared or used for anything other than running your flows.
 
 ## Deleting your data

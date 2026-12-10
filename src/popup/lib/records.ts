@@ -7,8 +7,11 @@ import "../../records-data.js"
 
 export const {
     store, pageKey, urlMatches, normalize, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows,
-    applyEditor, moveUrl, originOf, importRecords, isRecords, defaultSettings, sitePattern, autorunSites,
+    applyEditor, moveUrl, originOf, importRecords, isRecords, defaultSettings, sitePattern, flowSites,
 } = globalThis
+
+/** Called after every write made by this page (the local app's file has no change event). */
+export const saveListeners = new Set<() => void>()
 
 // Every read-change-write of the records goes through here, one at a time, so two saves
 // started together (auto save, Save all, a reorder) can't read the same records and drop
@@ -21,9 +24,10 @@ export function updateRecords(change: (fresh: Records) => RecordsPatch): Promise
         const patch = change(fresh)
         await store.set(patch)
         // The service worker registers auto-run for the sites that need it (and gives back the
-        // access of sites that don't anymore); sync storage changes reach it by themselves, the
+        // access of sites with no flow left); sync storage changes reach it by themselves, the
         // local app's file doesn't.
         chrome.runtime.sendMessage({type: "autorun-changed"}).catch(() => {})
+        saveListeners.forEach(listener => listener())
         return {...fresh, ...patch}
     })
     queue = run.catch(() => {})

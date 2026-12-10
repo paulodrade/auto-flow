@@ -220,8 +220,26 @@ function fixedDomain(host) {
 // The sites auto-run needs access to: one pattern per site with at least one enabled flow.
 /** @param {Records} data @returns {string[]} */
 function autorunSites(data) {
-    return [...new Set(listFlows(data).filter(flow => !flow.disabled).map(flow => sitePattern(flow.url)))]
-        .filter(/** @returns {p is string} */ p => !!p).sort()
+    return flowSites(data, null)
+}
+
+// The sites whose access the saved flows can use, Auto-run on or off (a flow is also played from
+// outside the popup, which needs it). page: only those of the flows that run on that page (none for
+// null), plus every site with Auto-run on, which is what the popup's notice asks for.
+/** @param {Records} data @param {string | null} [page] @returns {string[]} */
+function flowSites(data, page) {
+    const flows = listFlows(data).filter(flow => page === undefined || !flow.disabled || page && urlMatches(page, flow.url))
+    return [...new Set(flows.map(flow => sitePattern(flow.url)))].filter(/** @returns {p is string} */ p => !!p).sort()
+}
+
+// Whether one site pattern's access includes all of another's ("https://*.a.com/*" includes "https://x.a.com/*").
+/** @param {string} wide @param {string} narrow */
+function siteCovers(wide, narrow) {
+    const [scheme, host] = wide.split("://")
+    const [scheme2, host2] = narrow.split("://")
+    if (scheme !== "*" && scheme !== scheme2) return false
+    const portless = /:\d+\//.test(host) ? host2 : host2.replace(/:\d+\//, "/") // a pattern without a port is any port
+    return host === "*/*" || host === portless || host.startsWith("*.") && ("." + portless).endsWith(host.slice(1))
 }
 
 // Folds extra into base without ever dropping or changing a record: lists are unioned
@@ -406,6 +424,6 @@ function resolveKeys(records, sources) {
 // module, where declarations aren't global.
 Object.assign(globalThis, {
     normalize, migrate, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, moveUrl, changeSteps, editSteps, originOf,
-    mergeRecords, importRecords, isRecords, isStep, defaultSettings, sitePattern, fixedDomain, autorunSites,
+    mergeRecords, importRecords, isRecords, isStep, defaultSettings, sitePattern, fixedDomain, autorunSites, flowSites, siteCovers,
     keyIdOf, sealedKeyId, mapFills, referencedKeyIds, upgradeKeys, resolveKeys,
 })

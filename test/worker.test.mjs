@@ -235,13 +235,19 @@ test("an update makes a key only when the records use none; otherwise the profil
     await until(() => fresh.local.vaultKey)
 })
 
-test("the auto-run registration plan: granted sites registered, sites no flow needs given back", async () => {
+test("the auto-run registration plan: granted sites registered, sites with no flow left given back", async () => {
     const {ctx} = loadWorker()
     const plan = (...args) => plain(ctx.autorunPlan(...args))
-    assert.deepEqual(plan(["https://a.com/*", "https://b.com/*"], ["https://a.com/*"], []), {matches: ["https://a.com/*"], release: []})
-    assert.deepEqual(plan(["https://a.com/*"], ["https://a.com/*"], ["https://a.com/*", "https://gone.com/*"]),
-        {matches: ["https://a.com/*"], release: ["https://gone.com/*"]})
-    assert.deepEqual(plan([], [], []), {matches: [], release: []})
+    const a = "https://a.com/*", b = "https://b.com/*", gone = "https://gone.com/*"
+    assert.deepEqual(plan([a, b], [a], [a, b], []), {matches: [a], release: [], sites: [a, b]})
+    assert.deepEqual(plan([a], [a], [a, b], [a, b, gone]), {matches: [a], release: [gone], sites: [a, b]}, "b.com has flows, all with Auto-run off")
+    assert.deepEqual(plan([], [], [], []), {matches: [], release: [], sites: []})
+    // Overlapping sites: neither goes while the other has flows, then both do.
+    const wide = "https://*.a.com/*", narrow = "https://stg.a.com/*"
+    assert.deepEqual(plan([], [], [narrow], [wide, narrow]), {matches: [], release: [], sites: [wide, narrow]})
+    assert.deepEqual(plan([], [], [wide], [wide, narrow]), {matches: [], release: [], sites: [wide, narrow]})
+    assert.deepEqual(plan([], [], [], [wide, narrow]), {matches: [], release: [wide, narrow], sites: []})
+    assert.deepEqual(plan([], [], [b], [wide]), {matches: [], release: [wide], sites: [b]})
 })
 
 test("auto-run scripts follow the records and the granted sites", async () => {
@@ -251,21 +257,28 @@ test("auto-run scripts follow the records and the granted sites", async () => {
     await w.fire("onInstalled", {reason: "install"})
     assert.deepEqual(plain(w.registered), [{id: "autorun", matches: ["https://a.com/*"], persistAcrossSessions: true,
         js: ["src/match.js", "src/records-data.js", "src/store.js", "src/overlay.js", "src/selector.js", "src/script.js", "src/autorun.js"]}])
-    assert.deepEqual(plain(w.local.autorunSites), ["https://a.com/*", "https://b.com/*"], "b.com wants access, not granted yet")
+    assert.deepEqual(plain(w.local.autorunSites), ["https://a.com/*", "https://b.com/*", "https://c.com/*"], "every site with flows")
     // b.com allowed (the notice's button): registered too.
     w.granted.push("https://b.com/*")
     await w.fire("permissionsAdded", {origins: ["https://b.com/*"]})
     assert.deepEqual(plain(w.registered[0].matches), ["https://a.com/*", "https://b.com/*"])
-    // The last enabled flow of a.com deleted: unregistered and its access given back.
+    // a.com's Auto-run off: unregistered, its access kept.
+    w.sync.flows["https://a.com/p"].f.disabled = true
+    await w.send({type: "autorun-changed"}, {id: "self-id"})
+    await settle()
+    assert.deepEqual(plain(w.registered[0].matches), ["https://b.com/*"])
+    assert.deepEqual([plain(w.removed), w.granted.includes("https://a.com/*")], [[], true])
+    // The last flow of a.com deleted: still unregistered and its access given back.
     delete w.sync.flows["https://a.com/p"]
     await w.send({type: "autorun-changed"}, {id: "self-id"})
     await settle()
     assert.deepEqual(plain(w.registered[0].matches), ["https://b.com/*"])
     assert.deepEqual(plain(w.removed), ["https://a.com/*"])
-    // Every flow off: nothing registered.
+    // Every flow off: nothing registered, access kept.
     w.sync.flows = {"https://b.com/p": {g: flow(true)}}
     await w.fire("storageChanged", {flows: {}}, "sync")
     assert.deepEqual(plain(w.registered), [])
+    assert.deepEqual(plain(w.removed), ["https://a.com/*", "https://c.com/*"], "c.com's last flow is gone too")
 })
 
 test("the update from all-sites access gives it back once and keeps flows on", async () => {

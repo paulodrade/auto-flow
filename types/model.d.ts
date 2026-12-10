@@ -95,9 +95,10 @@ interface LocalStorage {
     sharingNeedsKey?: boolean
     /** The "Enter the encryption key" dialog opened on its own once here and was closed. */
     keyPromptDismissed?: boolean
-    /** The sites auto-run wanted at the service worker's last sync (their access is given back once no flow needs it). */
+    /** The sites with saved flows at the service worker's last sync (before 1.5.68: only with Auto-run on),
+     * whose access is given back once no flow is left there. */
     autorunSites?: string[]
-    /** Sites the "Allow auto-run on these sites" notice was closed for (Not now). */
+    /** Sites the "Allow access to these sites" notice was closed for (Not now). */
     autorunDismissed?: string[]
     /** The update that took away the access to every site (up to 1.5.49) has run. */
     releasedAllSites?: boolean

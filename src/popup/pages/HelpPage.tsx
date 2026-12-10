@@ -36,7 +36,7 @@ export default function HelpPage({onBack}: {onBack: () => void}) {
                         <code>https://example.com/app/*</code> covers every page under <code>/app/</code>. In the site it stays inside the
                         name: <code>https://*.example.com/*</code> covers every page of example.com itself and of its subdomains, and no
                         other site. <code>*://</code> is http and https. Those flows also show in the popup of every page they match.</List.Item>
-                    <List.Item>Auto-run asks for access to a flow's whole site. For a wildcard address that is its site
+                    <List.Item>Access is asked for a flow's whole site. For a wildcard address that is its site
                         (<code>https://*.example.com/…</code> covers the subdomains, <code>*://</code> both http and https);
                         <code>https://pr-*.example.com/…</code> asks for all of <code>*.example.com</code>, but still runs only on the pages it
                         matches. With no full domain after the <code>*</code>, the flow only runs with Play.</List.Item>
@@ -50,8 +50,10 @@ export default function HelpPage({onBack}: {onBack: () => void}) {
                 </Text>
                 <Text size="sm">
                     Auto-run starts off. Turning it on asks Chrome to let Auto Flow access that site; without it, the flow only
-                    runs with Play. Auto Flow has no access to any other site: Play, Record and Target work on the open tab
-                    when you click the icon. A site's access is given back when none of its flows has Auto-run on anymore.
+                    runs with the popup's Play. A notice also offers to allow the sites of your other flows, which doesn't
+                    turn their Auto-run on. Auto Flow has no access to any other site: Play, Record and Target work on the
+                    open tab when you click the icon. Turning Auto-run off keeps a site's access; it is given back when the
+                    site has no flow left.
                 </Text>
             </Section>
             <Section title="Encryption key">
@@ -76,7 +78,7 @@ export default function HelpPage({onBack}: {onBack: () => void}) {
                     Export saves every flow to one file encrypted with a passphrase (the values are decrypted first, so the
                     file opens on any profile with that passphrase alone). Without the passphrase the file can't be opened or
                     recovered. Import adds the file's flows to the saved ones and encrypts their values with this profile's
-                    key; nothing already saved is changed or removed. Imported flows with Auto-run on ask for their sites.
+                    key; nothing already saved is changed or removed. A notice asks for access to the imported flows' sites.
                 </Text>
             </Section>
         </Stack>

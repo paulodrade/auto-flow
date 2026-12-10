@@ -15,7 +15,7 @@ you upload; if any is false there, either fix it or edit the text that relies on
 - [x] **Auto-run is off by default.** A new flow is created with `disabled: true` (`newDraft` in
       `src/popup/components/flows/UrlFlows.tsx`).
 - [x] **No access to all sites.** `manifest.json` has no `host_permissions` and no `content_scripts`;
-      `optional_host_permissions` is `*://*/*`, requested one site at a time when Auto-run is turned on, and
+      `optional_host_permissions` is `*://*/*`, requested per site when Auto-run is turned on or from the site access notice, and
       the auto-run script is registered per granted site with `chrome.scripting.registerContentScripts`.
 - [x] **`activeTab` is in `permissions`.**
 - [x] **No password or login wording.** The value masking by selector, the README and the UI texts
@@ -116,10 +116,11 @@ One paragraph per permission, as the Privacy practices tab asks for them.
 
 **Host permissions (optional, per site)**
 
-> No site access is granted at install. Only when the user turns on Auto-run for a flow does the
-> extension request access to that flow's site, so the flow can run by itself when the page loads
-> without the user clicking the icon. If the user declines, Auto-run stays off. Access to a site is
-> released when no flow needs it anymore.
+> No site access is granted at install. The extension requests access only to the sites of
+> the user's saved flows: when the user turns on Auto-run for a flow, so it can run by itself when
+> the page loads, or when the user clicks "Allow access" in a notice that names those sites, which
+> lets flows run there without clicking the icon. If the user declines, Auto-run stays off and
+> flows only run with the popup's Play. Access to a site is released when its last flow is deleted.
 
 **nativeMessaging (optional)**
 
@@ -201,7 +202,7 @@ main color, no screenshot inside the tile (it is too small to read).
 7. [ ] `npm run package` writes `auto-flow.zip` (stop `npm run watch` first); its content check passes.
 8. [ ] The zip tested on a clean Chrome profile: unzip, Load unpacked, then check Record, Target,
        Play, Auto-run's site prompt, the encryption key on a second profile, Export/Import, and that no
-       site access is listed in the extension's details before Auto-run is turned on.
+       site access is listed in the extension's details before any is allowed.
 9. [ ] Store listing, Privacy practices (single purpose, permission justifications, data usage,
        certifications, policy URL) and Distribution (visibility, regions) filled from this file.
 10. [ ] Five screenshots and the small promo tile uploaded; icon 128×128 from `images/icon-128.png`.
