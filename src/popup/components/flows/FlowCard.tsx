@@ -129,12 +129,15 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, isNew, showUrl, g
         const {url, id} = place
         // source: where each step is saved, so a failed step can bring the popup back to it.
         const runSteps = rows.filter(isComplete).map((row, index) => ({...readRow(row), source: {url, id, index}}))
-        setOpen(true)
+        const failed = (text: string) => {
+            setOpen(true)
+            error(text)
+        }
         try {
-            if (await playOnTab(runSteps, `${url}\n${id}`) === "busy") return error("Auto Flow is already recording or playing on this page.")
+            if (await playOnTab(runSteps, `${url}\n${id}`) === "busy") return failed("Auto Flow is already recording or playing on this page.")
             window.close()
         } catch (err) {
-            error("Can't play on this page: " + (err as Error).message)
+            failed("Can't play on this page: " + (err as Error).message)
         }
     }
     async function clearAll() {

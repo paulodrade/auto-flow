@@ -34,7 +34,7 @@ const NO_KEYS = new Set<string>()
 interface UrlFlowsProps {
     url: PageKey
     tabUrl?: string | null
-    /** The card to show open, however it was left; without it (and nothing saved) the first card opens. */
+    /** The card to show open, however it was left. */
     openFlow?: {url: PageKey, id: FlowId} | null
     /** A step that failed in a run, marked in its card on the first read only (cards remount on later ones). */
     fix?: FixRequest | null
@@ -243,7 +243,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                                       gripProps={canDrag ? drag.gripProps : null}
                                       initiallyOpen={openCards.current[placeOf(flow).card] ??
                                           (drafts.includes(flow) || (openFlow?.url === flow.url && openFlow.id === flow.id) ||
-                                              (savedOpen[keyOf(flow)] ?? (!openFlow && i === 0)))}/>
+                                              !!savedOpen[keyOf(flow)])}/>
                         </Paper>
                     </Group>,
                 ])}

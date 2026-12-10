@@ -10,5 +10,5 @@ export function readOpenFlows(): Record<string, boolean> {
 export function updateOpenFlows(change: (open: Record<string, boolean>) => void) {
     const open = readOpenFlows()
     change(open)
-    try { localStorage.setItem(KEY, JSON.stringify(open)) } catch { /* the cards open as by default next time */ }
+    try { localStorage.setItem(KEY, JSON.stringify(open)) } catch { /* the cards start closed next time */ }
 }
