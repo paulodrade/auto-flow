@@ -9,6 +9,7 @@ import {toRow, readRow, missingFields, isComplete} from "../src/popup/lib/steps.
 import {dropIndex, moveItem, slotAt} from "../src/popup/lib/reorder.ts"
 import {plural} from "../src/popup/lib/text.ts"
 import {otherPages} from "../src/popup/lib/site.ts"
+import {parseAddress} from "../src/popup/lib/address.ts"
 
 const step = (action, selector, value = "", delay = 0) => ({action, selector, value, delay})
 
@@ -90,4 +91,23 @@ test("otherPages: the site's other page keys with their counts, not the ones the
         {url: "https://a.com/one", count: 2}, {url: "https://a.com/two", count: 1},
     ])
     assert.deepEqual(otherPages([{url: "https://a.com/here"}], "https://a.com/here"), [])
+})
+
+test("parseAddress: normalized like a page key, wildcards kept", () => {
+    for (const [text, key] of [
+        ["https://a.com/x/?q=1#h", "https://a.com/x"], [" HTTPS://A.com/ ", "https://a.com"], ["http://localhost:3000/x", "http://localhost:3000/x"],
+        ["https://*.opstream.ai/*", "https://*.opstream.ai/*"], ["https://PR-*.Opstream.ai/*/login/", "https://pr-*.opstream.ai/*/login"],
+        ["*://*.a.co.uk/*?x", "*://*.a.co.uk/*"], ["*://a.com/*", "*://a.com/*"], ["http://[::1]:80/x", "http://[::1]/x"],
+    ]) assert.deepEqual(parseAddress(text, null), {key}, text)
+})
+
+test("parseAddress: refuses what isn't a web address, a wildcard over a whole TLD, and another page than the open one", () => {
+    for (const text of ["", "a.com", "*", "ftp://a.com", "file:///x", "https://", "https:///", "javascript://a.com", "https://u:p@a.com", "https://a.com@b.com/x", "http*://a.com", "https://a b.com", "https://a.com:*/x"])
+        assert.match(parseAddress(text, null).error, /full address/, text)
+    for (const text of ["https://*/*", "*://*", "https://*.ai/*", "https://a.*", "https://a.com*", "https://*opstream.ai/*", "https://a*.com/x", "https://*.com:3000/x", "https:///*"])
+        assert.match(parseAddress(text, null).error, /full domain/, text)
+    const page = "https://pr-1.opstream.ai/login?x=1"
+    assert.deepEqual(parseAddress("https://*.opstream.ai/*", page), {key: "https://*.opstream.ai/*"})
+    for (const text of ["https://*.opstream.ai/other", "https://*.other.ai/*", "https://pr-2.opstream.ai/login"])
+        assert.match(parseAddress(text, page).error, /open page/, text)
 })

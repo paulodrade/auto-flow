@@ -30,13 +30,16 @@ export default function HelpPage({onBack}: {onBack: () => void}) {
                 <List size="sm">
                     <List.Item>A flow belongs to one page: its address without the query (<code>?…</code>) or hash (<code>#…</code>).
                         Trailing slashes are ignored.</List.Item>
-                    <List.Item>A flow made in the popup is saved for the open page and runs only on that exact page.</List.Item>
-                    <List.Item>A saved address with <code>*</code> (e.g. in imported records) is a wildcard: each <code>*</code> matches
-                        any text, slashes included, so <code>https://example.com/app/*</code> covers every page under <code>/app/</code>.
-                        Those flows also show in the popup of every page they match.</List.Item>
+                    <List.Item>A flow made in the popup is saved for the open page and runs only on that exact page, until you
+                        change its address in the flow's <strong>Runs on</strong> field.</List.Item>
+                    <List.Item>A <code>*</code> in the address is a wildcard. In the path it matches any text, slashes included, so
+                        <code>https://example.com/app/*</code> covers every page under <code>/app/</code>. In the site it stays inside the
+                        name: <code>https://*.example.com/*</code> covers every page of example.com itself and of its subdomains, and no
+                        other site. <code>*://</code> is http and https. Those flows also show in the popup of every page they match.</List.Item>
                     <List.Item>Auto-run asks for access to a flow's whole site. For a wildcard address that is its site
                         (<code>https://*.example.com/…</code> covers the subdomains, <code>*://</code> both http and https);
-                        a <code>*</code> anywhere else in the site's name can't be turned into one, so that flow only runs with Play.</List.Item>
+                        <code>https://pr-*.example.com/…</code> asks for all of <code>*.example.com</code>, but still runs only on the pages it
+                        matches. With no full domain after the <code>*</code>, the flow only runs with Play.</List.Item>
                 </List>
             </Section>
             <Section title="Auto-run and Play">

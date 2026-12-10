@@ -8,7 +8,7 @@ const src = name => fs.readFileSync(new URL(`../src/${name}`, import.meta.url), 
 const plain = v => JSON.parse(JSON.stringify(v)) // vm objects come from another realm
 
 // records-data.js
-const r = vm.createContext({URL})
+const r = vm.createContext({URL, crypto})
 vm.runInContext(src("match.js"), r)
 vm.runInContext(src("records-data.js"), r)
 // The ";" keeps TypeScript from reading "(…)" and the block below as an arrow function (a parser quirk).
@@ -31,6 +31,8 @@ const click = sel => ({action: "click", selector: sel, value: "", delay: 0});
     for (const [key, pattern] of [
         ["https://a.com/path/page", "https://a.com/*"], ["http://127.0.0.1:8766/form.html", "http://127.0.0.1:8766/*"],
         ["https://a.com/app/*", "https://a.com/*"], ["https://*.a.com/x", "https://*.a.com/*"], ["*://a.com/*", "*://a.com/*"],
+        ["https://pr-*.a.com/x", "https://*.a.com/*"], ["*://*.pr-*.a.com/*", "*://*.a.com/*"], ["https://a.*.b.co.uk:3000/*", "https://*.b.co.uk:3000/*"],
+        ["https://a.*/x", null], ["https://a.com*", null], ["https://a-*.com:3000/x", null], ["http://192.168.*.1/x", null], ["http://10.*.0.1/x", null],
         ["https://*/x", "https://*/*"], ["https://a*.com/x", null], ["https://*a.com/x", null], ["*", null], ["file:///x", null],
     ]) assert.equal(r.sitePattern(key), pattern, key)
     const data = {flows: {
@@ -40,6 +42,72 @@ const click = sel => ({action: "click", selector: sel, value: "", delay: 0});
         "https://c*.com/bad": {w: {steps: [], created: 5}},
     }, autos: {"https://d.com/old": ["#legacy"]}}
     assert.deepEqual(plain(r.autorunSites(data)), ["https://a.com/*", "https://d.com/*"], "enabled flows only, one per site, old records too")
+}
+
+// Wildcard addresses: a "*" never lets a key leave the site it names.
+for (const [key, yes, no] of [
+    ["https://*.opstream.ai/*",
+        ["https://pr-10729.opstream.ai/account/login", "https://pr-1.opstream.ai/", "https://pr-1.opstream.ai", "https://a.b.opstream.ai/x/y?q=1#h", "https://opstream.ai", "https://opstream.ai/x",
+            "https://user:pass@pr-1.opstream.ai/x"],
+        ["https://evil.com/x.opstream.ai/y", "https://evil.com/.opstream.ai/y", "https://opstream.ai.evil.com/x", "https://pr-1.opstream.ai.evil.com/", "https://evilopstream.ai/x",
+            "https://evil.com:8443/a.opstream.ai/", "https://pr-1.opstream.ai:8443/x", "https://pr-1.opstream.ai@evil.com/x", "https://evil.com/?x=.opstream.ai/", "https://evil.com/#.opstream.ai/",
+            "https://evil.com\\x.opstream.ai/", "https://aXopstream.ai/x", "https://pr-1.opstreamXai/x", "http://pr-1.opstream.ai/x", "ftp://pr-1.opstream.ai/x"]],
+    ["https://pr-*.opstream.ai/account/*", ["https://pr-1.opstream.ai/account/login"], ["https://opstream.ai/account/x", "https://pr-1.evil.com/.opstream.ai/account/x", "https://pr-1.opstream.ai/other"]],
+    ["*://*.a.com/*", ["http://x.a.com/y", "https://a.com"], ["ftp://x.a.com/y", "https://evil.com/://x.a.com/y"]],
+    ["http*://a.com/x", ["http://a.com/x", "https://a.com/x"], ["https://b.com/x"]],
+    ["https://a.com/app/*", ["https://a.com/app/x/y"], ["https://a.com/app", "https://a.com/other", "https://a.com.evil.com/app/x"]],
+    ["https://a.com/*", ["https://a.com", "https://a.com/x"], ["https://a.com:8080/x", "https://x.a.com/"]],
+    ["https://a.com/*/b+(c)", ["https://a.com/x/y/b+(c)"], ["https://a.com/x/bb(c)", "https://a.com/x/bbc"]],
+    ["https://a.com*", ["https://a.com", "https://a.com/x", "https://a.com:8080/x"], ["https://a.com.evil.com/x"]],
+    ["https://a.*/x", ["https://a.com/x"], ["https://a.com.evil.com/x", "https://evil.com/a.com/x"]],
+    ["http://localhost:*/x", ["http://localhost:3000/x"], ["http://localhost.evil.com/x", "http://localhost:3000/y"]],
+    ["http://localhost:*", ["http://localhost:3000", "http://localhost:3000/y"], ["http://localhost.evil.com/x"]],
+    // Any site: a bare "*", or "*" as the whole site.
+    ["*", ["https://a.com", "http://b.com:81/x"], ["file:///x"]],
+    ["*/login", ["https://a.com/login", "https://a.com/x/login"], ["https://a.com/logout"]],
+    ["https://*/x", ["https://a.com/x", "https://a.com:81/x"], ["https://a.com/y/x", "http://a.com/x"]],
+    // No scheme.
+    ["*.a.com/*", ["https://x.a.com/y", "http://a.com"], ["https://evil.com/x.a.com/y", "https://a.com.evil.com/"]],
+    ["a.com/*", [], ["https://a.com/x"]],
+]) {
+    for (const url of yes) assert.equal(r.urlMatches(url, key), true, `${key} runs on ${url}`)
+    for (const url of no) assert.equal(r.urlMatches(url, key), false, `${key} doesn't run on ${url}`)
+}
+
+// A new address moves the flow: in one patch, same id, name, steps, created and Auto-run state.
+{
+    const flow = (name, created, more) => ({name, steps: [click("#" + name)], created, ...more})
+    const data = {
+        flows: {
+            "https://a.com/x": {m: flow("M", 20, {disabled: true}), "0": flow("Old", 0)},
+            "https://*.a.com/*": {"0": flow("Other", 0)},
+            "https://b.com": {b: flow("B", 5)},
+        },
+        autos: {"https://c.com": ["#legacy"]}, maxAttempts: {"https://b.com": 2},
+    }
+    const before = JSON.stringify(data)
+    const values = {name: "M", steps: [click("#M")], enabled: false, created: 20, origin: null, maxAttempts: null}
+    const {id, patch} = plain(r.moveFlow(data, {url: "https://a.com/x", id: "m"}, "https://*.a.com/*", values))
+    assert.equal(id, "m")
+    assert.deepEqual(patch.flows["https://*.a.com/*"], {"0": data.flows["https://*.a.com/*"]["0"], m: data.flows["https://a.com/x"].m})
+    assert.deepEqual(Object.keys(patch.flows["https://a.com/x"]), ["0"])
+    assert.deepEqual([patch.flows["https://b.com"], patch.flows["https://c.com"]["0"].steps, patch.autos], [data.flows["https://b.com"], ["#legacy"], {}], "the rest is untouched")
+    assert.equal(JSON.stringify(data), before, "what was read isn't changed")
+    // The id is taken at the new address: the flow gets another, the one there stays.
+    const taken = plain(r.moveFlow(data, {url: "https://a.com/x", id: "0"}, "https://*.a.com/*", {...values, name: "Old"}))
+    assert.notEqual(taken.id, "0")
+    assert.deepEqual(taken.patch.flows["https://*.a.com/*"], {
+        "0": data.flows["https://*.a.com/*"]["0"], [taken.id]: {name: "Old", steps: [click("#M")], created: 20, disabled: true},
+    })
+    assert.deepEqual(Object.keys(taken.patch.flows["https://a.com/x"]), ["m"])
+    // The last flow of an address takes the address with it; a draft that was never saved just lands there.
+    assert.equal("https://b.com" in r.moveFlow(data, {url: "https://b.com", id: "b"}, "https://*.b.com/*", values).patch.flows, false)
+    assert.deepEqual(Object.keys(r.moveFlow({}, {url: "https://b.com", id: "new"}, "https://*.b.com/*", values).patch.flows["https://*.b.com/*"]), ["new"])
+    // Folding in records that still have the old address doesn't bring it back.
+    const after = {...data, ...patch}
+    for (const merged of [r.mergeRecords(after, data), r.importRecords(after, data)])
+        assert.deepEqual(plain(merged.flows), plain(r.migrate(after).flows))
+    assert.deepEqual(Object.keys(r.mergeRecords({}, data).flows["https://a.com/x"]).sort(), ["0", "m"])
 }
 
 // Old shape (one flow per page): each page becomes its flow "0", nothing lost.

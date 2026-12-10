@@ -94,13 +94,16 @@ From `src/match.js`:
 - A flow belongs to one page: its origin + path, without the query (`?…`) or hash (`#…`). Trailing slashes
   are ignored.
 - A flow made in the popup is saved for the open page and runs only on that exact page, so it can't click
-  buttons on unrelated pages of the same site.
-- A saved address containing `*` (e.g. in imported records) is a wildcard: each `*` matches any text,
-  slashes included. `https://example.com/app/*` covers every page under `/app/`. Those flows also show in
-  the popup of every page they match.
+  buttons on unrelated pages of the same site. Its **Runs on** field changes the address (in the popup, to
+  one that still matches the open page).
+- An address containing `*` is a wildcard. In the path each `*` matches any text, slashes included:
+  `https://example.com/app/*` covers every page under `/app/`. In the site it never leaves the host name:
+  `https://*.example.com/*` covers every page of `example.com` itself and of its subdomains, and no other
+  site. Those flows also show in the popup of every page they match.
 - Auto-run's site access is per site, so a wildcard key asks for its whole site: `*` as the scheme means
   http and https, `*.example.com` the domain and its subdomains, `*` alone every site. A `*` anywhere else in
-  the host (`https://ex*.com/…`) has no Chrome match pattern, so such a flow can only run with Play.
+  the host asks for the subdomains of the domain after it (`https://pr-*.example.com/…` for `*.example.com`);
+  without a domain there (`https://ex*.com/…`) the flow can only run with Play.
 
 ### Updating from 1.5.49 or older
 

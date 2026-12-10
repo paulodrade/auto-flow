@@ -10,8 +10,10 @@ interface UrlBarProps {
     url: PageKey
     /** The page under the popup, or null (records page). */
     tabUrl: string | null
-    /** The page's own flows (wildcard flows not counted). */
+    /** The saved flows listed (wildcard flows that run on the page included). */
     count: number
+    /** The page's own flows, which Clear all deletes (wildcard flows not counted). */
+    ownCount: number
     /** Play All Flows is running. */
     playingAll: boolean
     /** Add flow works once the records were read. */
@@ -24,7 +26,7 @@ interface UrlBarProps {
 }
 
 /** "This page · n flows" over the URL; Clear all, Play All Flows, Add flow. */
-export default function UrlBar({url, tabUrl, count, playingAll, canAdd, onClearAll, onPlayAll, onAdd, extra}: UrlBarProps) {
+export default function UrlBar({url, tabUrl, count, ownCount, playingAll, canAdd, onClearAll, onPlayAll, onAdd, extra}: UrlBarProps) {
     return (
         <Group className="url-bar" justify="space-between" wrap="nowrap" gap="md">
             <Stack gap={2} flex={1} miw={0}>
@@ -36,7 +38,7 @@ export default function UrlBar({url, tabUrl, count, playingAll, canAdd, onClearA
             </Stack>
             <Group gap={8} wrap="nowrap">
                 {/* Clear all and Play All Flows only show when there is a flow to act on. */}
-                {count > 0 &&
+                {ownCount > 0 &&
                     <Button variant="subtle" color="danger" leftSection={<IconEraser size={ICON.md}/>} onClick={onClearAll}>
                         Clear all
                     </Button>}

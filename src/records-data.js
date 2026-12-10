@@ -122,6 +122,16 @@ function applyEditor(data, url, id, {name, steps, enabled, created, origin, maxA
     return patch
 }
 
+// The editor's Save of a flow whose address changed: the flow from = {url, id} saved with values under
+// to and gone from its old address, as one patch, so it is never in both places or neither. It keeps
+// its id, unless another flow already has it there ("0", pre-1.3). Returns {id, patch}.
+/** @param {Records} data @param {{url: PageKey, id: FlowId}} from @param {PageKey} to @param {EditorValues} values */
+function moveFlow(data, from, to, values) {
+    const rest = {...data, ...deleteFlow(data, from.url, from.id)}
+    const id = rest.flows?.[to]?.[from.id] ? crypto.randomUUID() : from.id
+    return {id, patch: applyEditor(rest, to, id, values)}
+}
+
 // The picker and the recorder change one flow's steps on their own: change gets the
 // saved steps (normalized) and returns the new list. target = {url, id, name, created,
 // disabled}, used to recreate the flow if it was deleted meanwhile.
@@ -170,13 +180,24 @@ function originOf(url) {
 // The host permission a page key's auto-run needs, as a match pattern ("https://example.com/*"),
 // or null when the key can't be one. Access is per site, so the path is dropped. A wildcard key keeps
 // what a match pattern can say: "*" as the scheme (http and https), "*.example.com" (the domain and
-// its subdomains) or "*" alone (every site) as the host. Any other "*" in the host
-// ("https://ex*.com/...") has no match pattern, so such a flow can't get auto-run.
+// its subdomains) or "*" alone (every site) as the host. Any other "*" in the host is covered by the
+// subdomains of its fixed domain ("https://pr-*.example.com" by "*.example.com"; urlMatches still
+// decides which pages run); without one ("https://ex*.com/...") such a flow can't get auto-run.
 /** @param {PageKey} key @returns {string | null} */
 function sitePattern(key) {
     const m = /^(\*|https?):\/\/([^/]+)/.exec(key)
-    if (!m || m[2] !== "*" && !/^(\*\.)?[^*]+$/.test(m[2])) return null
-    return `${m[1]}://${m[2]}/*`
+    if (!m) return null
+    if (m[2] === "*" || /^(\*\.)?[^*]+$/.test(m[2])) return `${m[1]}://${m[2]}/*`
+    const domain = fixedDomain(m[2])
+    return domain && `${m[1]}://*.${domain}/*`
+}
+
+// The domain after the last "*" of a wildcard host ("pr-*.example.com" -> "example.com"), or null
+// with fewer than two whole labels there (a whole TLD) or when it ends like an IP address.
+/** @param {string} host @returns {string | null} */
+function fixedDomain(host) {
+    const domain = /\*[^.*]*\.([^*]+)$/.exec(host)?.[1]
+    return domain && /^[^.:]+(\.[^.:]+)+(:\d+)?$/.test(domain) && !/\.\d+(:\d+)?$/.test(domain) ? domain : null
 }
 
 // The sites auto-run needs access to: one pattern per site with at least one enabled flow.
@@ -194,19 +215,35 @@ function autorunSites(data) {
 // Import uses importRecords instead, which never changes a flow that is already saved.
 /** @param {Records} base @param {Records} extra @returns {MigratedRecords} */
 function mergeRecords(base, extra) {
-    return union(migrate(base), migrate(extra))
+    const saved = migrate(base)
+    const incoming = migrate(extra)
+    return union(saved, {...incoming, flows: withoutMoved(incoming.flows, saved.flows)})
+}
+
+// The incoming flows without those saved under another address: ids are unique (but for "0", pre-1.3),
+// so that is the same flow after its address changed, and adding it would bring the other address back.
+/** @param {Record<PageKey, StoredPage>} incoming @param {Record<PageKey, StoredPage>} saved */
+function withoutMoved(incoming, saved) {
+    const ids = new Set(Object.values(saved).flatMap(page => Object.keys(page)))
+    /** @type {Record<PageKey, StoredPage>} */
+    const out = {}
+    for (const [url, page] of Object.entries(incoming)) {
+        const kept = Object.entries(page).filter(([id]) => id === "0" || saved[url]?.[id] || !ids.has(id))
+        if (kept.length) out[url] = Object.fromEntries(kept)
+    }
+    return out
 }
 
 // Import: adds the flows the saved records lack, whole. A flow already saved (same page key
-// and id) is kept exactly as it is, even when the file holds another version of it, so an
-// import never appends or changes steps. maxAttempts is added only for sites without one.
+// and id) is kept exactly as it is, even when the file holds another version of it (or has it under
+// the address it had before, see withoutMoved), so an import never appends or changes steps. maxAttempts is added only for sites without one.
 // Returns the keys to write; old one-flow-per-page records on either side are migrated first.
 /** @param {Records} base @param {Records} extra @returns {MigratedRecords} */
 function importRecords(base, extra) {
     const saved = migrate(base)
     const incoming = migrate(extra)
     const flows = {...saved.flows}
-    for (const [url, page] of Object.entries(incoming.flows)) flows[url] = {...page, ...flows[url]}
+    for (const [url, page] of Object.entries(withoutMoved(incoming.flows, saved.flows))) flows[url] = {...page, ...flows[url]}
     return {flows, autos: {}, disabled: {}, maxAttempts: {...incoming.maxAttempts, ...saved.maxAttempts}}
 }
 
@@ -351,7 +388,7 @@ function resolveKeys(records, sources) {
 // Set on globalThis: the bundled popup UI and the native host import this file as a
 // module, where declarations aren't global.
 Object.assign(globalThis, {
-    normalize, migrate, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, changeSteps, editSteps, originOf,
-    mergeRecords, importRecords, isRecords, isStep, defaultSettings, sitePattern, autorunSites,
+    normalize, migrate, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, moveFlow, changeSteps, editSteps, originOf,
+    mergeRecords, importRecords, isRecords, isStep, defaultSettings, sitePattern, fixedDomain, autorunSites,
     keyIdOf, sealedKeyId, mapFills, referencedKeyIds, upgradeKeys, resolveKeys,
 })

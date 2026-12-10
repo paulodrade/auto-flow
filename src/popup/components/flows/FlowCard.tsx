@@ -8,6 +8,7 @@ import type {HTMLAttributes} from "react"
 import {Box, Collapse, Stack} from "@mantine/core"
 import {IconArrowDown, IconEraser, IconGripVertical, IconPlayerRecordFilled, IconTrash} from "@tabler/icons-react"
 import FlowHeader from "./FlowHeader.tsx"
+import RunsOnField from "./RunsOnField.tsx"
 import StepRow from "./StepRow.tsx"
 import FlowFooter from "./FlowFooter.tsx"
 import EmptyState from "../EmptyState.tsx"
@@ -48,7 +49,7 @@ interface FlowCardProps extends Omit<FlowEditorOptions, "reveal" | "onDirtyChang
 function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, isNew, showUrl, gripProps = null, playing = false, locked = false, onDeleted, ...rest}: FlowCardProps) {
     const options = {...rest, onDirtyChange: (dirty: boolean) => onDirtyChange?.(rest.flow, dirty)}
     const {flow, tabUrl, fix} = options
-    const {url, id} = flow
+    const {url} = flow
     const root = useRef<HTMLDivElement>(null)
     const stepsBox = useRef<HTMLDivElement>(null)
     const [open, setOpen] = useState(!!initiallyOpen)
@@ -74,10 +75,10 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, isNew, showUrl, g
     // into this flow at the row's position. This flow's unsaved edits are saved first so they survive.
     async function pick(row: Row) {
         const index = rows.filter(isComplete).indexOf(row) // -1 for a new or unfinished row: appended
-        const target = {flow: flowTarget(), index, ...readRow(row)}
         try {
             if (!await save("Saved before picking")) return
-            await startOnPage("pick", flow, target)
+            const target = flowTarget() // after the save, which may move the flow
+            await startOnPage("pick", target, {flow: target, index, ...readRow(row)})
             window.close()
         } catch (err) {
             error("Can't pick on this page: " + (err as Error).message)
@@ -98,7 +99,8 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, isNew, showUrl, g
     async function record() {
         try {
             if (!await save("Saved before recording")) return
-            await startOnPage("record", flow, {flow: flowTarget(), firstDelay: settings.defaultDelay, clear: true})
+            const target = flowTarget()
+            await startOnPage("record", target, {flow: target, firstDelay: settings.defaultDelay, clear: true})
             setRows([])
             window.close()
         } catch (err) {
@@ -125,12 +127,15 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, isNew, showUrl, g
     // progress and has Stop. Only offered when there is nothing unsaved (with auto save, a waiting save
     // runs first), so what runs is what is saved. A failure opens the card so its message shows.
     async function play() {
-        flush()
+        // A new address is saved first, so the run points at where the flow ends up.
+        if (editor.address === url) flush()
+        else if (!await save()) return
+        const {url: savedUrl, id: savedId} = flowTarget()
         // source: where each step is saved, so a failed step can bring the popup back to it.
-        const runSteps = rows.filter(isComplete).map((row, index) => ({...readRow(row), source: {url, id, index}}))
+        const runSteps = rows.filter(isComplete).map((row, index) => ({...readRow(row), source: {url: savedUrl, id: savedId, index}}))
         setOpen(true)
         try {
-            if (await playOnTab(runSteps, `${url}\n${id}`) === "busy") return error("Auto Flow is already recording or playing on this page.")
+            if (await playOnTab(runSteps, `${savedUrl}\n${savedId}`) === "busy") return error("Auto Flow is already recording or playing on this page.")
             window.close()
         } catch (err) {
             error("Can't play on this page: " + (err as Error).message)
@@ -152,7 +157,7 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, isNew, showUrl, g
     })
     async function removeFlow() {
         editor.dropPending()
-        if (await deleteRecords(fresh => deleteFlow(fresh, url, id), error)) onDeleted(flow)
+        if (await deleteRecords(fresh => deleteFlow(fresh, flowTarget().url, flowTarget().id), error)) onDeleted({...flow, ...flowTarget()})
     }
     function removeStep(row: Row, i: number) {
         const remove = () => {
@@ -196,6 +201,10 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, isNew, showUrl, g
                 so the space below the header is padding inside it. */}
             <Collapse in={open} id={bodyId}>
                 <Stack gap={SPACE.cardP} pt={SPACE.cardP}>
+                    <RunsOnField address={editor.address} tabUrl={tabUrl} onChange={address => {
+                        editor.setAddress(address)
+                        touch(true)
+                    }}/>
                     <Stack gap={SPACE.cardP} ref={stepsBox}>
                         {!steps &&
                             <EmptyState title="No steps yet" titleColor="gray.7">

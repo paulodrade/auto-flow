@@ -375,3 +375,14 @@ test("no message starts a play", async () => {
     const manifest = JSON.parse(fs.readFileSync(new URL("../manifest.json", import.meta.url), "utf8"))
     assert.equal(manifest.externally_connectable, undefined)
 })
+
+test("auto-run on a wildcard flow: max attempts falls back to the wildcard site's, the page's own first", async () => {
+    const w = loadWorker()
+    const page = {id: "self-id", url: "https://pr-1.a.com/x", tab: {id: 7, windowId: 3}}
+    w.sync.flows = {"https://*.a.com/*": {f: {created: 1, steps: [{action: "click", selector: "#ok", value: "", delay: 0}]}}}
+    w.sync.maxAttempts = {[new URL("https://*.a.com/*").origin]: 7}
+    assert.equal((await w.send({type: "autorun"}, page)).maxAttempts, 7)
+    w.sync.maxAttempts["https://pr-1.a.com"] = 2
+    assert.equal((await w.send({type: "autorun"}, page)).maxAttempts, 2)
+    assert.deepEqual((await w.send({type: "autorun"}, {...page, url: "https://evil.com/x.a.com/y"})).steps, [])
+})

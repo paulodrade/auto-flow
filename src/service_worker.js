@@ -66,7 +66,11 @@ async function autorunFor(url) {
     const {pausedAll, settings} = await chrome.storage.local.get(["pausedAll", "settings"])
     if (pausedAll) return {steps: []}
     const data = await store.get()
-    return {steps: await openRunSteps(data, url), maxAttempts: (data.maxAttempts || {})[new URL(url).origin], settings}
+    const steps = await openRunSteps(data, url)
+    // The page's own site first; a wildcard flow's limit is saved under its wildcard site.
+    const limits = data.maxAttempts || {}
+    const maxAttempts = [new URL(url).origin, ...steps.map(step => originOf(step.source?.url ?? "") ?? "")].map(site => limits[site]).find(n => n)
+    return {steps, maxAttempts, settings}
 }
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type !== "autorun") return

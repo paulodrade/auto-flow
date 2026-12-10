@@ -56,10 +56,10 @@ export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, s
     // service worker finish the job if the popup closes while Chrome asks.
     function switchAutorun(on: boolean) {
         if (!on) return setAutorun(false)
-        const pattern = sitePattern(url)
+        const pattern = sitePattern(editor.address)
         if (!pattern) return warn("Auto-run can't be turned on for this address: its * doesn't name a site.")
         const asked = chrome.permissions.request({origins: [pattern]})
-        chrome.storage.session.set({[PENDING_AUTORUN_KEY]: {url, id: editor.flowTarget().id, pattern, at: Date.now()}})
+        chrome.storage.session.set({[PENDING_AUTORUN_KEY]: {url: editor.flowTarget().url, id: editor.flowTarget().id, pattern, at: Date.now()}})
         asked.then(granted => granted ? setAutorun(true) : warn("Auto-run stays off: access to this site wasn't allowed."),
             err => warn("Auto-run stays off: " + (err as Error).message))
             .finally(() => chrome.storage.session.remove(PENDING_AUTORUN_KEY))

@@ -15,6 +15,10 @@ fs.writeFileSync(entry, `
 import {renderToStaticMarkup} from "react-dom/server"
 import {MantineProvider} from "@mantine/core"
 import UrlRow from ${JSON.stringify(path.join(root, "src/popup/components/UrlRow.tsx"))}
+import RunsOnField from ${JSON.stringify(path.join(root, "src/popup/components/flows/RunsOnField.tsx"))}
+import UrlBar from ${JSON.stringify(path.join(root, "src/popup/components/flows/UrlBar.tsx"))}
+export const renderBar = (props: any) => renderToStaticMarkup(<MantineProvider><UrlBar url="https://a.com/x" tabUrl="https://a.com/x" {...props}/></MantineProvider>)
+export const renderRunsOn = (props: any) => renderToStaticMarkup(<MantineProvider><RunsOnField tabUrl={null} onChange={() => {}} {...props}/></MantineProvider>)
 export * as vaultState from ${JSON.stringify(path.join(root, "src/popup/lib/vault.ts"))}
 export const render = (props: any) => renderToStaticMarkup(<MantineProvider><UrlRow url="https://a.com/x" count={2} onOpen={() => {}} {...props}/></MantineProvider>)
 `)
@@ -46,7 +50,7 @@ globalThis.store = {
 const out = path.join(dir, "out.mjs")
 await build({input: entry, cwd: root, platform: "node", transform: {jsx: "react-jsx"}, logLevel: "silent",
     output: {file: out, format: "esm"}, external: [/^node:/]})
-const {render: renderRow, vaultState} = await import(out)
+const {render: renderRow, renderBar, renderRunsOn, vaultState} = await import(out)
 const render = Object.assign(renderRow, {vault: vaultState})
 fs.rmSync(dir, {recursive: true, force: true})
 
@@ -54,6 +58,20 @@ test("All records: a URL keeps its Delete button, locked flows or not (deleting 
     const html = render({onDelete() {}})
     assert.match(html, /aria-label="Delete URL"/)
     assert.doesNotMatch(html, /Locked/)
+})
+
+test("a flow's card: the Runs on field holds its address, with the wildcard hint", () => {
+    const html = renderRunsOn({address: "https://*.a.com/*"})
+    assert.match(html, /<label[^>]*>Runs on/)
+    assert.match(html, /value="https:\/\/\*\.a\.com\/\*"/)
+    assert.match(html, /\* matches anything/)
+})
+
+test("the popup's bar counts the wildcard flows listed, but offers Clear all only for the page's own", () => {
+    const html = renderBar({count: 1, ownCount: 0})
+    assert.match(html, /This page · 1 flow</)
+    assert.doesNotMatch(html, /Clear all/)
+    assert.match(renderBar({count: 3, ownCount: 2}), /Clear all/)
 })
 
 const fill = (selector, value) => ({action: "fill", selector, value, delay: 0})

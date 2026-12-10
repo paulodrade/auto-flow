@@ -7,7 +7,7 @@ import "../../records-data.js"
 
 export const {
     store, pageKey, urlMatches, normalize, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows,
-    applyEditor, originOf, importRecords, isRecords, defaultSettings, sitePattern, autorunSites,
+    applyEditor, moveFlow, originOf, importRecords, isRecords, defaultSettings, sitePattern, autorunSites,
 } = globalThis
 
 // Every read-change-write of the records goes through here, one at a time, so two saves
