@@ -1,7 +1,7 @@
 // The extension's tab (options page): All records, plus the Settings, Help and About pages, switched
-// by the URL's hash (no router). All records has one row per URL; a click opens that URL's flows in a modal,
+// by the URL's hash (no router). All records has one row per URL; a click expands that URL's flows,
 // without Target / Record / Play (no page under it).
-import {useCallback, useEffect, useMemo, useState} from "react"
+import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 import {Button, Container, Group, Stack, Text} from "@mantine/core"
 import {IconTrash, IconX} from "@tabler/icons-react"
 import AppHeader from "../components/AppHeader.tsx"
@@ -15,11 +15,12 @@ import UrlRow from "../components/UrlRow.tsx"
 import ExportDialog from "../components/ExportDialog.tsx"
 import ImportDialog from "../components/ImportDialog.tsx"
 import {useConfirm} from "../components/ConfirmDialog.tsx"
-import UrlModal from "../components/UrlModal.tsx"
+import UrlFlows from "../components/flows/UrlFlows.tsx"
 import SettingsPage from "./SettingsPage.tsx"
 import HelpPage from "./HelpPage.tsx"
 import AboutPage from "./AboutPage.tsx"
-import {listFlows, deleteUrl} from "../lib/records.ts"
+import {listFlows, deleteUrl, writesDone} from "../lib/records.ts"
+import {readOpenFlows, updateOpenFlows} from "../lib/openFlows.ts"
 import {RECORDS_ACTION_KEY} from "../lib/keys.ts"
 import {plural} from "../lib/text.ts"
 import {onSite} from "../lib/site.ts"
@@ -36,7 +37,19 @@ function pageInUrl(): RecordsPageName {
 export default function RecordsPage() {
     const [page, setPage] = useState(pageInUrl)
     const {records, setRecords, load, remove} = useRecords()
-    const [openUrl, setOpenUrl] = useState<PageKey | null>(null)
+    // The expanded rows. Each row's React key, which a URL keeps when its address changes, so the
+    // row stays as it is, unsaved edits included.
+    const [openUrls, setOpenUrls] = useState<Record<string, boolean>>(readOpenFlows)
+    const rowKeys = useRef(new Map<PageKey, string>())
+    const rowKey = (url: PageKey) => {
+        let key = rowKeys.current.get(url)
+        if (!key) rowKeys.current.set(url, key = crypto.randomUUID())
+        return key
+    }
+    const setOpen = (url: PageKey, open: boolean) => {
+        setOpenUrls(urls => ({...urls, [url]: open}))
+        updateOpenFlows(saved => { saved[url] = open })
+    }
     const [ask, confirmDialog] = useConfirm()
     const [dialog, setDialog] = useState<"export" | "import" | null>(null)
     const [notice, setNotice] = useState<string | null>(null) // the last import's result line
@@ -95,11 +108,14 @@ export default function RecordsPage() {
         label: "Delete", Icon: IconTrash,
         run: () => remove(fresh => deleteUrl(fresh, url), error => setRecords(r => ({...r, error}))),
     })
-    // The modal starts from the records this page holds, and they are read again when it closes
-    // only if it wrote something.
-    const close = (wrote: boolean) => {
-        setOpenUrl(null)
-        if (wrote) load()
+    // A row wrote (or is about to: a reorder is announced first): read again once it is saved.
+    const onWrite = () => { setTimeout(() => writesDone().then(load, load)) }
+    const onMoved = (from: PageKey, to: PageKey, data: Records) => {
+        if (!counts[to]) rowKeys.current.set(to, rowKey(from)) // else its flows join that row
+        rowKeys.current.delete(from)
+        updateOpenFlows(saved => { delete saved[from] })
+        setOpen(to, true)
+        setRecords({data})
     }
     const back = () => act("records")
 
@@ -132,7 +148,10 @@ export default function RecordsPage() {
                     {records?.data && allUrls.length > 0 && !urls.length &&
                         <EmptyState title="No records on this site">Remove the site filter to see every record.</EmptyState>}
                     {urls.map(url =>
-                        <UrlRow key={url} url={url} count={counts[url]} onOpen={() => setOpenUrl(url)} onDelete={() => askDeleteUrl(url)}/>)}
+                        <UrlRow key={rowKey(url)} url={url} count={counts[url]} open={!!openUrls[url]}
+                                onOpen={() => setOpen(url, !openUrls[url])} onDelete={() => askDeleteUrl(url)}>
+                            <UrlFlows url={url} initialData={records!.data} onWrite={onWrite} onMoved={onMoved}/>
+                        </UrlRow>)}
                 </Stack>}
             </Container>
 
@@ -143,7 +162,6 @@ export default function RecordsPage() {
                 setNotice(text)
                 act("records")
             }}/>
-            <UrlModal url={openUrl} data={records?.data} onClose={close}/>
         </div>
     )
 }

@@ -1,5 +1,4 @@
-// One URL's flows in a modal, opened from All records and from the popup's other pages of the site.
-// Runs in the extension pages.
+// One URL's flows in a modal, opened from the popup's other pages of the site.
 import {useRef} from "react"
 import {ActionIcon, Modal} from "@mantine/core"
 import {IconX} from "@tabler/icons-react"

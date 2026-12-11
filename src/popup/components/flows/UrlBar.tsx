@@ -1,4 +1,4 @@
-// The URL screen's bar: the page and its page-level actions. Runs in the popup and the URL modal.
+// The URL screen's bar: the page and its page-level actions. Runs in the popup, the URL modal and the records page.
 import type {ReactNode} from "react"
 import {Button, Group, Loader, Stack, Text} from "@mantine/core"
 import {IconEraser, IconPlayerPlayFilled, IconPlus} from "@tabler/icons-react"

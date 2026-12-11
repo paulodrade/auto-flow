@@ -1,4 +1,4 @@
-// Which flow cards were left open or closed, per flow ("<url>\n<flowId>"), in this profile's
+// Which flow cards ("<url>\n<flowId>") and All records rows ("<url>") were left open or closed, in this profile's
 // localStorage (the popup and the records page share it).
 const KEY = "openFlows"
 

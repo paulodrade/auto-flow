@@ -1,6 +1,6 @@
 // The flows screen of one URL: the bar, one FlowCard per flow, and Save all. The popup shows it for
 // the page under it (tabUrl set: wildcard flows that also run there are listed too, and Play / Target /
-// Record work on that tab); the records page shows it in a modal (tabUrl null: those are hidden).
+// Record work on that tab); the records page shows it in the URL's expanded row and the popup in a modal (tabUrl null: those are hidden).
 import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 import type {ReactNode} from "react"
 import {Button, Group, Paper, Stack, Text} from "@mantine/core"
@@ -49,13 +49,15 @@ interface UrlFlowsProps {
     initialData?: Records
     /** Called after anything here wrote the records, so the caller knows to read them again. */
     onWrite?: () => void
+    /** Called after the bar's address moved every flow to another one, with the records as written. */
+    onMoved?: (from: PageKey, to: PageKey, records: Records) => void
     /** The empty state's line under its title, instead of the hint to add a flow. */
     emptyText?: ReactNode
     /** Shown after the cards, in their scroll box (the popup's other pages of the site). */
     below?: ReactNode
 }
 
-export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = null, extra = null, playing = null, onStop, initialData, onWrite, emptyText, below}: UrlFlowsProps) {
+export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = null, extra = null, playing = null, onStop, initialData, onWrite, onMoved, emptyText, below}: UrlFlowsProps) {
     // New flows not read back from storage yet. A page with no flows shows the empty state,
     // never a placeholder flow, so deleting the last one really leaves none. A read drops them.
     const [drafts, setDrafts] = useState<Flow[]>([])
@@ -152,6 +154,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                 const data = await openRecords(written, (await readKeyring()).keys) // cards of flows already there may show up
                 places.current = new Map([...places.current.values()].map(place => [keyOf(place), place]))
                 setDrafts(ds => ds.map(d => d.url === from ? {...d, url: to} : d))
+                onMoved?.(from, to, data)
                 onSaved(data)
             } catch (err) {
                 setError("Couldn't change the address: " + (err as Error).message)
