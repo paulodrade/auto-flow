@@ -1,5 +1,5 @@
 // The extension's tab (options page): All records, plus the Settings, Help and About pages, switched
-// with page (no router). All records has one row per URL; a click opens that URL's flows in a modal,
+// by the URL's hash (no router). All records has one row per URL; a click opens that URL's flows in a modal,
 // without Target / Record / Play (no page under it).
 import {useCallback, useEffect, useMemo, useState} from "react"
 import {Button, Container, Group, Stack, Text} from "@mantine/core"
@@ -27,10 +27,14 @@ import {ICON} from "../theme.ts"
 import {onStorageChange} from "../hooks/useChromeStorage.ts"
 import {useRecords} from "../hooks/useRecords.ts"
 
+// The current page is the URL's hash ("options.html#settings"), so a reload and Back / Forward work.
+function pageInUrl(): RecordsPageName {
+    const name = location.hash.slice(1)
+    return name === "settings" || name === "help" || name === "about" ? name : "records"
+}
+
 export default function RecordsPage() {
-    // Kept in this tab's sessionStorage, so a reload (Settings does one when sharing is turned on) stays on the same page.
-    const [page, setPage] = useState(() => (sessionStorage.getItem("page") ?? "records") as RecordsPageName)
-    useEffect(() => sessionStorage.setItem("page", page), [page])
+    const [page, setPage] = useState(pageInUrl)
     const {records, setRecords, load, remove} = useRecords()
     const [openUrl, setOpenUrl] = useState<PageKey | null>(null)
     const [ask, confirmDialog] = useConfirm()
@@ -45,8 +49,16 @@ export default function RecordsPage() {
             action = "records"
         }
         if (action === "export" || action === "import") return setDialog(action)
-        setPage(action)
-        if (action === "records") load() // may have changed while another page showed
+        if (action !== pageInUrl()) location.hash = action // hashchange, below, shows it
+        else if (action === "records") load()
+    }, [load])
+    useEffect(() => {
+        const show = () => {
+            setPage(pageInUrl())
+            if (pageInUrl() === "records") load() // may have changed while another page showed
+        }
+        window.addEventListener("hashchange", show)
+        return () => window.removeEventListener("hashchange", show)
     }, [load])
     // Left by the popup's menu, on load or when this tab was already open. Taken once.
     useEffect(() => {
