@@ -8,10 +8,11 @@ import type {ReactNode} from "react"
 import {Button, Group, Modal, Stack, PasswordInput, Text} from "@mantine/core"
 import {IconLockOpen} from "@tabler/icons-react"
 import {adoptKey, dismissKeyPrompt, useVault} from "../lib/vault.ts"
-import {ICON} from "../theme.ts"
+import {ICON, IS_PANEL, IS_POPUP} from "../theme.ts"
 
 const {promptsForKey} = globalThis
 
+const OPENED_FROM_ICON = IS_PANEL || IS_POPUP
 let openDialog: (() => void) | null = null
 /** Opens the key dialog. */
 export const askKey = () => openDialog?.()
@@ -32,6 +33,11 @@ export default function VaultDialog() {
     // same one doesn't open it again. Nothing locked anymore: closed, ready for the next time.
     useEffect(() => {
         if (!locked) return setAsked(false)
+        // Opened from the toolbar icon (its "!" says flows are locked): asks whatever was closed before.
+        if (OPENED_FROM_ICON && !autoOpened.current) {
+            autoOpened.current = vault.signature
+            return setAsked(true)
+        }
         if (promptsForKey(vault.signature, vault.dismissed) && autoOpened.current !== vault.signature) {
             autoOpened.current = vault.signature
             setAsked(true)

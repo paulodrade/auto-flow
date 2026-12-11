@@ -18,6 +18,7 @@ import {useOpenIn} from "../hooks/useChromeStorage.ts"
 import {IS_PANEL, IS_POPUP} from "../theme.ts"
 import {usePlaying} from "../hooks/usePlaying.ts"
 import {sharedFileListeners} from "../lib/vault.ts"
+import {askKey} from "../components/VaultDialog.tsx"
 
 // How long a failed step's "Open flow to fix" stays valid.
 const FIX_TTL = 10 * 60 * 1000
@@ -64,6 +65,7 @@ export default function PopupPage() {
             if (message.type === "records-changed" || message.type === "autorun-changed") load()
             if (message.type === "panel-refresh" && message.tabId === TAB_ID) {
                 refresh()
+                askKey() // the icon clicked again: the key dialog too, when something is locked
                 sendResponse(true)
             }
         }
