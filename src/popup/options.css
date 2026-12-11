@@ -57,12 +57,12 @@ body:not(.panel, .popup) .app-header { position: sticky; top: 0; z-index: 3; }
 .drag { width: 20px; height: 36px; display: flex; align-items: center; justify-content: center;
         color: var(--mantine-color-gray-5); cursor: grab; flex: none; }
 /* White behind a step, so its drag image isn't see-through; faded in place while dragged. */
-.option { display: flex; background: var(--mantine-color-white); border-radius: var(--mantine-radius-sm);
+.option { display: flex; background: var(--mantine-color-white); border-radius: var(--mantine-radius-md);
           border: 1px solid var(--mantine-color-gray-3); }
 .option.dragging { opacity: .4; transition: opacity .15s; }
 /* The step box's left side: the grip on top, the arrow to the next step at the bottom. */
 .step-rail { flex: none; display: flex; flex-direction: column; align-items: center; padding: 4px;
-             background: var(--mantine-color-gray-1); border-radius: calc(var(--mantine-radius-sm) - 1px) 0 0 calc(var(--mantine-radius-sm) - 1px); }
+             background: var(--mantine-color-gray-1); border-radius: calc(var(--mantine-radius-md) - 1px) 0 0 calc(var(--mantine-radius-md) - 1px); }
 .step-arrow { margin-top: auto; color: var(--mantine-color-gray-5); }
 .empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 16px;
          border: 1px dashed var(--mantine-color-gray-4); border-radius: 6px; text-align: center;
