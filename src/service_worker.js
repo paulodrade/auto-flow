@@ -51,7 +51,58 @@ async function editStoredSteps(target, edit) {
 // An open side panel reads the records again: the local app's file has no change event.
 function recordsChanged() {
     chrome.runtime.sendMessage({type: "records-changed"}).catch(() => {}) // nothing open
+    refreshBadge()
 }
+
+// The toolbar icon says when this profile has locked flows or needs a key (lockBadge in vault.js), so
+// it shows before the panel is opened. Read again on a start, after a save made here, when keys or
+// flows change in storage, and when a page reports what it read (the shared file changed while it was
+// open). Another profile's save to the shared file has no event while no page is open: switching tabs
+// or windows reads again, at most once a minute (the "alarms" permission would be a new one).
+/** @param {Pick<LockState, "lockedFlows" | "needsKey">} lock */
+function showBadge(lock) {
+    const {text, title} = lockBadge(lock)
+    chrome.action.setBadgeText({text}).catch(() => {})
+    chrome.action.setTitle({title}).catch(() => {})
+}
+async function readLocks() {
+    const [data, {current, keys}] = await Promise.all([store.get(), readKeyring()])
+    await chrome.storage.session.set({badgeReadAt: Date.now()})
+    showBadge(lockState(data, keys, !!current))
+}
+// One read at a time, and a burst of triggers (several storage changes) makes one more read, not many.
+let badgeQueued = false
+let badging = Promise.resolve()
+function refreshBadge() {
+    if (badgeQueued) return
+    badgeQueued = true
+    badging = badging.then(() => {
+        badgeQueued = false
+        return readLocks()
+    }).catch(err => console.warn("Auto Flow: could not update the icon's badge", err))
+}
+const BADGE_EVERY = 60 * 1000
+async function refreshBadgeNow() {
+    const {badgeReadAt = 0} = /** @type {SessionStorage} */ (await chrome.storage.session.get("badgeReadAt"))
+    if (Date.now() - badgeReadAt > BADGE_EVERY) refreshBadge()
+}
+chrome.action.setBadgeBackgroundColor({color: "#E8590C"}).catch(() => {})
+chrome.action.setBadgeTextColor({color: "#FFFFFF"}).catch(() => {})
+chrome.runtime.onStartup.addListener(refreshBadge)
+chrome.runtime.onInstalled.addListener(refreshBadge)
+chrome.tabs.onActivated.addListener(() => { refreshBadgeNow().catch(() => {}) })
+chrome.windows.onFocusChanged.addListener(id => { if (id !== chrome.windows.WINDOW_ID_NONE) refreshBadgeNow().catch(() => {}) })
+chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && ("vaultKey" in changes || "oldKeys" in changes) || area === "sync" && ("keys" in changes || "flows" in changes)) refreshBadge()
+})
+chrome.runtime.onMessage.addListener((message, sender) => {
+    if (sender.id !== chrome.runtime.id || sender.tab) return
+    if (message?.type === "lock-state" && isObject(message.lock)) {
+        showBadge(message.lock)
+        chrome.storage.session.set({badgeReadAt: Date.now()}).catch(() => {})
+    }
+    if (message?.type === "autorun-changed") refreshBadge() // a page saved (maybe deleted locked flows)
+})
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type !== "store") return

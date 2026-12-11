@@ -29,7 +29,7 @@ function loadWorker({openPopup = async () => {}, openPanel = async () => {}, pan
         removeListener: fn => { listeners[name] = listeners[name].filter(f => f !== fn) },
     })
     const sync = {}, local = openIn ? {openIn} : {}, session = {}
-    const popups = [], popupSet = [], panelCalls = [], sent = [], registered = [], removed = []
+    const popups = [], popupSet = [], panelCalls = [], sent = [], registered = [], removed = [], badges = []
     // Every runtime.onX event the worker listens to, without listing them here.
     const runtime = new Proxy({id: "self-id", sendMessage: async message => {
         sent.push(message)
@@ -43,13 +43,17 @@ function loadWorker({openPopup = async () => {}, openPanel = async () => {}, pan
         action: {
             openPopup: async opts => { popups.push(opts); return openPopup(opts) },
             setPopup: async ({popup}) => { popupSet.push(popup) },
+            setBadgeText: async ({text}) => { badges.push(text) },
+            setTitle: async ({title}) => { badges.push(title) },
+            setBadgeBackgroundColor: async () => {}, setBadgeTextColor: async () => {},
             onClicked: on("clicked"),
         },
         sidePanel: {
             setOptions: async opts => { panelCalls.push(["setOptions", opts]) },
             open: async opts => { panelCalls.push(["open", opts]); return openPanel(opts) },
         },
-        tabs: {query: async () => tabs, onRemoved: on("tabRemoved"), onUpdated: on("tabUpdated")},
+        tabs: {query: async () => tabs, onRemoved: on("tabRemoved"), onUpdated: on("tabUpdated"), onActivated: on("tabActivated")},
+        windows: {WINDOW_ID_NONE: -1, onFocusChanged: on("windowFocus")},
         scripting: {
             // A function runs right here: ctx has what it needs of the page (run).
             executeScript: async ({func, args}) => [{result: args ? func(...args) : false}],
@@ -98,7 +102,7 @@ function loadWorker({openPopup = async () => {}, openPanel = async () => {}, pan
         ctx.leave = ends[0].disconnect
         return ends[0]
     }
-    return {send, sync, local, session, popups, popupSet, panelCalls, sent, ctx, listeners, registered, removed, granted, fire}
+    return {send, sync, local, session, popups, popupSet, panelCalls, sent, ctx, listeners, registered, removed, granted, fire, badges}
 }
 
 test("content scripts read and write records through the worker", async () => {
@@ -498,4 +502,30 @@ test("auto-run on a wildcard flow: max attempts falls back to the wildcard site'
     w.sync.maxAttempts["https://pr-1.a.com"] = 2
     assert.equal((await w.send({type: "autorun"}, page)).maxAttempts, 2)
     assert.deepEqual((await w.send({type: "autorun"}, {...page, url: "https://evil.com/x.a.com/y"})).steps, [])
+})
+
+// The toolbar icon's badge: set from what a page reports, and read by the worker itself on a start
+// and on a tab switch (at most once a minute).
+test("the icon's badge shows locked flows and a missing key, and clears", async () => {
+    const LOCKED = "Auto Flow: some flows are locked. Open to enter the key or passphrase."
+    const w = loadWorker()
+    await w.send({type: "lock-state", lock: {lockedFlows: 2, needsKey: false, missing: ["AAAAAAAA"]}}, {id: "self-id"})
+    assert.deepEqual(w.badges.splice(0), ["!", LOCKED])
+    await w.send({type: "lock-state", lock: {lockedFlows: 0, needsKey: false, missing: []}}, {id: "self-id"})
+    assert.deepEqual(w.badges.splice(0), ["", "Auto Flow"])
+    await w.send({type: "lock-state", lock: {lockedFlows: 3, needsKey: false, missing: []}}, {id: "self-id", tab: {id: 1}})
+    assert.deepEqual(w.badges, [], "a content script can't set it")
+
+    // A flow sealed with a key this profile doesn't hold, in its own storage: a start reads it.
+    const fill = {action: "fill", selector: "#p", value: "enc:v2:OTHERkey:aXYx:ZGF0YTE=", delay: 0}
+    w.sync.flows = {"https://a.com/": {f: {created: 1, steps: [fill]}}}
+    await w.fire("onStartup")
+    assert.deepEqual(w.badges.slice(-2), ["!", LOCKED])
+    w.badges.splice(0)
+    await w.fire("tabActivated", {tabId: 1})
+    assert.deepEqual(w.badges, [], "read less than a minute ago")
+    w.session.badgeReadAt = 0
+    delete w.sync.flows
+    await w.fire("tabActivated", {tabId: 1})
+    assert.deepEqual(w.badges.slice(-2), ["", "Auto Flow"])
 })

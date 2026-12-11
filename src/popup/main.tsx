@@ -45,11 +45,16 @@ import App from "./App.tsx"
 import {IS_PANEL, IS_POPUP, theme, cssVariablesResolver} from "./theme.ts"
 import {loadSettings} from "./lib/settings.ts"
 import {loadTab} from "./lib/tab.ts"
+import {store} from "./lib/records.ts"
+import {sharedFileChanged} from "./lib/vault.ts"
 
 // The same page is the side panel (options.html?panel&tab=<id>), the toolbar popup (options.html?popup)
 // and the options page.
 if (IS_PANEL) document.body.classList.add("panel")
 if (IS_POPUP) document.body.classList.add("popup")
+
+// Another profile's save to the shared file, heard while this page is open (store.js watch).
+store.watch?.(sharedFileChanged)
 
 // Settings and the tab first: the editors read them synchronously.
 Promise.all([loadSettings(), loadTab()]).then(() => createRoot(document.getElementById("root")!).render(

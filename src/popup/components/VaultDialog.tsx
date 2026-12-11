@@ -1,6 +1,7 @@
 // "Enter the encryption key": for a profile with flows encrypted with another profile's key. Entering
-// it adopts that key (adoptKey). Opens on its own once per profile, then from the header's lock icon
-// and the locks that stand for controls off because of it (askKey). Mounted once per page.
+// it adopts that key (adoptKey). Opens on its own when a lock situation appears that it wasn't closed on
+// (promptsForKey in vault.js: e.g. flows locked by yet another key), and any time from the header's lock
+// icon and the locks that stand for controls off because of it (askKey). Mounted once per page.
 // KeyForm is also Settings' "share flows" key prompt.
 import {useEffect, useRef, useState} from "react"
 import type {ReactNode} from "react"
@@ -8,6 +9,8 @@ import {Button, Group, Modal, Stack, PasswordInput, Text} from "@mantine/core"
 import {IconLockOpen} from "@tabler/icons-react"
 import {adoptKey, dismissKeyPrompt, useVault} from "../lib/vault.ts"
 import {ICON} from "../theme.ts"
+
+const {promptsForKey} = globalThis
 
 let openDialog: (() => void) | null = null
 /** Opens the key dialog. */
@@ -18,26 +21,29 @@ export default function VaultDialog() {
     const [asked, setAsked] = useState(false)
     const locked = !!vault && (vault.lockedFlows > 0 || vault.needsKey)
     const shown = locked && asked
-    // At most once per page too: a read of the state racing the dismissal can't reopen it.
-    const autoOpened = useRef(false)
+    // At most once per situation and page too: a read of the state racing the dismissal can't reopen it.
+    const autoOpened = useRef("")
     useEffect(() => {
         openDialog = () => setAsked(true)
         return () => { openDialog = null }
     }, [])
-    // The first time this profile has locked flows, the dialog opens on its own; never again after
-    // that (the header's lock icon stays). Nothing locked anymore: closed, ready for the next time.
+    // A lock situation this profile didn't close the dialog on opens it by itself (on opening the page,
+    // or as another profile's save arrives); closing it ("Not now") remembers the situation, so the
+    // same one doesn't open it again. Nothing locked anymore: closed, ready for the next time.
     useEffect(() => {
         if (!locked) return setAsked(false)
-        if (!vault.prompted && !autoOpened.current) {
-            autoOpened.current = true
+        if (promptsForKey(vault.signature, vault.dismissed) && autoOpened.current !== vault.signature) {
+            autoOpened.current = vault.signature
             setAsked(true)
-            dismissKeyPrompt()
         }
-    }, [locked, vault?.prompted])
+    }, [locked, vault?.signature, vault?.dismissed])
     // The popup is only as tall as its content, and a fixed modal adds none: without room it gets cut
     // off. "tall" (options.css) gives the popup the modal's height, its content stretched to fill it.
     useEffect(() => { document.body.classList.toggle("tall", shown) }, [shown])
-    const close = () => setAsked(false)
+    const close = () => {
+        setAsked(false)
+        dismissKeyPrompt()
+    }
     return (
         <Modal opened={shown} onClose={close} centered zIndex={300} overlayProps={{backgroundOpacity: 0.3}}
                title="Enter the encryption key">

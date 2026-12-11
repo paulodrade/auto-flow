@@ -30,7 +30,7 @@ const area = {
     remove: async keys => { for (const k of [].concat(keys)) delete local[k] },
 }
 globalThis.location = {protocol: "chrome-extension:"}
-globalThis.chrome = {runtime: {}, storage: {sync: area, local: area, onChanged: {addListener() {}, removeListener() {}}}}
+globalThis.chrome = {runtime: {sendMessage: async () => {}}, storage: {sync: area, local: area, onChanged: {addListener() {}, removeListener() {}}}}
 let records = {}
 let hostDown = false
 const writes = []
@@ -102,4 +102,22 @@ test("an open with this profile's key seals plain values left by an older versio
     assert.equal(writes.length, 1)
     assert.equal(JSON.stringify(records.flows).includes("plain from before"), false)
     assert.match(records.flows["https://a.com"].merged.steps[0].value, new RegExp(`^enc:v2:${mine.id}:`))
+})
+
+test("the key dialog remembers the lock situation it was closed on; the pre-1.5.95 flag counts as closed on the current one", async () => {
+    const locked = {flows: {"https://a.com": {x: {created: 3, steps: [fill("#c", "enc:v2:OTHERkey:aXYx:ZGF0YTE=")]}}}}
+    records = structuredClone(locked)
+    local.keyPromptDismissed = true
+    await render.vault.refreshVault()
+    const signature = local.keyPromptDismissed
+    assert.equal(typeof signature, "string")
+    assert.match(signature, /OTHERkey/)
+    records = {}
+    await render.vault.refreshVault()
+    assert.equal("keyPromptDismissed" in local, false, "nothing locked: forgotten")
+    records = structuredClone(locked)
+    await render.vault.refreshVault()
+    assert.equal("keyPromptDismissed" in local, false, "not closed yet")
+    await render.vault.dismissKeyPrompt()
+    assert.equal(local.keyPromptDismissed, signature, "Not now: this situation")
 })

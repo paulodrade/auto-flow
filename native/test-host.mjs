@@ -1,5 +1,5 @@
 // Self-test for the native host: runs host.mjs with this node against a throwaway HOME (never the
-// real ~/.config/auto-flow) and checks ping/get/set/merge. host.sh only picks the node binary.
+// real ~/.config/auto-flow) and checks ping/get/set/merge and watch. host.sh only picks the node binary.
 // Usage: node native/test-host.mjs
 import {spawn} from "node:child_process"
 import fs from "node:fs"
@@ -96,6 +96,7 @@ try {
     assert.deepEqual(onDisk, final2)
     assert.deepEqual(fs.readdirSync(path.join(home, ".config/auto-flow")), ["rules.json"], "no temp file left behind")
     await keysChecks()
+    await watchChecks()
     console.log("PASS")
 } finally {
     fs.rmSync(home, {recursive: true, force: true})
@@ -150,6 +151,52 @@ async function keysChecks() {
         assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir2, "rules.json"), "utf8")), replies2[5].data)
     } finally {
         fs.rmSync(home2, {recursive: true, force: true})
+    }
+}
+
+// Watch mode (a page's connectNative port) on its own throwaway HOME: a save from elsewhere (a temp
+// file renamed over the file, as the host saves) comes as one {changed: true}; another file in the
+// folder doesn't; the host exits once stdin closes, watch and all.
+async function watchChecks() {
+    const home3 = fs.mkdtempSync(path.join(os.tmpdir(), "auto-flow-test-"))
+    try {
+        const child = spawn(process.execPath, [path.join(import.meta.dirname, "host.mjs")], {env: {...process.env, HOME: home3}})
+        const out = []
+        let buf = Buffer.alloc(0)
+        child.stdout.on("data", chunk => {
+            buf = Buffer.concat([buf, chunk])
+            while (buf.length >= 4 && buf.length >= 4 + buf.readUInt32LE(0)) {
+                out.push(JSON.parse(buf.subarray(4, 4 + buf.readUInt32LE(0))))
+                buf = buf.subarray(4 + buf.readUInt32LE(0))
+            }
+        })
+        child.stderr.pipe(process.stderr)
+        const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+        const until = async (test, what) => {
+            for (let i = 0; i < 100 && !test(); i++) await wait(20)
+            assert.ok(test(), what)
+        }
+        child.stdin.write(frame({op: "watch"}))
+        await until(() => out.length === 1, "watch answers")
+        assert.deepEqual(out[0], {ok: true, data: {watching: true}})
+        const dir3 = path.join(home3, ".config/auto-flow")
+        fs.writeFileSync(path.join(dir3, "other.txt"), "x")
+        await wait(400)
+        assert.equal(out.length, 1, "another file in the folder isn't a change")
+        const tmp = path.join(dir3, "rules.json.1.tmp")
+        fs.writeFileSync(tmp, JSON.stringify({flows: {}}))
+        fs.renameSync(tmp, path.join(dir3, "rules.json"))
+        await until(() => out.length === 2, "a save is sent")
+        await wait(400)
+        assert.deepEqual(out.slice(1), [{changed: true}], "one notice per save")
+        // The one-shot protocol still works on the same port.
+        child.stdin.write(frame({op: "get"}))
+        await until(() => out.length === 3, "get answers while watching")
+        assert.deepEqual(out[2], {ok: true, exists: true, data: {flows: {}}})
+        child.stdin.end()
+        assert.equal(await new Promise(resolve => child.on("close", resolve)), 0, "the host exits when the port closes")
+    } finally {
+        fs.rmSync(home3, {recursive: true, force: true})
     }
 }
 

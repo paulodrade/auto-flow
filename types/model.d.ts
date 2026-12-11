@@ -38,6 +38,9 @@ interface Vault extends Verifier { v: 1 }
  * code, the 8-character key itself or, with kind "passphrase", the user's own passphrase (shown in
  * Settings). Never synced. id, iterations and check are missing in an entry from before 1.5.62 (the
  * service worker adds them). */
+/** What is locked in a profile (lockState in vault.js): the flows sealed with keys it doesn't hold,
+ * whether it needs a key of its own, and the ids of the keys it misses, sorted. */
+interface LockState { lockedFlows: number; needsKey: boolean; missing: string[] }
 interface VaultKeyEntry { id?: string; salt: string; iterations?: number; check?: string; key: string; code: string; kind?: "passphrase" }
 /** Records after migrate(): flows always there, the pre-1.3 keys emptied. */
 interface MigratedRecords extends Records { flows: Record<PageKey, StoredPage>; autos: {}; disabled: {} }
@@ -96,8 +99,9 @@ interface LocalStorage {
     sharingError?: string
     /** That refusal is the shared file using another key: Settings asks for it. */
     sharingNeedsKey?: boolean
-    /** The "Enter the encryption key" dialog opened on its own once here and was closed. */
-    keyPromptDismissed?: boolean
+    /** The lock situation (lockSignature in vault.js) the "Enter the encryption key" dialog was last
+     * closed on: it opens on its own again only for another one. true before 1.5.95 (it had opened once). */
+    keyPromptDismissed?: string | boolean
     /** The sites with saved flows at the service worker's last sync (before 1.5.68: only with Auto-run on),
      * whose access is given back once no flow is left there. */
     autorunSites?: string[]
@@ -111,5 +115,7 @@ interface SessionStorage {
     recordsAction?: RecordsAction
     /** A flow's Auto-run switch waiting on Chrome's site access prompt (see the worker). */
     pendingAutorun?: { url: PageKey; id: FlowId; pattern: string; at: number }
+    /** When the service worker last read the lock state for the toolbar icon's badge (ms). */
+    badgeReadAt?: number
     [playing: `playing:${number}`]: { which: PlayWhich }
 }

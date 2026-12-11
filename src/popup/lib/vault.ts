@@ -4,16 +4,16 @@
 // One state for the whole page, followed by every component.
 import "../../vault.js"
 import {useSyncExternalStore} from "react"
-import {listFlows, store} from "./records.ts"
+import {store} from "./records.ts"
 
 export const {
     parseKey, formatKey, isSealed, hasPlainValues, sealRecords, openRecords, isLockedFlow, openRunSteps, readKeyring,
 } = globalThis
-const {createKey, createPassphraseKey, generateKey, holdKey, matchKey, switchKey, referencedKeyIds} = globalThis
+const {createKey, createPassphraseKey, generateKey, holdKey, matchKey, switchKey, lockState, lockSignature} = globalThis
 /** chrome.storage.local: this profile's key and the ones it held before (vault.js). */
 const VAULT_KEY = "vaultKey"
 const OLD_KEYS = "oldKeys"
-/** chrome.storage.local: the key dialog opened on its own once and was closed. */
+/** chrome.storage.local: the lock situation the key dialog was last closed on (lockSignature). */
 const PROMPT_KEY = "keyPromptDismissed"
 
 interface VaultState {
@@ -28,8 +28,10 @@ interface VaultState {
     /** It has no key of its own while the records use keys: values can't be saved until a key is
      * entered (or Settings creates one). Without keys in the records, the first saved value makes one. */
     needsKey: boolean
-    /** The key dialog already opened on its own in this profile. */
-    prompted: boolean
+    /** The lock situation now, "" when nothing is locked (lockSignature in vault.js). */
+    signature: string
+    /** The one the key dialog was last closed on: it opens on its own only for another one. */
+    dismissed: string
 }
 
 let state: VaultState | null = null
@@ -43,16 +45,25 @@ function set(next: VaultState) {
 export async function refreshVault() {
     const [data, ring, local] = await Promise.all([store.get(), readKeyring(), chrome.storage.local.get<LocalStorage>(PROMPT_KEY)])
     const held = new Set(ring.keys.keys())
-    const needsKey = !ring.current && referencedKeyIds(data).size > 0
+    const lock = lockState(data, held, !!ring.current)
+    const signature = lockSignature(lock)
+    // Nothing locked: the next lock is news again. Before 1.5.95 the stored value was true (the
+    // dialog had opened once): taken as closed on the situation there is now, so the update doesn't
+    // open it by itself.
+    let dismissed = local[PROMPT_KEY]
+    if (!signature && dismissed !== undefined) chrome.storage.local.remove(PROMPT_KEY)
+    else if (dismissed === true) chrome.storage.local.set({[PROMPT_KEY]: dismissed = signature})
     set({
-        code: ring.current?.code ?? null, passphrase: ring.current?.kind === "passphrase", held, needsKey, prompted: !!local[PROMPT_KEY],
-        lockedFlows: listFlows(data).filter(f => isLockedFlow(f, held)).length,
+        code: ring.current?.code ?? null, passphrase: ring.current?.kind === "passphrase", held, needsKey: lock.needsKey,
+        lockedFlows: lock.lockedFlows, signature, dismissed: typeof dismissed === "string" ? dismissed : "",
     })
+    // The toolbar icon's badge (service worker) follows what this page just read.
+    chrome.runtime.sendMessage({type: "lock-state", lock}).catch(() => {})
     // Values saved before they were encrypted (an older version, an import into the local app's file)
     // don't wait for the next save: the write seals them (store.js, sealForWrite). It reads again from
     // the store the write goes to: with sharing on and the local app not answering, nothing is written.
     // Once per page: a failed write must not retry in a loop (a failed read writes nothing, so it may).
-    if (writing || needsKey || autoSealed || !hasPlainValues(data)) return
+    if (writing || lock.needsKey || autoSealed || !hasPlainValues(data)) return
     const fresh = await store.readForVault!()
     autoSealed = true
     if (hasPlainValues(fresh)) await store.set({flows: fresh.flows, ...(fresh.autos ? {autos: fresh.autos} : {})})
@@ -135,10 +146,20 @@ export async function lockProfile() {
     await refreshVault()
 }
 
-/** The key dialog was closed after opening on its own: it doesn't open by itself again here. */
+/** The key dialog was closed: it doesn't open by itself again here until the lock situation changes. */
 export async function dismissKeyPrompt() {
-    await chrome.storage.local.set({[PROMPT_KEY]: true})
-    if (state) set({...state, prompted: true})
+    if (!state?.signature) return
+    const {signature} = state
+    set({...state, dismissed: signature})
+    await chrome.storage.local.set({[PROMPT_KEY]: signature})
+}
+
+/** Run when the shared file changed while this page is open (store.watch, started in main.tsx), after
+ * the keys state is read again: the pages read their records again too. */
+export const sharedFileListeners = new Set<() => void>()
+export function sharedFileChanged() {
+    if (!writing) refreshVault().catch(() => {})
+    sharedFileListeners.forEach(listener => listener())
 }
 
 /** Settings' "Create a key for this profile", for a profile without one (locked, or updated while the

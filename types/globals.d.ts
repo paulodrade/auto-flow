@@ -12,6 +12,9 @@ interface AutoFlowStore {
     readShared?(): Promise<Records>
     /** Extension pages only: the local app answers. */
     ping?(): Promise<unknown>
+    /** Extension pages only: calls onChange when the shared file changes while the page is open
+     * (not on this page's own saves). Once per page. */
+    watch?(onChange: () => void): void
     /** Content scripts only: one queued edit of a flow's steps in the service worker. */
     editSteps?(target: FlowTarget, edit: StepEdit): Promise<{ count: number }>
 }

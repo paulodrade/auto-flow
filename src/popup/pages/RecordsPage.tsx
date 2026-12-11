@@ -11,7 +11,7 @@ import SiteAccessNotice from "../components/SiteAccessNotice.tsx"
 import StatusLine from "../components/StatusLine.tsx"
 import Toast from "../components/Toast.tsx"
 import EmptyState from "../components/EmptyState.tsx"
-import {isLockedFlow, useVault} from "../lib/vault.ts"
+import {isLockedFlow, sharedFileListeners, useVault} from "../lib/vault.ts"
 import UrlRow from "../components/UrlRow.tsx"
 import ExportDialog from "../components/ExportDialog.tsx"
 import ImportDialog from "../components/ImportDialog.tsx"
@@ -73,6 +73,11 @@ export default function RecordsPage() {
         }
         window.addEventListener("hashchange", show)
         return () => window.removeEventListener("hashchange", show)
+    }, [load])
+    // Another profile saved to the shared file while this page is open.
+    useEffect(() => {
+        sharedFileListeners.add(load)
+        return () => { sharedFileListeners.delete(load) }
     }, [load])
     // Left by the side panel's menu, on load or when this tab was already open. Taken once.
     useEffect(() => {

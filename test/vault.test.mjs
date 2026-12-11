@@ -381,3 +381,32 @@ test("host-side key rules: verifiers follow the values, conflicts throw", () => 
     assert.throws(() => p.resolveKeys(records, [{AAAAAAAA: v("AAAAAAAAxx")}, {AAAAAAAA: v("AAAAAAAAyy")}]), /same id/)
     assert.deepEqual(plain(p.resolveKeys(records, [])), {}, "a lost key: no verifier, nothing thrown")
 })
+
+// The key dialog's "news" (lockSignature, promptsForKey) and the icon's badge (lockBadge): pure.
+test("the key dialog opens by itself only on a lock situation it wasn't closed on", () => {
+    const p = profile()
+    const sealed = id => fill("#p", `enc:v2:${id}:aXYx:ZGF0YTE=`)
+    const records = keys => ({flows: Object.fromEntries(keys.map((id, i) => [`https://${i}.example/`, {f: {created: i, steps: [sealed(id)]}}]))})
+    const stateOf = (keys, held, hasKey = true) => plain(p.lockState(records(keys), new Set(held), hasKey))
+    assert.deepEqual(stateOf(["BBBBBBBB", "AAAAAAAA"], ["CCCCCCCC"]), {lockedFlows: 2, needsKey: false, missing: ["AAAAAAAA", "BBBBBBBB"]})
+    assert.deepEqual(stateOf(["AAAAAAAA"], ["AAAAAAAA"]), {lockedFlows: 0, needsKey: false, missing: []})
+    assert.deepEqual(stateOf(["AAAAAAAA"], [], false), {lockedFlows: 1, needsKey: true, missing: ["AAAAAAAA"]})
+
+    const sig = (keys, held, hasKey) => p.lockSignature(stateOf(keys, held, hasKey))
+    assert.equal(sig(["AAAAAAAA"], ["AAAAAAAA"]), "", "nothing locked")
+    const one = sig(["AAAAAAAA"], ["CCCCCCCC"])
+    assert.equal(sig(["AAAAAAAA", "AAAAAAAA"], ["CCCCCCCC"]), one, "one more flow on the same missing key is the same situation")
+    assert.notEqual(sig(["AAAAAAAA", "BBBBBBBB"], ["CCCCCCCC"]), one, "another missing key is news")
+    assert.notEqual(sig(["AAAAAAAA"], [], false), one, "no key of its own is news")
+    assert.equal(sig(["BBBBBBBB", "AAAAAAAA"], ["CCCCCCCC"]), sig(["AAAAAAAA", "BBBBBBBB"], ["CCCCCCCC"]), "order doesn't matter")
+
+    assert.equal(p.promptsForKey(one, undefined), true, "never closed")
+    assert.equal(p.promptsForKey(one, one), false, "closed on this one")
+    assert.equal(p.promptsForKey(sig(["AAAAAAAA", "BBBBBBBB"], ["CCCCCCCC"]), one), true, "closed on another one")
+    assert.equal(p.promptsForKey("", one), false, "nothing locked")
+
+    assert.deepEqual(plain(p.lockBadge({lockedFlows: 0, needsKey: false})), {text: "", title: "Auto Flow"})
+    assert.equal(p.lockBadge({lockedFlows: 1, needsKey: false}).text, "!")
+    assert.match(p.lockBadge({lockedFlows: 0, needsKey: true}).title, /needs a key\. Open to enter the key or passphrase/)
+    assert.doesNotMatch(p.lockBadge({lockedFlows: 1, needsKey: true}).title, /password/i)
+})

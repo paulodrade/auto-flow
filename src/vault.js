@@ -381,6 +381,42 @@ function isLockedFlow(flow, held) {
     return flow.steps.some(step => step.action === "fill" && isSealed(step.value) && !held.has(sealedKeyId(step.value) || ""))
 }
 
+// What is locked in a profile: lockedFlows, the flows sealed with a key it doesn't hold (held: ids);
+// needsKey, it has no key of its own (hasKey) while the records use keys; missing, the ids of the keys
+// the records use that it doesn't hold, sorted.
+/** @param {Records} data @param {{has(id: string): boolean}} held @param {boolean} hasKey @returns {LockState} */
+function lockState(data, held, hasKey) {
+    const used = referencedKeyIds(data)
+    return {
+        lockedFlows: listFlows(data).filter(flow => isLockedFlow(flow, held)).length,
+        needsKey: !hasKey && used.size > 0,
+        missing: [...used].filter(id => !held.has(id)).sort(),
+    }
+}
+
+// The lock situation as a text the pages remember when the key dialog is closed ("" when nothing is
+// locked): the dialog opens on its own again only when it differs, e.g. flows locked by yet another
+// key. The number of locked flows isn't part of it: one more flow on the same missing key is no news.
+/** @param {LockState} lock */
+function lockSignature(lock) {
+    return lock.lockedFlows > 0 || lock.needsKey ? JSON.stringify({needsKey: lock.needsKey, missing: lock.missing}) : ""
+}
+
+// Whether the key dialog opens on its own: something is locked, and it isn't the situation last
+// closed (dismissed: its signature; before 1.5.95 a boolean, see refreshVault in lib/vault.ts).
+/** @param {string} signature @param {string | undefined} dismissed */
+function promptsForKey(signature, dismissed) {
+    return signature !== "" && signature !== dismissed
+}
+
+// The toolbar icon's badge and tooltip for a lock state (the service worker sets them).
+/** @param {Pick<LockState, "lockedFlows" | "needsKey">} lock @returns {{text: string, title: string}} */
+function lockBadge(lock) {
+    if (lock.lockedFlows > 0) return {text: "!", title: "Auto Flow: some flows are locked. Open to enter the key or passphrase."}
+    if (lock.needsKey) return {text: "!", title: "Auto Flow: this profile needs a key. Open to enter the key or passphrase."}
+    return {text: "", title: "Auto Flow"}
+}
+
 // What a page load or Play All runs (autorunSteps in records-data.js) with its values decrypted,
 // right before they are handed to the page. Locked flows are left out whole, and so is a flow with a
 // value that doesn't decrypt, so a flow never runs half its steps.
@@ -404,4 +440,5 @@ async function openRunSteps(data, pageUrl) {
 Object.assign(globalThis, {
     generateKey, parseKey, formatKey, isSealed, createKey, createPassphraseKey, unlockVerifier, matchKey, readKeyring, holdKey, ensureOwnKey, switchKey,
     aesKey, hasPlainValues, sealRecords, openRecords, sealForWrite, isLockedFlow, openRunSteps, recordsToShare,
+    lockState, lockSignature, promptsForKey, lockBadge,
 })

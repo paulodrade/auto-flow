@@ -33,7 +33,28 @@ function save(data) {
     return {ok: true, data}
 }
 
+// "watch": a page of the extension keeps a port open (chrome.runtime.connectNative) while it shows the
+// flows; every change to the file (another profile's save, or this one's) is sent as {changed: true},
+// so it reads the records again. The directory is watched, not the file: a save renames a new file
+// over it, which a watch on the old file would never see again. A save fires several events (the temp
+// file, the rename), sent as one after a short quiet time.
+let watcher = null
+let timer
+function watch() {
+    if (watcher) return
+    fs.mkdirSync(dir, {recursive: true})
+    watcher = fs.watch(dir, (_, name) => {
+        if (name && name !== path.basename(file)) return // the temp file; its rename comes as rules.json
+        clearTimeout(timer)
+        timer = setTimeout(() => send({changed: true}), 200)
+    })
+}
+
 function handle(msg) {
+    if (msg?.op === "watch") {
+        watch()
+        return {ok: true, data: {watching: true}}
+    }
     if (msg?.op === "ping") return {ok: true, data: {version: 1}} // the extension's "is it installed" check
     if (msg?.op === "get") return {ok: true, ...read()}
     if (msg?.op === "set" || msg?.op === "merge") {
@@ -74,4 +95,9 @@ process.stdin.on("data", chunk => {
         }
     }
 })
-// Nothing else keeps the process alive, so it exits on its own once Chrome closes stdin.
+// Nothing else keeps the process alive, so it exits on its own once Chrome closes stdin: after a
+// one-shot message's reply, or when a watching page's port disconnects (the watch is closed here).
+process.stdin.on("end", () => {
+    watcher?.close()
+    clearTimeout(timer)
+})

@@ -101,7 +101,49 @@ globalThis.store = globalThis.store || (() => {
             shared = r.shared
             return r.data
         }
-        await writeTo(await sealForWrite(obj, read), shared)
+        saving++
+        try {
+            await writeTo(await sealForWrite(obj, read), shared)
+        } finally {
+            saving--
+            savedAt = Date.now()
+        }
+    }
+    // This page's saves under way, and when the last one ended: watch skips the change they cause.
+    let saving = 0
+    let savedAt = 0
+
+    // While sharing is on, a port to the local app in its watch mode (native/host.mjs): onChange runs
+    // when the shared file changes, which no storage event tells (another profile saved). Only while
+    // the page is open: Chrome ends the host when the port closes. Started again when sharing turns
+    // on; a host that isn't installed or stops answering just ends the port, quietly, until then.
+    // The change a save of this page causes (about 200 ms after it ends) is skipped, so it doesn't
+    // read the records again over unsaved edits; another profile's save in that second waits for the
+    // next change.
+    /** @param {() => void} onChange */
+    function watch(onChange) {
+        /** @type {chrome.runtime.Port | null} */
+        let port = null
+        const start = async () => {
+            if (!await sharingOn() || port || typeof chrome.runtime.connectNative !== "function") return
+            const open = port = chrome.runtime.connectNative(HOST)
+            open.onMessage.addListener((/** @type {HostReply | HostChange} */ m) => {
+                if ("changed" in m && !saving && Date.now() - savedAt > 1000) onChange()
+            })
+            open.onDisconnect.addListener(() => {
+                void chrome.runtime.lastError // not installed, or it stopped: nothing to report
+                if (port === open) port = null
+            })
+            open.postMessage({op: "watch"})
+        }
+        start().catch(() => {})
+        chrome.storage.onChanged.addListener((changes, area) => {
+            if (area !== "local" || !("migratedToShared" in changes)) return
+            if (changes.migratedToShared.newValue) return void start().catch(() => {})
+            port?.disconnect()
+            port = null
+        })
+        addEventListener("pagehide", () => port?.disconnect())
     }
 
     // shared: where the write's reads came from (undefined: it read nothing), so it lands there too.
@@ -129,12 +171,14 @@ globalThis.store = globalThis.store || (() => {
     // readForVault: the records from the store writes go to, or throws (see readFrom), for the pages'
     // own key decisions (adopting or generating a key, encrypting plain values).
     // readShared: the local app's file as it is, before this profile shares (the key it asks for).
+    // watch: the page hears of changes to the shared file while it is open (see watch).
     if (extensionPage) return {
         get: async keys => pick(await readAll(), keys),
         set: obj => write(obj),
         readForVault: async () => (await readFrom("vault")).data,
         readShared: async () => upgradeKeys((await call({op: "get"})).data),
         ping: () => call({op: "ping"}),
+        watch,
     }
 
     // Content script: the service worker answers {data} or {error}. No answer at all

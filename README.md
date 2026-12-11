@@ -65,9 +65,11 @@ of clicks and typed values.
   kept only in that profile. A flow encrypted on another profile (Chrome sync, the local app's file) shows
   locked: listed with a lock, it can't run, be edited or auto-run; it can only be deleted (after a warning
   that its values can't be recovered if no profile has its key). Flows on this profile's key and flows that
-  only click work as usual. Entering the other profile's key ("Enter the encryption key", from the header's
-  lock) makes it this profile's key and encrypts every value again with it, so profiles converge on one
-  key. Settings can generate a new key (what this profile can read is encrypted again; other profiles then
+  only click work as usual. Entering the other profile's key or passphrase ("Enter the encryption key", from
+  the header's lock) makes it this profile's key and encrypts every value again with it, so profiles converge
+  on one key. That dialog also opens by itself whenever a new lock situation appears (e.g. flows locked by
+  another key), even as another profile saves to the shared file while the panel is open; "Not now" keeps it
+  closed until the situation changes. While something is locked, the toolbar icon shows a "!" badge. Settings can generate a new key (what this profile can read is encrypted again; other profiles then
   enter the new key) or lock the profile. Keep a copy of the key: it can't be recovered.
 - **Record**: replaces a flow's steps with what you do on the page. Each click becomes a click step and
   each edited field a fill step with its final value. Stop with the bar's button or Esc.

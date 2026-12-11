@@ -17,6 +17,7 @@ import {TAB_ID, stopPlaying} from "../lib/tab.ts"
 import {useOpenIn} from "../hooks/useChromeStorage.ts"
 import {IS_PANEL, IS_POPUP} from "../theme.ts"
 import {usePlaying} from "../hooks/usePlaying.ts"
+import {sharedFileListeners} from "../lib/vault.ts"
 
 // How long a failed step's "Open flow to fix" stays valid.
 const FIX_TTL = 10 * 60 * 1000
@@ -68,12 +69,14 @@ export default function PopupPage() {
         }
         chrome.tabs.onUpdated.addListener(onUpdated)
         chrome.runtime.onMessage.addListener(onMessage)
+        sharedFileListeners.add(load) // another profile saved to the shared file
         chrome.permissions.onAdded.addListener(refresh)
         chrome.permissions.onRemoved.addListener(refresh)
         refresh()
         return () => {
             chrome.tabs.onUpdated.removeListener(onUpdated)
             chrome.runtime.onMessage.removeListener(onMessage)
+            sharedFileListeners.delete(load)
             chrome.permissions.onAdded.removeListener(refresh)
             chrome.permissions.onRemoved.removeListener(refresh)
         }

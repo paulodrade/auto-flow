@@ -14,6 +14,7 @@ type ToWorker =
     | { type: "fix-step"; fix: Omit<FixRequest, "at" | "tabId"> }                    // answers {opened: boolean}
     | { type: "autorun" }                                                  // autorun.js; answers AutorunReply
     | { type: "autorun-changed" }                                          // extension pages, after a write
+    | { type: "lock-state"; lock: LockState }                              // extension pages, after reading the keys state
 
 /** Service worker -> the open side panels. records-changed: read the records again. panel-refresh:
  * look at the tab again (its icon was clicked, or a step waits to be fixed); the tab's panel answers true. */
@@ -25,5 +26,7 @@ type AutorunReply = { steps: RunStep[]; maxAttempts?: number; settings?: Partial
 type StoreReply<T> = { data: T } | { error: string }
 
 /** Extension -> native host (com.autoflow.rules), see native/host.mjs. */
-type HostRequest = { op: "ping" } | { op: "get" } | { op: "set"; data: RecordsPatch } | { op: "merge"; data: Records }
-type HostReply = { ok: true; data: Records | { version: 1 }; exists?: boolean } | { ok: false; error: string }
+type HostRequest = { op: "ping" } | { op: "watch" } | { op: "get" } | { op: "set"; data: RecordsPatch } | { op: "merge"; data: Records }
+type HostReply = { ok: true; data: Records | { version: 1 } | { watching: true }; exists?: boolean } | { ok: false; error: string }
+/** The host -> a watching page's port, after {op: "watch"}: the shared file changed. */
+type HostChange = { changed: true }
