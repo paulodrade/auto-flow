@@ -1,12 +1,12 @@
-// Whether a Play started from the popup still runs on its tab. Runs in the popup.
+// Whether a Play started from the side panel still runs on its tab. Runs in the side panel.
 import {useEffect, useState} from "react"
 import {playingKey} from "../lib/keys.ts"
 import {isPlaying} from "../lib/tab.ts"
 import {onStorageChange} from "./useChromeStorage.ts"
 
 /** The Play running in that tab ("all" or "<url>\n<flowId>"), or null. Follows the run live, so the
- * popup unlocks by itself when it ends. An entry the page doesn't confirm (left by a crash) is
- * dropped, so it can't lock the popup for good. */
+ * side panel unlocks by itself when it ends. An entry the page doesn't confirm (left by a crash) is
+ * dropped, so it can't lock the side panel for good. */
 export function usePlaying(tabId: number | undefined): PlayWhich | null {
     const [which, setWhich] = useState<PlayWhich | null>(null)
     useEffect(() => {

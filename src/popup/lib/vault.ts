@@ -1,4 +1,4 @@
-// The encryption keys as the extension pages see them (popup and records page): this profile's key,
+// The encryption keys as the extension pages see them (side panel and records page): this profile's key,
 // which keys it can open values with, how many flows are locked here, and the actions that change
 // that. The crypto is in src/vault.js, shared with the service worker, which makes the key on install.
 // One state for the whole page, followed by every component.

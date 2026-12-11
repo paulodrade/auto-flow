@@ -1,4 +1,4 @@
-// The records as the extension pages read and write them. Runs in the popup and the records page.
+// The records as the extension pages read and write them. Runs in the side panel and the records page.
 // The shared plain scripts (also used by content scripts and the service worker) put their helpers
 // on globalThis; this hands them to the UI as imports.
 import "../../match.js"
@@ -25,7 +25,7 @@ export function updateRecords(change: (fresh: Records) => RecordsPatch): Promise
         await store.set(patch)
         // The service worker registers auto-run for the sites that need it (and gives back the
         // access of sites with no flow left); sync storage changes reach it by themselves, the
-        // local app's file doesn't.
+        // local app's file doesn't. The other open side panels read the records again on it too.
         chrome.runtime.sendMessage({type: "autorun-changed"}).catch(() => {})
         saveListeners.forEach(listener => listener())
         return {...fresh, ...patch}

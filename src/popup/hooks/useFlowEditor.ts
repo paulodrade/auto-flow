@@ -1,4 +1,4 @@
-// One flow card's editing state and saving. Runs in the popup and the records page's URL modal.
+// One flow card's editing state and saving. Runs in the side panel and the records page's URL modal.
 // A save writes this flow only, on a fresh read. With auto save on every change is saved by itself
 // (text fields AUTO_SAVE_DELAY after typing stops, or on blur; everything else at once); off, edits
 // stay on screen until Save (or the list's Save all, which bumps saveAllTick).
@@ -6,7 +6,7 @@ import {useEffect, useRef, useState} from "react"
 import {applyEditor, originOf, updateRecords, urlMatches} from "../lib/records.ts"
 import {settings} from "../lib/settings.ts"
 import {afterValuesSaved} from "../lib/vault.ts"
-import {activeTab} from "../lib/tab.ts"
+import {TAB_ID} from "../lib/tab.ts"
 import {isComplete, missingFields, readRow, toRow} from "../lib/steps.ts"
 import type {StepRow} from "../lib/steps.ts"
 import type {StatusKind} from "../components/StatusLine.tsx"
@@ -28,7 +28,7 @@ export interface FlowEditorOptions {
     flow: Flow
     /** The site's own max attempts, if it has one (else the Settings default shows). */
     siteAttempts?: number
-    /** The page under the popup, or null (records page). */
+    /** The page under the side panel, or null (records page). */
     tabUrl: string | null
     autoSave: boolean | null
     /** A new flow not in storage yet, so it starts out with changes to save. */
@@ -37,7 +37,7 @@ export interface FlowEditorOptions {
     /** A step that failed when played: that field shows the message as its error until it is edited. */
     fix: FixRequest | null
     /** Gets the records as written. */
-    onSaved?: (records: Records) => void
+    onSaved?: (records: Records, place: FlowPlace) => void
     /** Tells the list what is unsaved. */
     onDirtyChange?: (dirty: boolean) => void
     /** Opens the card, so a message about it shows. */
@@ -65,8 +65,16 @@ export function useFlowEditor({flow, place, siteAttempts, tabUrl, autoSave, unsa
     const revision = useRef(0)
     // The next auto save runs at once rather than after the typing delay.
     const urgent = useRef(false)
-    // The scheduled auto save, run early on blur, Play, or when the card or the popup goes away.
+    // The scheduled auto save, run early on blur, Play, or when the card or the side panel goes away.
     const pending = useRef<(() => void) | null>(null)
+    // Held while Record or Target writes the steps on its own: an auto save of what is on screen here
+    // would put the old steps back. Released (hold(false)) when nothing was written; else the list remounts the card.
+    const held = useRef(false)
+    const [released, setReleased] = useState(0)
+    function hold(on: boolean) {
+        held.current = on
+        if (!on) setReleased(n => n + 1)
+    }
     // Every message fades out on its own.
     const [feedback, setFeedback] = useTimedMessage<Feedback>(f => f.kind === "saved" ? 2000 : 5000)
     const error = (text: string) => setFeedback({kind: "error", text})
@@ -93,7 +101,7 @@ export function useFlowEditor({flow, place, siteAttempts, tabUrl, autoSave, unsa
         const savedAs = nameToSave()
         try {
             onSaved?.(await updateRecords(fresh => applyEditor(fresh, place.url, place.id,
-                {name: savedAs, steps, enabled, created, origin: originOf(place.url), maxAttempts: limit})))
+                {name: savedAs, steps, enabled, created, origin: originOf(place.url), maxAttempts: limit})), place)
         } catch (err) {
             error("Couldn't save: " + (err as Error).message)
             return false
@@ -116,15 +124,15 @@ export function useFlowEditor({flow, place, siteAttempts, tabUrl, autoSave, unsa
         const run = () => {
             clearTimeout(timer)
             pending.current = null
-            save(undefined, rows)
+            if (!held.current) save(undefined, rows)
         }
         const timer = setTimeout(run, urgent.current ? 0 : AUTO_SAVE_DELAY)
         urgent.current = false
         pending.current = run
         return () => clearTimeout(timer)
-    }, [autoSave, dirty, rows, name, enabled, attempts])
+    }, [autoSave, dirty, rows, name, enabled, attempts, released])
     const flush = () => pending.current?.()
-    // A save still waiting when the card unmounts (the modal closes) or the popup closes runs then.
+    // A save still waiting when the card unmounts (the modal closes) or the side panel closes runs then.
     useEffect(() => {
         const onHide = () => pending.current?.()
         window.addEventListener("pagehide", onHide)
@@ -160,19 +168,18 @@ export function useFlowEditor({flow, place, siteAttempts, tabUrl, autoSave, unsa
         error(first)
         return false
     }
-    // Before saving, check every selector against the page the popup is over: each
+    // Before saving, check every selector against the page the side panel is over: each
     // must match exactly one element. Zero is allowed, since the element may only
     // show up later in the flow. Flows for other pages can't be checked here.
     // report: error blocks a manual save; auto save only warns (report = warn).
     async function checkUnique(report = error) {
         if (!tabUrl || !urlMatches(tabUrl, url)) return true
         const checked = rows.filter(r => r.selector.trim())
-        const tab = await activeTab()
         let counts: number[]
         try {
             // Serialized into the page, so it can't use selector.js: a copy of its count().
             const [injected] = await chrome.scripting.executeScript({
-                target: {tabId: tab.id!},
+                target: {tabId: TAB_ID},
                 // count() of selector.js, shadow DOM parts (" >>> ") included.
                 func: (selectors: string[]) => selectors.map(s => {
                     try {
@@ -211,7 +218,7 @@ export function useFlowEditor({flow, place, siteAttempts, tabUrl, autoSave, unsa
     return {
         autoSave, origin, rows, setRows, name, setName, nameToSave, enabled, setEnabled,
         attempts, setAttempts, attemptsChanged, setAttemptsChanged, dirty, feedback, error, warn,
-        touch, update, save, flush, saveNow, checkUnique, flowTarget, dropPending,
+        touch, update, save, flush, saveNow, checkUnique, flowTarget, dropPending, hold,
     }
 }
 

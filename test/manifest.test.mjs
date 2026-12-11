@@ -19,11 +19,20 @@ function autorunFiles() {
     return [...worker.match(/const AUTORUN_JS = \[([^\]]*)\]/)[1].matchAll(/"([^"]+)"/g)].map(m => m[1])
 }
 
+// The popup's and the side panel's page, set by the service worker.
+const POPUP_PAGES = [...new Set(fs.readFileSync(path.join(root, "src/service_worker.js"), "utf8").match(/ui\/options\.html\?\w+/g))]
+test("the toolbar icon opens the side panel unless the worker sets the popup", () => {
+    assert.equal(manifest.action.default_popup, undefined)
+    assert.ok(manifest.permissions.includes("sidePanel"))
+    assert.deepEqual(POPUP_PAGES.sort(), ["ui/options.html?panel", "ui/options.html?popup"])
+    assert.ok(!manifest.permissions.includes("tabs"))
+})
+
 // The paths the extension loads, relative to its root.
 function referencedFiles() {
     const files = [
         manifest.options_page,
-        manifest.action.default_popup,
+        ...POPUP_PAGES,
         manifest.background.service_worker,
         ...Object.values(manifest.icons),
         ...autorunFiles(),
@@ -50,7 +59,7 @@ test("every file the manifest and the scripts load exists", () => {
 })
 
 // Each page script reads globals its helpers set, so every way it gets into a page (the content
-// scripts, the popup's Play on a tab without them, Target, Record) must load those helpers before it.
+// scripts, Play on a tab without them, Target, Record) must load those helpers before it.
 const NEEDS = {
     "src/script.js": ["src/records-data.js", "src/overlay.js", "src/selector.js"], // defaultSettings, the bar, count
     "src/recorder.js": ["src/store.js", "src/overlay.js", "src/selector.js"],      // editSteps, the bar, selectorFor

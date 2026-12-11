@@ -1,8 +1,9 @@
 // The records page's Settings page: the defaults, the encryption key and sharing flows between profiles.
 import {useEffect, useState} from "react"
-import {Anchor, Button, Code, CopyButton, Group, Modal, NumberInput, Stack, Switch, Text} from "@mantine/core"
+import {Anchor, Button, Code, CopyButton, Group, Modal, NativeSelect, NumberInput, Stack, Switch, Text} from "@mantine/core"
 import {IconCheck, IconCopy, IconDeviceFloppy, IconEye, IconEyeOff, IconKey, IconLock, IconLockOpen, IconRefresh} from "@tabler/icons-react"
 import {DEFAULT_SETTINGS, settings, saveSettings} from "../lib/settings.ts"
+import {useOpenIn} from "../hooks/useChromeStorage.ts"
 import {HOST_REPO_URL, useHostStatus} from "../hooks/useHostStatus.ts"
 import {PageTitle, Section} from "../components/PageLayout.tsx"
 import HostStatusLine from "../components/HostStatusLine.tsx"
@@ -28,6 +29,7 @@ export default function SettingsPage({onBack}: {onBack: () => void}) {
     const [granted, setGranted] = useState<boolean | null>(null)
     const [status, check] = useHostStatus()
     const vault = useVault()
+    const [openIn, setOpenIn] = useOpenIn()
     const [showKey, setShowKey] = useState(false)
     const [keyError, setKeyError] = useState<string | null>(null)
     const [ask, confirmDialog] = useConfirm()
@@ -94,6 +96,12 @@ export default function SettingsPage({onBack}: {onBack: () => void}) {
                     <Button leftSection={<IconDeviceFloppy size={ICON.md}/>} disabled={!valid} onClick={save}>Save</Button>
                     {saved && <Text c="green" size="sm" fw={700}>Saved</Text>}
                 </Group>
+            </Section>
+            <Section title="Window">
+                <NativeSelect label="Open Auto Flow in" w={360} disabled={openIn === null} value={openIn ?? "panel"}
+                              description="What a click on the toolbar icon opens. The side panel stays open next to the page; the popup shows over it."
+                              data={[{value: "panel", label: "Side panel"}, {value: "popup", label: "Popup"}]}
+                              onChange={e => setOpenIn(e.currentTarget.value as "panel" | "popup")}/>
             </Section>
             <Section title="Encryption key">
                 {vault?.code && <>

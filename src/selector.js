@@ -1,6 +1,6 @@
 // Selector helpers for the page: how many elements a selector matches, and building one that
 // matches only a given element. Content script (the player counts matches), and injected on demand
-// with the picker and the recorder. The popup's checkUnique (hooks/useFlowEditor.ts) keeps its own
+// with the picker and the recorder. The side panel's checkUnique (hooks/useFlowEditor.ts) keeps its own
 // copy of count(): its function is serialized into the page and can't reach this file.
 // Kept when already there, unless it is an older copy without query() (a tab opened before the
 // extension reloaded): this file holds no state, so replacing that one is safe.

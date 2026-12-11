@@ -11,7 +11,7 @@
 // callers can't save an empty list over the real data.
 // Set on globalThis rather than declared: the picker injects this file again into
 // pages that already have it as a content script (a second "const" would throw),
-// and the bundled popup UI imports it as a module and reads it from there.
+// and the bundled side panel UI imports it as a module and reads it from there.
 globalThis.store = globalThis.store || (() => {
     const HOST = "com.autoflow.rules"
     const extensionPage = location.protocol === "chrome-extension:"

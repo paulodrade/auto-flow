@@ -1,4 +1,4 @@
-// The bar on top of the popup and of the records page.
+// The bar on top of the side panel and of the records page.
 import {ActionIcon, Box, Button, Group, Image, Menu, Switch, Text, Tooltip} from "@mantine/core"
 import {useMediaQuery} from "@mantine/hooks"
 import {
@@ -9,6 +9,7 @@ import {ICON, MULTILINE_TOOLTIP} from "../theme.ts"
 import {RECORDS_ACTION_KEY} from "../lib/keys.ts"
 import {useAutoSave, usePausedAll} from "../hooks/useChromeStorage.ts"
 import {useVault} from "../lib/vault.ts"
+import {closePopup} from "../lib/tab.ts"
 import {askKey} from "./VaultDialog.tsx"
 
 /** The records page's pages, each opened from its bar. */
@@ -25,31 +26,32 @@ const PAGES = [
 export async function openRecords(action: RecordsAction) {
     if (action) await chrome.storage.session.set({[RECORDS_ACTION_KEY]: action})
     chrome.runtime.openOptionsPage()
-    window.close() // closes the popup; ignored by the records page's own tab
+    closePopup()
 }
 
 interface AppHeaderProps {
-    isPopup?: boolean
-    /** A flow is playing on the page under the popup, so the switches and Export / Import are off limits. */
+    /** The side panel, or the popup. */
+    isPanel?: boolean
+    /** A flow is playing on the panel's page, so the switches and Export / Import are off limits. */
     locked?: boolean
-    /** The records page's current page (none in the popup). */
+    /** The records page's current page (none in the side panel). */
     page?: RecordsPageName
-    /** The records page's dialogs and pages ("export", "settings"…); by default (popup) it opens the
+    /** The records page's dialogs and pages ("export", "settings"…); by default (side panel) it opens the
      * records page with that dialog or page. */
     onAction?: (action: RecordsAction) => void
 }
 
 /** Icon and name, the lock icon while some flows are locked here, the Auto save switch
  * and the pages: on the bar of the records page when they fit, else under "more". The records page
- * also has Export, Import and Pause as icons; the popup has Pause under "more". */
-export default function AppHeader({isPopup = false, locked = false, page, onAction = openRecords}: AppHeaderProps) {
+ * also has Export, Import and Pause as icons; the side panel has Pause under "more". */
+export default function AppHeader({isPanel = false, locked = false, page, onAction = openRecords}: AppHeaderProps) {
     const [autoSave, setAutoSave] = useAutoSave()
     const [paused, setPaused] = usePausedAll()
     const vault = useVault()
     const vaultLocked = !!vault && (vault.lockedFlows > 0 || vault.needsKey)
     // Too narrow for the pages' buttons: they go under "more".
     const narrow = useMediaQuery("(max-width: 879.98px)", undefined, {getInitialValueInEffect: false})
-    const menu = isPopup || narrow
+    const menu = isPanel || narrow
     const PauseIcon = paused ? IconPlayerPlayFilled : IconPlayerPauseFilled
     const pauseLabel = paused ? "Resume auto-runs" : "Pause all auto-runs"
     const barButton = {size: "xs", variant: "subtle", color: "gray", px: 8} as const
@@ -71,11 +73,11 @@ export default function AppHeader({isPopup = false, locked = false, page, onActi
                     Some flows are locked: they were encrypted on another profile.<br/>
                     Enter that profile's key to unlock them (Settings, on that profile). Click to enter it.
                 </>}>
-                    <ActionIcon color="orange" variant="light" aria-label="Some flows are locked: enter the encryption key" onClick={askKey}>
+                    <ActionIcon color="orange" variant="light" aria-label="Some flows are locked: enter the encryption key" disabled={locked} onClick={askKey}>
                         <IconLock size={ICON.lg}/>
                     </ActionIcon>
                 </Tooltip>}
-            {!isPopup &&
+            {!isPanel &&
                 <Group gap={4} wrap="nowrap">
                     {[
                         {label: "Export…", Icon: IconDownload, run: () => onAction("export")},
@@ -94,7 +96,7 @@ export default function AppHeader({isPopup = false, locked = false, page, onActi
                             onChange={e => setAutoSave(e.currentTarget.checked)}/>
                 </Box>
             </Tooltip>
-            {/* The popup is too short for the full menu (it got cut off): it keeps three items, and
+            {/* The panel's (and the popup's) menu keeps three items:
                 Settings opens the records page, where Export, Import, Help and About live. */}
             {menu &&
                 <Menu position="bottom-end" withinPortal>
@@ -106,14 +108,14 @@ export default function AppHeader({isPopup = false, locked = false, page, onActi
                     <Menu.Dropdown>
                         {page !== "records" &&
                             <Menu.Item leftSection={<IconListDetails size={ICON.md}/>} onClick={() => onAction("records")}>
-                                {isPopup ? "Manage all records" : "All records"}
+                                {isPanel ? "Manage all records" : "All records"}
                             </Menu.Item>}
-                        {isPopup && <>
+                        {isPanel && <>
                             <Menu.Item leftSection={<PauseIcon size={ICON.md}/>} disabled={paused === null || locked}
                                        onClick={() => setPaused(!paused)}>{pauseLabel}</Menu.Item>
                             <Menu.Divider/>
                         </>}
-                        {PAGES.filter(p => isPopup ? p.page === "settings" : p.page !== "records" && p.page !== page).map(({page: name, label, Icon}) =>
+                        {PAGES.filter(p => isPanel ? p.page === "settings" : p.page !== "records" && p.page !== page).map(({page: name, label, Icon}) =>
                             <Menu.Item key={name} leftSection={<Icon size={ICON.md}/>} onClick={() => onAction(name)}>{label}</Menu.Item>)}
                     </Menu.Dropdown>
                 </Menu>}

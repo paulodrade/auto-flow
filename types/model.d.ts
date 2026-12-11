@@ -45,7 +45,7 @@ type RecordsPatch = Partial<Records>
 
 /** One flow as listFlows() gives it: steps normalized. */
 interface Flow { url: PageKey; id: FlowId; name: string; steps: Step[]; disabled: boolean; created: number }
-/** Where a run's step is saved, so a failed step can bring the popup back to it. */
+/** Where a run's step is saved, so a failed step can bring the side panel to it. */
 interface StepSource { url: PageKey; id: FlowId; index: number }
 /** A step handed to the runner (autorunSteps(), a card's Play). */
 interface RunStep extends Step { source?: StepSource }
@@ -71,20 +71,22 @@ interface Settings {
     stepTimeout: number  // seconds a step waits for its element
 }
 
-/** The Play that started a manual run: "all", or "<url>\n<flowId>" for one flow. */
+/** The Play that started a manual run: "all", or "<url>\n<flowId>" for one flow; or the tool at work there, "record" or "pick". */
 type PlayWhich = string
 /** A failed step of a run started with onStep (script.js). */
 interface PlayFailure { end: "failed"; step: number; reason: string }
 /** How a run started by autoFlowPlay (service_worker.js) ended; ran of total steps. */
 interface PlayResult { end: string; ran?: number; total?: number; step?: number; reason?: string }
 /** A failed step's "Open flow to fix" (chrome.storage.local "fixStep"). */
-interface FixRequest extends StepSource { field: "selector" | "value"; message: string; at: number }
-/** {site}: All records showing only that origin's URLs (the popup's "See all on this site"). */
+interface FixRequest extends StepSource { field: "selector" | "value"; message: string; at: number; /** The tab it was played in. */ tabId: number }
+/** {site}: All records showing only that origin's URLs (the side panel's "See all on this site"). */
 type RecordsAction = "export" | "import" | "records" | "settings" | "help" | "about" | { site: string }
 type HostStatus = "ok" | "missing" | "denied"
 
 /** chrome.storage.local, per profile. */
 interface LocalStorage {
+    /** What the toolbar icon opens ("panel" unless set). */
+    openIn?: "panel" | "popup"
     autoSave?: boolean; pausedAll?: boolean; settings?: Partial<Settings>
     migratedToShared?: boolean; fixStep?: FixRequest; vaultKey?: VaultKeyEntry
     /** Keys this profile held before its current one (raw, base64, by key id), only to open values still sealed with them. */
@@ -105,7 +107,6 @@ interface LocalStorage {
 }
 /** chrome.storage.session. */
 interface SessionStorage {
-    openFlow?: { url: PageKey; id: FlowId; at: number }
     recordsAction?: RecordsAction
     /** A flow's Auto-run switch waiting on Chrome's site access prompt (see the worker). */
     pendingAutorun?: { url: PageKey; id: FlowId; pattern: string; at: number }

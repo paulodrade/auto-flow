@@ -1,4 +1,4 @@
-// One URL of the records page's All records list, and of the popup's other pages of its site.
+// One URL of the records page's All records list, and of the side panel's other pages of its site.
 import {useRef} from "react"
 import type {ReactNode} from "react"
 import {ActionIcon, Box, Collapse, Group, Paper, Text} from "@mantine/core"
@@ -15,11 +15,11 @@ interface UrlRowProps {
     count: number
     /** A click (or Enter) anywhere but its buttons. */
     onOpen: () => void
-    /** Without it there is no Delete button (the popup). */
+    /** Without it there is no Delete button (the side panel). */
     onDelete?: () => void
     /** Expanded: children show under the row. */
     open?: boolean
-    /** What the row expands to; without it the row only calls onOpen (the popup). */
+    /** What the row expands to; without it the row only calls onOpen (the side panel). */
     children?: ReactNode
 }
 

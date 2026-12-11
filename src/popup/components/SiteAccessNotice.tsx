@@ -1,5 +1,5 @@
-// Under the header, in the popup and on the records page: sites with saved flows that Auto Flow has no
-// access to yet. The popup shows those of the open page's flows and of every flow with Auto-run on
+// Under the header, in the side panel and on the records page: sites with saved flows that Auto Flow has no
+// access to yet. The side panel shows those of the open page's flows and of every flow with Auto-run on
 // (flowSites in records-data.js); the records page all of them. One click asks for all of them; "Not now" hides it for those sites until the next update.
 import {useCallback, useEffect, useState} from "react"
 import {Alert, Button, Group, Text} from "@mantine/core"
@@ -14,7 +14,7 @@ import {ICON, SPACE} from "../theme.ts"
 const siteName = (pattern: string) => pattern.replace(/^[^:]+:\/\//, "").replace(/\/\*$/, "")
 
 interface SiteAccessNoticeProps {
-    /** The popup: the page under it, or null when it isn't a web page. Left out: every site with flows. */
+    /** The side panel: the page under it, or null when it isn't a web page. Left out: every site with flows. */
     tabUrl?: string | null
 }
 
@@ -29,7 +29,7 @@ export default function SiteAccessNotice({tabUrl}: SiteAccessNoticeProps) {
     useEffect(() => {
         const recheck = () => { check().catch(() => {}) }
         recheck()
-        // The popup opening also has the worker put back a missing auto-run registration.
+        // The panel opening also has the worker put back a missing auto-run registration.
         chrome.runtime.sendMessage({type: "autorun-changed"}).catch(() => {})
         // Access granted or removed anywhere, and the worker's sync after a save (its autorunSites).
         const onStorage = (changes: Record<string, unknown>, area: string) => {
@@ -57,12 +57,12 @@ export default function SiteAccessNotice({tabUrl}: SiteAccessNoticeProps) {
     const names = shown.map(siteName)
     return (
         <Alert className="site-notice" color="blue" radius={0} p="xs" px={SPACE.pagePx}>
-            <Group justify="space-between" wrap="nowrap" gap="md">
-                <Text size="sm">
+            <Group justify="space-between" gap="xs">
+                <Text size="sm" flex="1 1 280px">
                     Auto Flow can't access {plural(shown.length, "this site", "these sites")} yet: <strong>{names.slice(0, 3).join(", ")}{names.length > 3 ? ` and ${names.length - 3} more` : ""}</strong>.
-                    Without access, flows there only run with the popup's Play. Allowing it doesn't turn Auto-run on.
+                    Without access, flows there only run with Play. Allowing it doesn't turn Auto-run on.
                 </Text>
-                <Group gap={8} wrap="nowrap">
+                <Group gap={8} wrap="nowrap" ml="auto">
                     <Button size="xs" variant="default" onClick={() => setDismissed([...dismissed, ...shown])}>Not now</Button>
                     <Button size="xs" leftSection={<IconWorld size={ICON.sm}/>} onClick={allow}>
                         Allow access to {plural(shown.length, "this site", "these sites")}

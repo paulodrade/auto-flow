@@ -1,5 +1,5 @@
 // @ts-check
-// Which page a flow belongs to. Shared by the popup UI (src/popup) and the content scripts.
+// Which page a flow belongs to. Shared by the side panel UI (src/popup) and the content scripts.
 // Flows are keyed by a full page URL (origin + path, no query or hash) and only run
 // on that exact page, so they can't click buttons on unrelated pages of the same site.
 // A "*" in the key is a wildcard (see wildcardPattern).
@@ -49,5 +49,5 @@ function wildcardPattern(filter) {
     return new RegExp("^(?=https?://)" + part(scheme, "[a-z]*") + "://" + host + rest + "$")
 }
 
-// Also loaded as a module by the bundled popup UI, where declarations aren't global.
+// Also loaded as a module by the bundled side panel UI, where declarations aren't global.
 Object.assign(globalThis, {pageKey, urlMatches})

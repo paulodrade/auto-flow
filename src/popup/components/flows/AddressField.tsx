@@ -1,5 +1,5 @@
 // The URL bar's address: the page key of the flows under it, maybe with "*". Editing it moves them all
-// (UrlFlows). Runs in the popup and the URL modal.
+// (UrlFlows). Runs in the side panel and the URL modal.
 import {useEffect, useRef, useState} from "react"
 import {TextInput, Tooltip} from "@mantine/core"
 import {parseAddress} from "../../lib/address.ts"
@@ -7,7 +7,7 @@ import {MULTILINE_TOOLTIP} from "../../theme.ts"
 
 interface AddressFieldProps {
     address: PageKey
-    /** The page under the popup, which the address must match, or null (records page). */
+    /** The page under the side panel, which the address must match, or null (records page). */
     tabUrl: string | null
     /** One of the address's flows is locked: read-only. */
     locked: boolean
@@ -43,7 +43,7 @@ export default function AddressField({address, tabUrl, locked, onChange}: Addres
             : "The pages these flows run on. * matches anything, e.g. https://*.example.com/*. Changing it moves all the flows of this address."}>
             <TextInput size="xs" flex={1} miw={0} aria-label="Address" value={text} error={error} readOnly={locked}
                        spellCheck={false} autoComplete="off"
-                       // Escape restores the address; the modal and the popup must not take it as "close".
+                       // Escape restores the address; the modal and the side panel must not take it as "close".
                        data-mantine-stop-propagation={edited || undefined}
                        onChange={e => {
                            setText(e.currentTarget.value)

@@ -1,7 +1,7 @@
 // Replays a flow's steps one after another, in the order they are listed
 // (src/autorun.js starts it on page load). Each step's delay counts from the previous
 // action (the first one from page load); then it waits for its element and clicks or
-// fills it. Wrapped in a block so the popup's Play button can inject this file again on
+// fills it. Wrapped in a block so the side panel's Play button can inject this file again on
 // pages opened before the extension loaded, without redeclaring anything.
 // Loaded after records-data.js (defaultSettings), overlay.js (the bar and step rows) and selector.js.
 if (!globalThis.autoFlowRun) {
@@ -255,8 +255,8 @@ if (!globalThis.autoFlowRun) {
         return "no element matches…"
     }
 
-    // "Open flow to fix": the service worker stores the fix request (the popup reads it when it
-    // opens) and opens the popup. Resolves true once the popup opened.
+    // "Open flow to fix": the service worker stores the fix request (the side panel reads it when it
+    // opens) and opens the side panel. Resolves true once the side panel opened.
     async function openFix(source, message) {
         try {
             const answer = await chrome.runtime.sendMessage({type: "fix-step", fix: {...source, field: "selector", message}})
@@ -267,8 +267,8 @@ if (!globalThis.autoFlowRun) {
     }
 
     // which: the Play that started a manual run ("all" or "<url>\n<flowId>"), reported to the
-    // service worker so the popup shows that tab locked until the run ends.
-    // settings: the Settings page's values, handed in by the service worker (auto-run) or the popup
+    // service worker so the side panel shows that tab locked until the run ends.
+    // settings: the Settings page's values, handed in by the service worker (auto-run) or the side panel
     // (Play), since content scripts can't read chrome.storage.local (see service_worker.js).
     // onStep (a manual run whose caller waits for the result, autoFlowPlay in service_worker.js): told
     // how many steps ran after each one. A failed step then ends the run, which resolves with
@@ -316,7 +316,7 @@ if (!globalThis.autoFlowRun) {
         }
         if (manual) {
             window.__autoFlowPlaying = true
-            globalThis.autoFlowStop = stopRun // the popup's Stop, same as the bar's
+            globalThis.autoFlowStop = stopRun // the side panel's Stop, same as the bar's
             chrome.runtime.sendMessage({type: "play-started", which}).catch(() => {})
         }
         try {
@@ -394,7 +394,7 @@ if (!globalThis.autoFlowRun) {
                 window.__autoFlowPlaying = false
                 globalThis.autoFlowStop = null
                 chrome.runtime.sendMessage({type: "play-ended"}).catch(() => {})
-                // Stopped by the user, the popup opened to fix a step, or a caller that gets the
+                // Stopped by the user, the side panel opened to fix a step, or a caller that gets the
                 // result (onStep): the bar goes at once.
                 if (stopped || ending === "" || onStep) bar.close()
                 else if (ending) bar.done(ending)
@@ -404,7 +404,7 @@ if (!globalThis.autoFlowRun) {
         return failed || (stopped ? "stopped" : ending !== null ? "fix" : "done")
     }
 
-    // The one entry point: autorun.js and the popup's Play button ({manual: true}, same isolated
+    // The one entry point: autorun.js and the side panel's Play button ({manual: true}, same isolated
     // world as executeScript) call this, since everything above is scoped to this block.
     // Last line of defense for locked flows: a fill value still encrypted ("enc:v2:…", see vault.js)
     // means the caller couldn't decrypt it, so that step's whole flow is dropped (all of it when a

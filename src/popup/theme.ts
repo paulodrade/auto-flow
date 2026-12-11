@@ -2,13 +2,17 @@
 import {ActionIcon, Button, DEFAULT_THEME, createTheme, rem} from "@mantine/core"
 import type {CSSVariablesResolver, MantineColorsTuple} from "@mantine/core"
 
+/** This page is the side panel, or the toolbar popup (Settings, "Open Auto Flow in"), rather than the records page. */
+export const IS_PANEL = new URLSearchParams(location.search).has("panel")
+export const IS_POPUP = new URLSearchParams(location.search).has("popup")
+
 // Layout tokens next to Mantine's spacing scale (which stays as it is), in px. The same values are
 // CSS variables (cssVariablesResolver) for options.css: --af-page-px, --af-card-p.
 export const SPACE = {
-    pagePx: 20, // the page's side padding: headers, bars, notices and the cards' scroll box
-    cardP: 15,  // inside a card; also the space between a card's rows, which its sticky header and footer bleed over
+    pagePx: IS_PANEL ? 12 : 20, // the page's side padding: headers, bars, notices and the cards' scroll box
+    cardP: IS_PANEL ? 12 : 15,  // inside a card; also the space between a card's rows, which its sticky header and footer bleed over
 } as const
-// Behind the white cards (popup scroll box and records page): --af-page-bg.
+// Behind the white cards (side panel scroll box and records page): --af-page-bg.
 const PAGE_BG = "#f3f4f6"
 
 // Icon sizes: sm in xs buttons, md in buttons and menus, lg in action icons and status lines,
@@ -29,7 +33,7 @@ const red = DEFAULT_THEME.colors.red
 const record: MantineColorsTuple = [red[0], red[1], red[2], red[3], red[4], red[5], red[9], "#b02525", "#9c2020", "#871b1b"]
 
 // "danger" marks destructive actions (delete, clear) whatever the variant: color="danger".
-// The whole font scale one step smaller than Mantine's (md 16 -> 14, sm 14 -> 12) so more fits in the popup.
+// The whole font scale one step smaller than Mantine's (md 16 -> 14, sm 14 -> 12) so more fits in the side panel.
 export const theme = createTheme({
     primaryColor: "blue",
     respectReducedMotion: true, // Collapse, Modal and Tooltip skip their transitions when the system asks for less motion

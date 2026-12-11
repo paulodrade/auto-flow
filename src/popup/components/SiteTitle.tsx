@@ -23,7 +23,7 @@ function fitMiddle(element: HTMLElement, text: string) {
 
 interface SiteTitleProps {
     url: string
-    /** The text shown instead of the whole URL (the popup's other pages show only their path). */
+    /** The text shown instead of the whole URL (the side panel's other pages show only their path). */
     label?: string
 }
 

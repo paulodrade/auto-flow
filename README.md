@@ -77,7 +77,9 @@ of clicks and typed values.
   Pause/Resume and Stop (Esc also stops). While it plays, clicks on the page are blocked. If a step's
   element never shows up, the run pauses on that step and offers "Open flow to fix". On page load
   (Auto-run) there is no bar: a missing element is skipped after the step timeout.
-- **Pause all**: "Pause all auto-runs" in the popup's ⋮ menu or the extension page's top bar stops every flow from running on page load, on every
+- **Side panel or popup**: the toolbar icon opens Auto Flow in Chrome's side panel, next to the page it was clicked on;
+  "Open Auto Flow in" in Settings switches to a popup. On another site the panel asks for a new click on the icon.
+- **Pause all**: "Pause all auto-runs" in Auto Flow's ⋮ menu or the extension page's top bar stops every flow from running on page load, on every
   site, in this Chrome profile. Play still works. Resume from the same place or the yellow notice.
 - **Settings**: defaults for new steps' delay (100 ms), max attempts per site (3) and step timeout
   (10 s). A site can override max attempts.
@@ -94,13 +96,13 @@ From `src/match.js`:
 
 - A flow belongs to one page: its origin + path, without the query (`?…`) or hash (`#…`). Trailing slashes
   are ignored.
-- A flow made in the popup is saved for the open page and runs only on that exact page, so it can't click
+- A flow made from the toolbar icon is saved for the open page and runs only on that exact page, so it can't click
   buttons on unrelated pages of the same site. Editing the address
-  at the top (in the popup, to one that still matches the open page) moves every flow saved under it.
+  at the top (from the toolbar icon, to one that still matches the open page) moves every flow saved under it.
 - An address containing `*` is a wildcard. In the path each `*` matches any text, slashes included:
   `https://example.com/app/*` covers every page under `/app/`. In the site it never leaves the host name:
   `https://*.example.com/*` covers every page of `example.com` itself and of its subdomains, and no other
-  site. Those flows also show in the popup of every page they match.
+  site. Those flows also show on every page they match.
 - Site access is per site, so a wildcard key asks for its whole site: `*` as the scheme means
   http and https, `*.example.com` the domain and its subdomains, `*` alone every site. A `*` anywhere else in
   the host asks for the subdomains of the domain after it (`https://pr-*.example.com/…` for `*.example.com`);
@@ -109,7 +111,7 @@ From `src/match.js`:
 ### Updating from 1.5.49 or older
 
 Older versions had access to every site. On the update that access is given back. Flows keep their
-Auto-run switch, and the popup and the records page show a notice with the sites Auto Flow
+Auto-run switch, and Auto Flow's side panel (or popup) and the records page show a notice with the sites Auto Flow
 can't access yet and **Allow access to these sites**, which asks for all of them in one prompt. Until
 then those flows only run with Play. Fill values saved before encryption existed are encrypted the next
 time a page opens; records from before per-profile keys (one shared key, values `enc:v1:`) are read as
@@ -127,7 +129,7 @@ Requires Node.js and npm.
 
 ```sh
 npm install
-npm run build        # builds the popup/options UI into ui/
+npm run build        # builds the side panel/popup/options UI into ui/
 # or: npm run watch  # rebuilds on every change
 ```
 
@@ -236,7 +238,7 @@ The shared data file is `.config/auto-flow/rules.json` in your home folder on ev
 ### Project structure
 
 ```
-manifest.json          MV3 manifest (content scripts, service worker, popup/options page)
+manifest.json          MV3 manifest (content scripts, service worker, options page)
 src/
   match.js             URL → page key and wildcard matching
   records-data.js      Pure record transforms (flows, migration, add-only merge, auto-run sites); shared with the host
@@ -249,8 +251,8 @@ src/
   recorder.js          Record mode
   picker.js            Target (element picker)
   service_worker.js    Storage for content scripts, auto-run steps and per-site registration, Play state, "Open flow to fix", context menu
-  popup/               React + Mantine UI in TSX (popup and the full records page), built by Vite into ui/
-    pages/             Popup, All records, Settings, Help, About
+  popup/               React + Mantine UI in TSX (side panel, popup and the full records page), built by Vite into ui/
+    pages/             Side panel and popup, All records, Settings, Help, About
     components/        Shared UI; flows/ holds the flows screen (UrlFlows, FlowCard, StepRow…)
     hooks/             useFlowEditor (editing and autosave), useDragReorder, storage and records hooks
     lib/               Records, settings, tab actions, storage keys, pure helpers, crypto (export format), vault (key state)
@@ -269,7 +271,7 @@ ui/                    Build output (git-ignored)
 
 | Command | What it does |
 | --- | --- |
-| `npm run build` | Builds the popup/options UI into `ui/` |
+| `npm run build` | Builds the side panel/popup/options UI into `ui/` |
 | `npm run watch` | Same, rebuilding on change |
 | `npm test` | Every test in `test/` plus the native host self-test |
 | `npm run package` | Builds and writes `auto-flow.zip` for the Chrome Web Store, then checks its contents (stop `npm run watch` first: Vite allows one build at a time) |
@@ -283,7 +285,7 @@ node native/test-host.mjs       # runs the host against a throwaway HOME (never 
 
 ### Reloading
 
-- UI changes (`src/popup/`): rebuild (or keep `npm run watch` running), then reopen the popup.
+- UI changes (`src/popup/`): rebuild (or keep `npm run watch` running), then reopen the side panel or popup.
 - Content scripts, service worker or `manifest.json`: click the reload icon on the extension's card in
   `chrome://extensions`, then reload the pages you test on.
 - Keep the unpacked folder at the same path: the extension ID is derived from it, and the native host's

@@ -1,7 +1,7 @@
 // @ts-check
 // Fill values encrypted at rest, each profile with its own key. Loaded by the service worker
 // (importScripts) and the extension pages (lib/vault.ts); never by content scripts, which only
-// get the decrypted steps of the flows they run (the worker's "autorun-steps", the popup's Play).
+// get the decrypted steps of the flows they run (the worker's "autorun-steps", the side panel's Play).
 //
 // The key is generated, never chosen: 8 characters from a 32-symbol alphabet with no look-alikes
 // (no 0 O 1 I), shown as XXXX-XXXX. The service worker makes one for the profile when the extension

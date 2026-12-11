@@ -1,4 +1,4 @@
-// The other pages of the popup's site that have flows. Runs in the popup (and in node for the tests).
+// The other pages of the side panel's site that have flows. Runs in the side panel (and in node for the tests).
 import "../../match.js"
 
 const {urlMatches} = globalThis
@@ -8,7 +8,7 @@ const {urlMatches} = globalThis
 export const onSite = (url: PageKey, origin: string) => url === origin || url.startsWith(origin + "/")
 
 /** The page keys of tabUrl's origin (scheme, host and port, as pageKey keys them) other than the
- * ones the popup already lists for tabUrl (its own key and wildcards that match it), with how many
+ * ones the side panel already lists for tabUrl (its own key and wildcards that match it), with how many
  * flows each has, sorted by key (see onSite for wildcards). */
 export function otherPages(flows: {url: PageKey}[], tabUrl: string): {url: PageKey, count: number}[] {
     const origin = new URL(tabUrl).origin

@@ -20,23 +20,35 @@ function area(data) {
 }
 
 // granted: the host permissions this profile has (exact patterns; "*://*/*" covers every site).
+// openIn: the setting; openPanel: sidePanel.open's stub; panels: the tabs with a side panel open.
 // tabs: the open tabs (url only where this profile has access); run: the page's autoFlowRun stub.
-function loadWorker({openPopup = async () => {}, granted = [], tabs = [], run} = {}) {
+function loadWorker({openPopup = async () => {}, openPanel = async () => {}, panels = [], openIn, granted = [], tabs = [], run} = {}) {
     const listeners = {}
     const on = name => ({
         addListener: fn => (listeners[name] ||= []).push(fn),
         removeListener: fn => { listeners[name] = listeners[name].filter(f => f !== fn) },
     })
-    const sync = {}, local = {}, session = {}
-    const popups = [], registered = [], removed = []
+    const sync = {}, local = openIn ? {openIn} : {}, session = {}
+    const popups = [], popupSet = [], panelCalls = [], sent = [], registered = [], removed = []
     // Every runtime.onX event the worker listens to, without listing them here.
-    const runtime = new Proxy({id: "self-id"}, {
+    const runtime = new Proxy({id: "self-id", sendMessage: async message => {
+        sent.push(message)
+        if (message.type === "panel-refresh" && panels.includes(message.tabId)) return true
+    }}, {
         get: (t, k) => k in t ? t[k] : typeof k === "string" && k.startsWith("on") ? (t[k] = on(k)) : undefined,
     })
     const chrome = {
         runtime,
         contextMenus: {removeAll: done => done(), create() {}, onClicked: on("menu")},
-        action: {openPopup: async opts => { popups.push(opts); return openPopup(opts) }},
+        action: {
+            openPopup: async opts => { popups.push(opts); return openPopup(opts) },
+            setPopup: async ({popup}) => { popupSet.push(popup) },
+            onClicked: on("clicked"),
+        },
+        sidePanel: {
+            setOptions: async opts => { panelCalls.push(["setOptions", opts]) },
+            open: async opts => { panelCalls.push(["open", opts]); return openPanel(opts) },
+        },
         tabs: {query: async () => tabs, onRemoved: on("tabRemoved"), onUpdated: on("tabUpdated")},
         scripting: {
             // A function runs right here: ctx has what it needs of the page (run).
@@ -86,7 +98,7 @@ function loadWorker({openPopup = async () => {}, granted = [], tabs = [], run} =
         ctx.leave = ends[0].disconnect
         return ends[0]
     }
-    return {send, sync, local, session, popups, ctx, listeners, registered, removed, granted, fire}
+    return {send, sync, local, session, popups, popupSet, panelCalls, sent, ctx, listeners, registered, removed, granted, fire}
 }
 
 test("content scripts read and write records through the worker", async () => {
@@ -111,20 +123,85 @@ test("a manual run keeps its tab's session key", async () => {
     assert.deepEqual(plain(w.session), {})
 })
 
-test("Open flow to fix ends the run, keeps the request and opens the popup", async () => {
+const PANEL_CALLS = [["setOptions", {tabId: 7, path: "ui/options.html?panel&tab=7", enabled: true}], ["open", {tabId: 7}]]
+
+test("the icon opens the tab's side panel by default, in the click itself, and refreshes it", async () => {
     const w = loadWorker()
+    for (const fn of w.listeners.clicked) fn({id: 7, windowId: 3})
+    assert.deepEqual(plain(w.panelCalls), PANEL_CALLS, "no wait before sidePanel.open, or the gesture is lost")
+    await settle()
+    assert.deepEqual(plain(w.sent), [{type: "panel-refresh", tabId: 7}])
+    assert.deepEqual(w.popupSet, [""])
+    assert.deepEqual(w.popups, [])
+})
+
+test("Open Auto Flow in: the popup is set on start and as soon as the setting changes", async () => {
+    const w = loadWorker({openIn: "popup"})
+    await settle()
+    assert.deepEqual(w.popupSet, ["ui/options.html?popup"])
+    await w.fire("clicked", {id: 7, windowId: 3}) // clicked before the popup was set
+    assert.deepEqual(plain(w.popups), [{windowId: 3}])
+    assert.deepEqual(w.panelCalls, [])
+    await w.fire("storageChanged", {openIn: {newValue: "panel"}}, "local")
+    await w.fire("storageChanged", {openIn: {newValue: "popup"}}, "local")
+    await w.fire("storageChanged", {openIn: {}}, "local") // removed: the default
+    await w.fire("storageChanged", {openIn: {newValue: "popup"}}, "sync") // not this one
+    assert.deepEqual(w.popupSet.slice(1), ["", "ui/options.html?popup", ""])
+})
+
+test("a pick's end brings the popup back, and leaves the side panel alone", async () => {
+    for (const [openIn, popups] of [["popup", [{windowId: 3}]], [undefined, []]]) {
+        const w = loadWorker({openIn})
+        await w.send({type: "play-started", which: "pick"})
+        await w.send({type: "play-ended"}) // Play or Record
+        await settle()
+        assert.deepEqual(plain(w.popups), [])
+        await w.send({type: "play-ended", which: "pick"})
+        await settle()
+        assert.deepEqual(plain(w.popups), popups)
+        assert.deepEqual(w.panelCalls, [])
+    }
+})
+
+test("a step saved by the picker or the recorder tells the open panels", async () => {
+    const w = loadWorker()
+    await w.send({type: "store", op: "get"})
+    assert.deepEqual(w.sent, [])
+    await w.send({type: "store", op: "set", obj: {flows: {}}})
+    assert.deepEqual(plain(w.sent), [{type: "records-changed"}])
+})
+
+const FIX = {url: "https://a.com", id: "0", index: 1, field: "selector", message: "not found"}
+test("Open flow to fix ends the run, keeps the request and opens the side panel", async () => {
+    const w = loadWorker()
+    await settle()
     w.session["playing:7"] = {which: "all"}
-    const fix = {url: "https://a.com", id: "0", index: 1, field: "selector", message: "not found"}
-    assert.deepEqual(await w.send({type: "fix-step", fix}), {opened: true})
+    const answer = w.send({type: "fix-step", fix: FIX})
+    assert.deepEqual(plain(w.panelCalls), PANEL_CALLS, "in the message itself, for its gesture")
+    assert.deepEqual(await answer, {opened: true})
     assert.deepEqual(plain(w.session), {})
     const {at, ...kept} = w.local.fixStep
-    assert.deepEqual(kept, fix)
+    assert.deepEqual(kept, {...FIX, tabId: 7})
     assert.equal(typeof at, "number")
-    assert.deepEqual(plain(w.popups), [{windowId: 3}])
+    assert.deepEqual(w.popups, [])
 
-    const failing = loadWorker({openPopup: async () => { throw new Error("no window") }})
-    assert.deepEqual(await failing.send({type: "fix-step", fix}), {opened: false})
-    assert.deepEqual(failing.local.fixStep.url, fix.url, "the request waits for the user to open the popup")
+    const noGesture = async () => { throw new Error("needs a user gesture") }
+    const open = loadWorker({openPanel: noGesture, panels: [7]})
+    assert.deepEqual(await open.send({type: "fix-step", fix: FIX}), {opened: true}, "the tab's panel is open already")
+    const failing = loadWorker({openPanel: noGesture, panels: [8]})
+    assert.deepEqual(await failing.send({type: "fix-step", fix: FIX}), {opened: false})
+    assert.deepEqual(failing.local.fixStep.url, FIX.url, "the request waits for the user to click the icon")
+})
+
+test("Open flow to fix opens the popup when Settings says so", async () => {
+    const w = loadWorker({openIn: "popup"})
+    assert.deepEqual(await w.send({type: "fix-step", fix: FIX}), {opened: true})
+    assert.equal(w.local.fixStep.tabId, 7)
+    assert.deepEqual(plain(w.popups), [{windowId: 3}])
+    assert.deepEqual(w.panelCalls, [])
+
+    const failing = loadWorker({openIn: "popup", openPopup: async () => { throw new Error("no window") }})
+    assert.deepEqual(await failing.send({type: "fix-step", fix: FIX}), {opened: false})
 })
 
 test("storage requests from elsewhere or with a bad payload are refused", async () => {

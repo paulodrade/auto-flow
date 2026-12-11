@@ -1,4 +1,4 @@
-// A flow card's header: what the card shows open or closed. Runs in the popup and the URL modal.
+// A flow card's header: what the card shows open or closed. Runs in the side panel and the URL modal.
 import type {MouseEvent, ReactNode} from "react"
 import {ActionIcon, Box, Group, NumberInput, Stack, Switch, Text, TextInput, Tooltip, UnstyledButton} from "@mantine/core"
 import {IconChevronRight, IconLock, IconPlayerPlayFilled, IconPlayerRecordFilled, IconPlus, IconTrash} from "@tabler/icons-react"
@@ -8,6 +8,7 @@ import {plural} from "../../lib/text.ts"
 import {settings} from "../../lib/settings.ts"
 import {sitePattern} from "../../lib/records.ts"
 import {PENDING_AUTORUN_KEY} from "../../lib/keys.ts"
+import {useNarrow} from "../../hooks/useNarrow.ts"
 import type {FlowEditor} from "../../hooks/useFlowEditor.ts"
 import {CARD_ACTION, ICON, MULTILINE_TOOLTIP} from "../../theme.ts"
 
@@ -22,10 +23,10 @@ interface FlowHeaderProps {
     grip: ReactNode
     /** Only a wildcard flow names its own URL (the bar above shows the page's). */
     showUrl: boolean
-    /** Play is offered: popup only, saved steps only. */
+    /** Play is offered: side panel only, saved steps only. */
     canPlay: boolean
     playing: boolean
-    /** Record is offered: it needs the page under the popup. */
+    /** Record is offered: it needs the page under the side panel. */
     canRecord: boolean
     /** Record would be offered but this profile has no key to save values with: a lock takes its place. */
     recordLocked: boolean
@@ -53,7 +54,7 @@ export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, s
     }
     // Turning Auto-run on asks Chrome for access to this flow's site first, straight from the click
     // (a user gesture): denied, the switch stays off. The request left in session storage lets the
-    // service worker finish the job if the popup closes while Chrome asks.
+    // service worker finish the job if the side panel closes while Chrome asks.
     function switchAutorun(on: boolean) {
         if (!on) return setAutorun(false)
         const pattern = sitePattern(url)
@@ -65,12 +66,14 @@ export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, s
             .finally(() => chrome.storage.session.remove(PENDING_AUTORUN_KEY))
     }
     const steps = rows.length
+    const narrow = useNarrow() // the actions go on a line of their own
+    const actions = {gap: narrow ? 8 : "md", wrap: "nowrap", flex: narrow ? "1 1 100%" : undefined, justify: "flex-end"} as const
     const deleteLocked = <LockedButton label="Delete flow" Icon={IconTrash} color="danger" onClick={onDelete}
                                        size={CARD_ACTION.size} iconSize={ICON.lg}/>
-    const stepCount = <Text size="sm" c="dimmed" className="nowrap">{steps} {plural(steps, "step")}</Text>
+    const stepCount = <Text size="sm" c="dimmed" className="nowrap" flex={narrow ? 1 : undefined}>{steps} {plural(steps, "step")}</Text>
     return (
-        <Group className="flow-header" justify="space-between" wrap="nowrap" gap={40} onClick={onHeaderClick}>
-            <Group gap={8} wrap="nowrap" align="center" flex={1} miw={0}>
+        <Group className="flow-header" justify="space-between" wrap={narrow ? "wrap" : "nowrap"} gap={narrow ? 8 : 40} onClick={onHeaderClick}>
+            <Group gap={8} wrap="nowrap" align="center" flex={narrow ? "1 1 100%" : 1} miw={0}>
                     {grip}
                     {locked &&
                         <Tooltip {...MULTILINE_TOOLTIP} label="Locked: encrypted on another profile. Enter that profile's key to edit or run it.">
@@ -91,7 +94,7 @@ export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, s
                     </Tooltip>
                     <Stack gap={2} flex={1} miw={0}>
                         <Group gap={8} wrap="nowrap">
-                            <TextInput size="xs" w={220} value={name} aria-label="Flow name" wrapperProps={{"data-no-toggle": true}}
+                            <TextInput size="xs" w={narrow ? undefined : 220} flex={narrow ? 1 : undefined} value={name} aria-label="Flow name" wrapperProps={{"data-no-toggle": true}}
                                        placeholder="Flow name" spellCheck={false}
                                        onChange={e => {
                                            setName(e.currentTarget.value)
@@ -106,7 +109,7 @@ export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, s
                     </Stack>
             </Group>
             {!open
-                ? <Group gap="md" wrap="nowrap">
+                ? <Group {...actions}>
                     {stepCount}
                     {canPlay &&
                         <Tooltip label={playing ? "Playing…" : "Play this flow"}>
@@ -123,12 +126,12 @@ export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, s
                             </ActionIcon>
                         </Tooltip>}
                 </Group>
-                : <Group gap="md" wrap="nowrap">
+                : <Group {...actions}>
                 {stepCount}
                 {origin &&
                     <Group gap={8} wrap="nowrap" title="How many times in a row the flow may run in one tab before it stops (e.g. a page that keeps reloading after the flow submits it)">
                         <Text component="label" size="sm" c="dimmed" className="nowrap">Max attempts</Text>
-                        <NumberInput w={70} min={1} step={1} value={attempts} aria-label="Max attempts" wrapperProps={{"data-no-toggle": true}}
+                        <NumberInput w={narrow ? 56 : 70} min={1} step={1} value={attempts} aria-label="Max attempts" wrapperProps={{"data-no-toggle": true}}
                                      hideControls
                                      onChange={value => {
                                          setAttempts(value)

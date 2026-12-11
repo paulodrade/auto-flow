@@ -1,6 +1,6 @@
-// The flows screen of one URL: the bar, one FlowCard per flow, and Save all. The popup shows it for
+// The flows screen of one URL: the bar, one FlowCard per flow, and Save all. The side panel shows it for
 // the page under it (tabUrl set: wildcard flows that also run there are listed too, and Play / Target /
-// Record work on that tab); the records page shows it in the URL's expanded row and the popup in a modal (tabUrl null: those are hidden).
+// Record work on that tab); the records page shows it in the URL's expanded row and the side panel in a modal (tabUrl null: those are hidden).
 import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 import type {ReactNode} from "react"
 import {Button, Group, Paper, Stack, Text} from "@mantine/core"
@@ -12,7 +12,7 @@ import EmptyState from "../EmptyState.tsx"
 import Notice from "../Notice.tsx"
 import {useConfirm} from "../ConfirmDialog.tsx"
 import {store, urlMatches, listFlows, deleteFlow, deleteUrl, reorderFlows, applyEditor, moveUrl, originOf, updateRecords, writesDone} from "../../lib/records.ts"
-import {playOnTab} from "../../lib/tab.ts"
+import {closePopup, playOnTab} from "../../lib/tab.ts"
 import {isLockedFlow, openRecords, openRunSteps, readKeyring, useVault} from "../../lib/vault.ts"
 import {plural} from "../../lib/text.ts"
 import {readOpenFlows, updateOpenFlows} from "../../lib/openFlows.ts"
@@ -29,14 +29,14 @@ import {ICON, SPACE} from "../../theme.ts"
 // for access to the site.
 const newDraft = (url: PageKey, n: number): Flow => ({url, id: crypto.randomUUID(), name: `Flow ${n}`, steps: [], disabled: true, created: Date.now()})
 const keyOf = (f: {url: PageKey, id: FlowId}) => `${f.url}\n${f.id}`
+/** What a card edits of its flow. */
+const contentOf = (f: Flow) => JSON.stringify([f.name, !!f.disabled, f.steps])
 const NO_KEYS = new Set<string>()
 
 interface UrlFlowsProps {
     url: PageKey
     tabUrl?: string | null
-    /** The card to show open, however it was left. */
-    openFlow?: {url: PageKey, id: FlowId} | null
-    /** A step that failed in a run, marked in its card on the first read only (cards remount on later ones). */
+    /** A step that failed in a run: its card opens with the step marked, until it remounts for another reason. */
     fix?: FixRequest | null
     /** What ends the bar (the modal's close button). */
     extra?: ReactNode
@@ -53,19 +53,17 @@ interface UrlFlowsProps {
     onMoved?: (from: PageKey, to: PageKey, records: Records) => void
     /** The empty state's line under its title, instead of the hint to add a flow. */
     emptyText?: ReactNode
-    /** Shown after the cards, in their scroll box (the popup's other pages of the site). */
+    /** Shown after the cards, in their scroll box (the side panel's other pages of the site). */
     below?: ReactNode
 }
 
-export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = null, extra = null, playing = null, onStop, initialData, onWrite, onMoved, emptyText, below}: UrlFlowsProps) {
+export default function UrlFlows({url, tabUrl = null, fix = null, extra = null, playing = null, onStop, initialData, onWrite, onMoved, emptyText, below}: UrlFlowsProps) {
     // New flows not read back from storage yet. A page with no flows shows the empty state,
     // never a placeholder flow, so deleting the last one really leaves none. A read drops them.
     const [drafts, setDrafts] = useState<Flow[]>([])
     // A failed read draws no editor at all, so nothing can be saved over the real records.
     // loadCount: the cards' keys, so they remount after every read.
     const {records, setRecords, load, loads: loadCount, remove} = useRecords(() => setDrafts([]), initialData)
-    // Read again by the caller (a flow moved here in the popup's modal of another page).
-    useEffect(() => { if (initialData) setRecords({data: initialData}) }, [initialData])
     const writeRef = useRef(onWrite)
     writeRef.current = onWrite
     const wrote = () => writeRef.current?.()
@@ -94,6 +92,37 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
     const [unsaved, setUnsaved] = useState<Record<string, boolean>>({})
     const [saveAll, setSaveAll] = useState(0)
 
+    // The records read again by the caller: a flow changed elsewhere (Record or Target, another page
+    // of the extension) has its card remounted, so it shows and later saves the new steps; a card
+    // with unsaved edits stays as it is, unless it is the one Record or Target wrote. seen: each
+    // card's flow as last read or saved here. remounts: part of each card's key.
+    const seen = useRef(new Map<string, string>())
+    const [remounts, setRemounts] = useState<Record<string, number>>({})
+    const tool = useRef<{card: string, resume: () => void} | null>(null)
+    const latest = useRef({unsaved, playing})
+    latest.current = {unsaved, playing}
+    useEffect(() => {
+        if (!initialData) return
+        setRecords({data: initialData})
+        const changed: string[] = []
+        for (const flow of listFlows(initialData)) {
+            const {card} = placeOf(flow)
+            const before = seen.current.get(card), now = contentOf(flow)
+            seen.current.set(card, now)
+            if (before !== undefined && before !== now && (!latest.current.unsaved[card] || tool.current?.card === card)) changed.push(card)
+        }
+        // The tool wrote the flow (remounted), or ended without writing anything (its card goes on).
+        if (tool.current && changed.includes(tool.current.card)) tool.current = null
+        else if (tool.current && !latest.current.playing) {
+            tool.current.resume()
+            tool.current = null
+        }
+        if (changed.length) setRemounts(r => ({...r, ...Object.fromEntries(changed.map(card => [card, (r[card] ?? 0) + 1]))}))
+    }, [initialData])
+    const onTool = useCallback(({card}: FlowPlace, resume: () => void) => { tool.current = {card, resume} }, [])
+    // Where the fix shows: the mount of its card it came in.
+    const fixMount = useRef<{at: number, mount: string} | null>(null)
+
     const data = records?.data
     const flows = useMemo(() => data ? listFlows(data) : [], [data])
     // The flows that run on the page, oldest first: its own and the wildcard ones.
@@ -119,7 +148,9 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
         setRecords(r => ({...r, data: {...r!.data, ...deleteFlow(r!.data!, flow.url, flow.id)}}))
         wrote()
     }, [])
-    const onSaved = useCallback((written: Records) => {
+    const onSaved = useCallback((written: Records, place?: FlowPlace) => {
+        const flow = place && listFlows(written).find(f => f.url === place.url && f.id === place.id)
+        if (flow) seen.current.set(place.card, contentOf(flow))
         setRecords({data: written})
         wrote()
     }, [])
@@ -204,7 +235,7 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                 ? "No flow to play: the locked flows run once you enter their key."
                 : "No flow with Auto-run on and saved steps to play on this page.")
             if (await playOnTab(steps, "all") === "busy") return setError("Auto Flow is already recording or playing on this page.")
-            window.close()
+            closePopup()
         } catch (err) {
             setError("Can't play on this page: " + (err as Error).message)
         }
@@ -216,7 +247,9 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
             {playing &&
                 <Notice className="playing-notice" color="blue" actionColor="red"
                         actionLabel="Stop" actionIcon={IconPlayerStopFilled} onAction={onStop!}>
-                    A flow is playing on this page. Stop it to edit, here or from the bar on the page.
+                    {playing === "record" ? "Recording on this page: click and type there. Stop here or from the bar on the page."
+                        : playing === "pick" ? "Click the element on the page to pick it."
+                        : "A flow is playing on this page. Stop it to edit, here or from the bar on the page."}
                 </Notice>}
             {/* display: contents, so the bar, the cards and the footer stay the column's own items. */}
             <fieldset className="lock" disabled={!!playing}>
@@ -231,25 +264,31 @@ export default function UrlFlows({url, tabUrl = null, openFlow = null, fix = nul
                 {data && !shown.length &&
                     <EmptyState title="No flows for this page">{emptyText ?? <>Click <strong>Add flow</strong> to create one.</>}</EmptyState>}
                 {/* The flows run one after another, top to bottom: an arrow between each two. */}
-                {data && shown.map((flow, i) => [
+                {data && shown.map((flow, i) => {
+                    const {card} = placeOf(flow)
+                    const mount = `${loadCount}:${card}:${remounts[card] ?? 0}`
+                    let flowFix = fix?.url === flow.url && fix.id === flow.id ? fix : null
+                    if (flowFix && fixMount.current?.at !== flowFix.at) fixMount.current = {at: flowFix.at, mount}
+                    const key = mount + (flowFix ? `:${flowFix.at}` : "")
+                    if (fixMount.current?.mount !== mount) flowFix = null
+                    return [
                     drag.placeholder(i),
                     i > 0 && <div key={`arrow:${keyOf(flow)}`} className="flow-arrow" {...drag.arrowProps}><IconArrowDown size={ICON.xl}/></div>,
-                    <Group key={`${loadCount}:${placeOf(flow).card}`} {...drag.itemProps(i, keyOf(flow))} gap={8} align="flex-start" wrap="nowrap"
+                    <Group key={key} {...drag.itemProps(i, keyOf(flow))} gap={8} align="flex-start" wrap="nowrap"
                            className={"flow-row" + (drag.dragging === keyOf(flow) ? " dragging" : "")}>
                         <Paper withBorder radius="md" p={SPACE.cardP} bg="white" flex={1} miw={0}>
                             <FlowCard flow={flow} place={placeOf(flow)} siteAttempts={data.maxAttempts?.[originOf(flow.url) ?? ""]} tabUrl={tabUrl}
                                       isNew={drafts.includes(flow)} showUrl={flow.url !== address}
                                       playing={playing === keyOf(flow)} locked={isLockedFlow(flow, held)} needsKey={needsKey}
                                       autoSave={autoSave} unsaved={added.includes(flow)} saveAllTick={saveAll}
-                                      fix={loadCount === 1 && fix?.url === flow.url && fix.id === flow.id ? fix : null}
-                                      onSaved={onSaved} onDirtyChange={onDirtyChange} onOpenChange={onOpenChange} onDeleted={removeFlow}
+                                      fix={flowFix}
+                                      onSaved={onSaved} onDirtyChange={onDirtyChange} onOpenChange={onOpenChange} onTool={onTool} onDeleted={removeFlow}
                                       gripProps={canDrag ? drag.gripProps : null}
-                                      initiallyOpen={openCards.current[placeOf(flow).card] ??
-                                          (drafts.includes(flow) || (openFlow?.url === flow.url && openFlow.id === flow.id) ||
-                                              !!savedOpen[keyOf(flow)])}/>
+                                      initiallyOpen={!!flowFix || (openCards.current[card] ?? (drafts.includes(flow) || !!savedOpen[keyOf(flow)]))}/>
                         </Paper>
                     </Group>,
-                ])}
+                    ]
+                })}
                 {drag.placeholder(shown.length)}
                 {below}
             </Stack>

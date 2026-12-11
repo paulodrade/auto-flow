@@ -7,6 +7,12 @@ export default function HelpPage({onBack}: {onBack: () => void}) {
     return (
         <Stack gap="md">
             <PageTitle title="Help" onBack={onBack}/>
+            <Section title="Side panel or popup">
+                <Text size="sm">
+                    The toolbar icon opens Auto Flow in Chrome's side panel, for the tab it was clicked in. Settings can make it
+                    open in a popup instead. When the side panel says it has no access to the page, click the icon again.
+                </Text>
+            </Section>
             <Section title="Flows">
                 <Text size="sm">
                     A flow is a list of steps saved for a page: click an element, or fill a field with a value. Each step
@@ -30,12 +36,12 @@ export default function HelpPage({onBack}: {onBack: () => void}) {
                 <List size="sm">
                     <List.Item>A flow belongs to one page: its address without the query (<code>?…</code>) or hash (<code>#…</code>).
                         Trailing slashes are ignored.</List.Item>
-                    <List.Item>A flow made in the popup is saved for the open page and runs only on that exact page, until you
+                    <List.Item>A flow made from the toolbar icon is saved for the open page and runs only on that exact page, until you
                         change the address at the top: that moves every flow saved under it.</List.Item>
                     <List.Item>A <code>*</code> in the address is a wildcard. In the path it matches any text, slashes included, so
                         <code>https://example.com/app/*</code> covers every page under <code>/app/</code>. In the site it stays inside the
                         name: <code>https://*.example.com/*</code> covers every page of example.com itself and of its subdomains, and no
-                        other site. <code>*://</code> is http and https. Those flows also show in the popup of every page they match.</List.Item>
+                        other site. <code>*://</code> is http and https. Those flows also show on every page they match.</List.Item>
                     <List.Item>Access is asked for a flow's whole site. For a wildcard address that is its site
                         (<code>https://*.example.com/…</code> covers the subdomains, <code>*://</code> both http and https);
                         <code>https://pr-*.example.com/…</code> asks for all of <code>*.example.com</code>, but still runs only on the pages it
@@ -50,7 +56,7 @@ export default function HelpPage({onBack}: {onBack: () => void}) {
                 </Text>
                 <Text size="sm">
                     Auto-run starts off. Turning it on asks Chrome to let Auto Flow access that site; without it, the flow only
-                    runs with the popup's Play. A notice also offers to allow the sites of your other flows, which doesn't
+                    runs with Play. A notice also offers to allow the sites of your other flows, which doesn't
                     turn their Auto-run on. Auto Flow has no access to any other site: Play, Record and Target work on the
                     open tab when you click the icon. Turning Auto-run off keeps a site's access; it is given back when the
                     site has no flow left.
@@ -69,7 +75,7 @@ export default function HelpPage({onBack}: {onBack: () => void}) {
             </Section>
             <Section title="Pause all">
                 <Text size="sm">
-                    "Pause all auto-runs" in the popup's ⋮ menu or the extension page's top bar stops every flow from running on page load, on every site, in this
+                    "Pause all auto-runs" in Auto Flow's ⋮ menu or the extension page's top bar stops every flow from running on page load, on every site, in this
                     Chrome profile. Play still works. Resume from the same place or the yellow notice.
                 </Text>
             </Section>

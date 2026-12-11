@@ -54,7 +54,7 @@ export default function RecordsPage() {
     const [notice, setNotice] = useState<string | null>(null) // the last import's result line
     const [site, setSite] = useState<string | null>(null) // All records shows only this origin's URLs
 
-    // A menu item picked here or in the popup: open that dialog or page.
+    // A menu item picked here or in the side panel: open that dialog or page.
     const act = useCallback((action: RecordsAction) => {
         if (typeof action === "object") {
             setSite(action.site)
@@ -72,7 +72,7 @@ export default function RecordsPage() {
         window.addEventListener("hashchange", show)
         return () => window.removeEventListener("hashchange", show)
     }, [load])
-    // Left by the popup's menu, on load or when this tab was already open. Taken once.
+    // Left by the side panel's menu, on load or when this tab was already open. Taken once.
     useEffect(() => {
         const take = async () => {
             const {[RECORDS_ACTION_KEY]: action} = await chrome.storage.session.get<SessionStorage>(RECORDS_ACTION_KEY).catch((): SessionStorage => ({}))
@@ -142,7 +142,7 @@ export default function RecordsPage() {
                             Couldn't read the saved records. Reload the page to try again. ({records.error})
                         </StatusLine>}
                     {records?.data && !allUrls.length &&
-                        <EmptyState title="No records yet">Open the popup on a page and add steps to build its flow.</EmptyState>}
+                        <EmptyState title="No records yet">Click the Auto Flow icon on a page and add steps to build its flow.</EmptyState>}
                     {records?.data && allUrls.length > 0 && !urls.length &&
                         <EmptyState title="No records on this site">Remove the site filter to see every record.</EmptyState>}
                     {urls.map(url =>

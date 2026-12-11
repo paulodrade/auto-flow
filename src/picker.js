@@ -1,9 +1,12 @@
-// Injected on demand from the popup (after store.js, records-data.js, overlay.js and selector.js):
+// Injected on demand from the side panel (after store.js, records-data.js, overlay.js and selector.js):
 // highlights the element under the mouse and, on click, saves a CSS selector for it as a step of
 // the flow in __autoFlowPickTarget.flow. Esc cancels.
 (() => {
     if (window.__autoFlowPicking) return
     window.__autoFlowPicking = true
+    // The panel shows this tab locked, and its Stop cancels, until flash() says it is over.
+    globalThis.autoFlowStop = cancel
+    chrome.runtime.sendMessage({type: "play-started", which: "pick"}).catch(() => {})
 
     const target = window.__autoFlowPickTarget
     const {COLORS} = globalThis.autoFlowOverlay
@@ -50,13 +53,17 @@
     function onKey(e) {
         if (e.key !== "Escape") return
         block(e)
+        cancel()
+    }
+
+    function cancel() {
         stop()
         flash("Auto Flow: picking cancelled")
     }
 
     async function save(selector) {
         const step = {action: target.action, selector, value: target.value, delay: target.delay}
-        // The popup saved the flow just before picking and sent the row's position in it
+        // The panel saved the flow just before picking and sent the row's position in it
         // (-1 for a new row) and its old selector, which double-checks it in case the list
         // changed since. The service worker applies it (editSteps in records-data.js).
         try {
@@ -67,13 +74,13 @@
         }
     }
 
-    // Every way out of picking ends here: show the outcome and bring the popup back,
-    // since Chrome closed it the moment the page was clicked.
+    // Every way out of picking ends here: show the outcome, and unlock the panel or bring the popup
+    // back (Chrome closed it the moment the page was clicked).
     function flash(text) {
         toast.textContent = text
         document.documentElement.append(toast)
         setTimeout(() => toast.remove(), 3000)
-        chrome.runtime.sendMessage({type: "reopen-popup"})
+        chrome.runtime.sendMessage({type: "play-ended", which: "pick"}).catch(() => {})
     }
 
     const pressEvents = ["pointerdown", "mousedown", "pointerup", "mouseup"]
@@ -84,6 +91,7 @@
         pressEvents.forEach(t => window.removeEventListener(t, block, true))
         box.remove()
         window.__autoFlowPicking = false
+        globalThis.autoFlowStop = null
     }
 
     window.addEventListener("mousemove", onMove, true)

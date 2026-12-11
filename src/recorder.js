@@ -1,4 +1,4 @@
-// Injected on demand from the popup (after store.js, records-data.js, overlay.js and selector.js):
+// Injected on demand from the side panel (after store.js, records-data.js, overlay.js and selector.js):
 // records what the user does on the page as steps of the flow in window.__autoFlowRecordTarget.flow.
 // Clicks become "click" steps; a field becomes a "fill" step when it gets focus, with the value
 // it has, updated as it changes. The page reacts normally. Each step is saved as soon as it happens, so a click
@@ -14,7 +14,7 @@
     // Each step's delay is the time since the previous step, as the user took it (they may
     // have waited for something to load), rounded to 100 ms and at least 100 ms. The first
     // step has no previous one to measure from, so it gets the default delay from Settings
-    // (firstDelay, sent by the popup).
+    // (firstDelay, sent by the panel).
     const MIN_DELAY = 100
     const firstDelay = window.__autoFlowRecordTarget.firstDelay ?? MIN_DELAY
     let lastAt = null
@@ -39,9 +39,12 @@
     }
 
     const bar = openBar("", () => stop())
+    // The panel shows this tab locked, and its Stop stops too, until the recording ends.
+    globalThis.autoFlowStop = () => stop()
+    chrome.runtime.sendMessage({type: "play-started", which: "record"}).catch(() => {})
     const show = () => bar.set(`● Auto Flow recording: ${count} ${plural(count, "step")} (Esc stops)`)
     show()
-    // A recording replaces the flow's steps. The popup leaves that to the recorder, so the steps
+    // A recording replaces the flow's steps. The panel leaves that to the recorder, so the steps
     // are only cleared once it is running (a failed injection loses nothing), and first in line,
     // before any recorded step is saved.
     if (clear) saving = store.editSteps(flow, {clear: true})
@@ -144,6 +147,8 @@
         if (failed) bar.done(failed)
         else bar.close()
         window.__autoFlowRecording = false
+        globalThis.autoFlowStop = null
+        chrome.runtime.sendMessage({type: "play-ended"}).catch(() => {})
     }
 
     window.addEventListener("click", onClick, true)

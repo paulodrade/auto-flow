@@ -1,6 +1,6 @@
 // One flow (a page can have several) as an accordion card: header, steps, footer. The URL screen
-// (UrlFlows) renders one per flow, in the popup and in the records page's modal. Without tabUrl (the
-// modal) Target, Record and Play are hidden, since they work on the tab under the popup.
+// (UrlFlows) renders one per flow, in the side panel and in the records page's modal. Without tabUrl (the
+// modal) Target, Record and Play are hidden, since they work on the tab under the side panel.
 // Memoized: the list re-renders on every save and drag-over, and a card only needs to when its own
 // props change (see sameProps).
 import {memo, useEffect, useId, useRef, useState} from "react"
@@ -14,7 +14,7 @@ import EmptyState from "../EmptyState.tsx"
 import {useConfirm} from "../ConfirmDialog.tsx"
 import {deleteFlow, deleteRecords, normalize, writesDone} from "../../lib/records.ts"
 import {settings} from "../../lib/settings.ts"
-import {playOnTab, startOnPage} from "../../lib/tab.ts"
+import {closePopup, playOnTab, startOnPage} from "../../lib/tab.ts"
 import {isComplete, missingFields, readRow, toRow} from "../../lib/steps.ts"
 import type {StepRow as Row} from "../../lib/steps.ts"
 import {plural} from "../../lib/text.ts"
@@ -31,6 +31,8 @@ interface FlowCardProps extends Omit<FlowEditorOptions, "reveal" | "onDirtyChang
     onOpenChange?: (place: FlowPlace, open: boolean) => void
     /** Tells the list what is unsaved. */
     onDirtyChange?: (card: string, dirty: boolean) => void
+    /** Record or Target started writing this flow's steps; resume: to call if it ends without a change. */
+    onTool?: (place: FlowPlace, resume: () => void) => void
     /** Just added with Add flow: brought into view. */
     isNew: boolean
     showUrl: boolean
@@ -45,7 +47,7 @@ interface FlowCardProps extends Omit<FlowEditorOptions, "reveal" | "onDirtyChang
     onDeleted: (flow: {url: PageKey, id: FlowId}) => void
 }
 
-function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, isNew, showUrl, gripProps = null, playing = false, locked = false, onDeleted, ...rest}: FlowCardProps) {
+function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, onTool, isNew, showUrl, gripProps = null, playing = false, locked = false, onDeleted, ...rest}: FlowCardProps) {
     const options = {...rest, onDirtyChange: (dirty: boolean) => onDirtyChange?.(rest.place.card, dirty)}
     const {flow, place, tabUrl, fix} = options
     const {url} = flow
@@ -70,15 +72,18 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, isNew, showUrl, g
     }, [])
     const steps = rows.length
 
-    // The popup closes as soon as the user clicks the page, so the picker saves the step itself,
-    // into this flow at the row's position. This flow's unsaved edits are saved first so they survive.
+    // The picker saves the step itself, into this flow at the row's position (the popup
+    // closes, as it would at the click on the page). This flow's unsaved edits are saved first so they survive.
     async function pick(row: Row) {
         const index = rows.filter(isComplete).indexOf(row) // -1 for a new or unfinished row: appended
         try {
-            if (!await save("Saved before picking")) return
-            await startOnPage("pick", place, {flow: flowTarget(), index, ...readRow(row)})
-            window.close()
+            editor.hold(true)
+            if (!await save("Saved before picking")) return editor.hold(false)
+            await startOnPage("pick", {flow: flowTarget(), index, ...readRow(row)})
+            onTool?.(place, () => editor.hold(false))
+            closePopup()
         } catch (err) {
+            editor.hold(false)
             error("Can't pick on this page: " + (err as Error).message)
         }
     }
@@ -96,11 +101,13 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, isNew, showUrl, g
     // runs, so when it can't be injected the flow keeps them. Other unsaved edits are saved first.
     async function record() {
         try {
-            if (!await save("Saved before recording")) return
-            await startOnPage("record", place, {flow: flowTarget(), firstDelay: settings.defaultDelay, clear: true})
-            setRows([])
-            window.close()
+            editor.hold(true)
+            if (!await save("Saved before recording")) return editor.hold(false)
+            await startOnPage("record", {flow: flowTarget(), firstDelay: settings.defaultDelay, clear: true})
+            onTool?.(place, () => editor.hold(false))
+            closePopup()
         } catch (err) {
+            editor.hold(false)
             error("Can't record on this page: " + (err as Error).message)
         }
     }
@@ -120,14 +127,13 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, isNew, showUrl, g
         setTimeout(() => lastRow()?.querySelector<HTMLElement>('[data-field="selector"]')?.focus())
     }
     const lastRow = () => [...root.current!.querySelectorAll("[data-step-row]")].at(-1)
-    // Starts the saved flow on the tab and closes the popup, leaving only the page: its bar shows the
-    // progress and has Stop. Only offered when there is nothing unsaved (with auto save, a waiting save
-    // runs first), so what runs is what is saved. A failure opens the card so its message shows.
+    // Starts the saved flow on the tab: the bar on the page shows the progress and has Stop. Only offered
+    // when there is nothing unsaved (with auto save, a waiting save runs first), so what runs is what is saved. A failure opens the card so its message shows.
     async function play() {
         flush()
-        await writesDone() // the popup closes below; and a new address may be on its way
+        await writesDone() // a new address may be on its way
         const {url, id} = place
-        // source: where each step is saved, so a failed step can bring the popup back to it.
+        // source: where each step is saved, so a failed step can be opened to fix.
         const runSteps = rows.filter(isComplete).map((row, index) => ({...readRow(row), source: {url, id, index}}))
         const failed = (text: string) => {
             setOpen(true)
@@ -135,7 +141,7 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, isNew, showUrl, g
         }
         try {
             if (await playOnTab(runSteps, `${url}\n${id}`) === "busy") return failed("Auto Flow is already recording or playing on this page.")
-            window.close()
+            closePopup()
         } catch (err) {
             failed("Can't play on this page: " + (err as Error).message)
         }

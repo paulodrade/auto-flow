@@ -9,12 +9,15 @@ type StoreRequest =
 /** Content script -> service worker (chrome.runtime.sendMessage). */
 type ToWorker =
     | ({ type: "store" } & StoreRequest)
-    | { type: "reopen-popup" }                                             // picker.js
-    | { type: "play-started"; which: PlayWhich }                           // script.js
-    | { type: "play-ended" }                                               // script.js
-    | { type: "fix-step"; fix: Omit<FixRequest, "at"> }                    // answers {opened: boolean}
+    | { type: "play-started"; which: PlayWhich }                           // script.js, recorder.js, picker.js
+    | { type: "play-ended"; which?: "pick" }                                               // the same
+    | { type: "fix-step"; fix: Omit<FixRequest, "at" | "tabId"> }                    // answers {opened: boolean}
     | { type: "autorun" }                                                  // autorun.js; answers AutorunReply
     | { type: "autorun-changed" }                                          // extension pages, after a write
+
+/** Service worker -> the open side panels. records-changed: read the records again. panel-refresh:
+ * look at the tab again (its icon was clicked, or a step waits to be fixed); the tab's panel answers true. */
+type ToPanel = { type: "records-changed" } | { type: "panel-refresh"; tabId: number }
 
 /** The page's auto-run: decrypted steps of its enabled, unlocked flows (empty while paused). */
 type AutorunReply = { steps: RunStep[]; maxAttempts?: number; settings?: Partial<Settings> }

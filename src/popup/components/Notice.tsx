@@ -24,8 +24,8 @@ interface NoticeProps {
 export default function Notice({color, className, children, actionLabel, actionIcon: Icon, onAction, actionColor = color, disabled = false}: NoticeProps) {
     return (
         <Alert className={className} color={color} radius={0} p="xs" px={SPACE.pagePx}>
-            <Group justify="space-between" wrap="nowrap" gap="md">
-                <Text size="sm">{children}</Text>
+            <Group justify="space-between" gap="xs">
+                <Text size="sm" flex="1 1 200px">{children}</Text>
                 <Button size="xs" color={actionColor} disabled={disabled} leftSection={<Icon size={ICON.sm}/>} onClick={onAction}>
                     {actionLabel}
                 </Button>

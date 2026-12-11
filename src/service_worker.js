@@ -6,7 +6,7 @@ importScripts("store.js", "records-data.js", "match.js", "vault.js")
 
 // chrome.storage.local holds the vault key (vault.js): only the extension's pages and this worker
 // may read it, not content scripts. Set on every start; content scripts get what they need from
-// here (the "autorun" message) or from the popup's Play.
+// here (the "autorun" message) or from the side panel's Play.
 chrome.storage.local.setAccessLevel?.({accessLevel: "TRUSTED_CONTEXTS"})
     .catch((/** @type {Error} */ err) => console.warn("Could not restrict local storage", err))
 
@@ -48,12 +48,18 @@ async function editStoredSteps(target, edit) {
     return {count}
 }
 
+// An open side panel reads the records again: the local app's file has no change event.
+function recordsChanged() {
+    chrome.runtime.sendMessage({type: "records-changed"}).catch(() => {}) // nothing open
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type !== "store") return
     const problem = storeProblem(message, sender)
     if (problem) return sendResponse({error: "Storage request refused: " + problem})
     const done = message.op === "get" ? store.get(message.keys)
         : serial(message.op === "set" ? () => store.set(message.obj) : () => editStoredSteps(message.target, message.edit))
+    if (message.op !== "get") done.then(recordsChanged, () => {})
     done.then(data => sendResponse({data}), err => sendResponse({error: String(err?.message || err)}))
     return true // the answer is sent asynchronously
 })
@@ -86,7 +92,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 // static content script and no access to all sites): one registration, "autorun", whose matches
 // are the sites with an enabled flow that have their host permission. Same files and order as the
 // static content script had. A site with no saved flow left gives its permission back; turning
-// Auto-run off doesn't, since the flow can still be played from outside the popup.
+// Auto-run off doesn't, since the flow can still be played from outside the panel.
 const AUTORUN_ID = "autorun"
 const AUTORUN_JS = ["src/match.js", "src/records-data.js", "src/store.js", "src/overlay.js", "src/selector.js", "src/script.js", "src/autorun.js"]
 
@@ -128,7 +134,7 @@ function syncAutorun(fresh = false) {
     return syncing
 }
 // A flow's Auto-run switch asked for its site (PENDING_AUTORUN_KEY in the UI's lib/keys.ts) and the
-// popup closed while Chrome asked: once the access is granted, the flow's Auto-run is turned on here.
+// side panel closed while Chrome asked: once the access is granted, the flow's Auto-run is turned on here.
 // A request older than a few minutes, or for a flow that isn't saved, is dropped.
 /** @param {chrome.permissions.Permissions} added */
 async function finishPendingAutorun(added) {
@@ -141,6 +147,7 @@ async function finishPendingAutorun(added) {
         if (!flow?.disabled) return
         const {disabled, ...on} = flow
         await store.set(withFlow(data, pending.url, pending.id, on))
+        recordsChanged()
     })
 }
 chrome.runtime.onStartup.addListener(() => syncAutorun())
@@ -198,13 +205,54 @@ chrome.runtime.onInstalled.addListener(details => {
 chrome.contextMenus.onClicked.addListener(info => {
     if (info.menuItemId === "open-records") chrome.runtime.openOptionsPage()
 })
-chrome.runtime.onMessage.addListener((message, sender) => {
-    if (message?.type !== "reopen-popup") return
-    chrome.action.openPopup({windowId: /** @type {chrome.tabs.Tab} */ (sender.tab).windowId})
-        .catch(err => console.warn("Could not reopen the popup", err))
+
+// What the toolbar icon opens: the side panel, or the popup when Settings says so ("openIn"). While a
+// popup is set Chrome opens it itself and onClicked doesn't fire. Set again on every start, since
+// Chrome forgets it; openIn stays undefined until it was read.
+/** @type {"panel" | "popup" | undefined} */
+let openIn
+/** @param {unknown} stored */
+function applyOpenIn(stored) {
+    openIn = stored === "popup" ? "popup" : "panel"
+    chrome.action.setPopup({popup: openIn === "popup" ? "ui/options.html?popup" : ""})
+        .catch((/** @type {Error} */ err) => console.warn("Could not set the popup", err))
+}
+const openInRead = chrome.storage.local.get("openIn").then(r => { if (!openIn) applyOpenIn(r.openIn) })
+chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && changes.openIn) applyOpenIn(changes.openIn.newValue)
 })
-// A manual run (Play in the popup) in a tab: {which: "all" | "<url>\n<flowId>"} under
-// "playing:<tabId>" in session storage, which the popup reads (and follows) to show that tab locked.
+
+// The side panel, one per tab: it opens only in the tab whose icon was clicked, and works on that tab
+// (its id is in the panel's URL). The click also gives access to the tab's page (activeTab) until
+// it goes to another site; another click gives it again. Both calls start in the same tick as the
+// click (or the page's message): sidePanel.open needs the user gesture, which an await would lose.
+/** @param {number} tabId @returns {Promise<boolean>} whether it opened */
+function openPanel(tabId) {
+    chrome.sidePanel.setOptions({tabId, path: `ui/options.html?panel&tab=${tabId}`, enabled: true})
+        .catch((/** @type {Error} */ err) => console.warn("Could not set the side panel", err))
+    return chrome.sidePanel.open({tabId}).then(() => true, (/** @type {Error} */ err) => {
+        console.warn("Could not open the side panel", err)
+        return false
+    })
+}
+/** @param {number} windowId @returns {Promise<boolean>} whether it opened */
+function openPopup(windowId) {
+    return chrome.action.openPopup({windowId}).then(() => true, (/** @type {Error} */ err) => {
+        console.warn("Could not open the popup", err)
+        return false
+    })
+}
+// Tells the tab's panel to look at the tab again. Resolves to whether there is one open.
+const refreshPanel = (/** @type {number} */ tabId) =>
+    chrome.runtime.sendMessage({type: "panel-refresh", tabId}).then(answer => answer === true, () => false)
+chrome.action.onClicked.addListener(tab => {
+    if (tab.id == null) return
+    const {id} = tab
+    if (openIn === "popup") return openPopup(tab.windowId)
+    openPanel(id).then(() => refreshPanel(id))
+})
+// A manual run (Play), a recording or a pick in a tab: {which: "all" | "<url>\n<flowId>" | "record" | "pick"} under
+// "playing:<tabId>" in session storage, which the panel reads (and follows) to show that tab locked.
 // The runner reports its start and end (content scripts can't touch session storage); a closed
 // tab, a reload or a navigation ends the run without a word, so those clear it here.
 const playingKey = (/** @type {number} */ tabId) => `playing:${tabId}`
@@ -212,7 +260,10 @@ chrome.runtime.onMessage.addListener((message, sender) => {
     const tabId = sender.tab?.id
     if (tabId == null) return
     if (message?.type === "play-started") chrome.storage.session.set({[playingKey(tabId)]: {which: message.which}})
-    if (message?.type === "play-ended") chrome.storage.session.remove(playingKey(tabId))
+    if (message?.type === "play-ended") chrome.storage.session.remove(playingKey(tabId)).then(() => openInRead).then(() => {
+        // The click that picked the element closed the popup.
+        if (message.which === "pick" && openIn === "popup") openPopup(/** @type {chrome.tabs.Tab} */ (sender.tab).windowId)
+    })
 })
 chrome.tabs.onRemoved.addListener(tabId => chrome.storage.session.remove(playingKey(tabId)))
 // A load status also comes with same-page (SPA) navigations, where the run goes on: only clear
@@ -221,23 +272,26 @@ chrome.tabs.onUpdated.addListener(async (tabId, info) => {
     if (!info.status) return
     const key = playingKey(tabId)
     if (!(await chrome.storage.session.get(key))[key]) return
-    const playing = await chrome.scripting.executeScript({target: {tabId}, func: () => !!window.__autoFlowPlaying})
+    const playing = await chrome.scripting.executeScript({target: {tabId}, func: () => !!(window.__autoFlowPlaying || window.__autoFlowRecording || window.__autoFlowPicking)})
         .then(([r]) => r?.result, () => false)
     if (!playing) chrome.storage.session.remove(key)
 })
-// "Open flow to fix" on a failed step: keep the fix request for the popup (it reads and clears it
-// when it opens) and open the popup. Answers {opened}; when it can't open, the page's bar asks the
+// "Open flow to fix" on a failed step: keep the fix request for the tab's panel or the popup (it reads
+// and clears it) and open that. Answers {opened}; when it can't open, the page's bar asks the
 // user to click the icon and the request waits for that.
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type !== "fix-step") return
-    // The run is over once the fix opens (the runner's own "play-ended" comes after the popup
-    // has opened), so the popup must not find it locked.
+    // The run is over once the fix opens (the runner's own "play-ended" comes after the panel
+    // has opened), so the panel must not find it locked.
     const tab = /** @type {chrome.tabs.Tab} */ (sender.tab) // fix-step comes from a page's runner
-    chrome.storage.session.remove(playingKey(/** @type {number} */ (tab.id)))
-        .then(() => chrome.storage.local.set({fixStep: {...message.fix, at: Date.now()}}))
-        .then(() => chrome.action.openPopup({windowId: tab.windowId}))
-        .then(() => sendResponse({opened: true}), err => {
-            console.warn("Could not open the popup", err)
+    const tabId = /** @type {number} */ (tab.id)
+    const opening = openIn === "panel" ? openPanel(tabId) : null // right now, for the gesture
+    chrome.storage.session.remove(playingKey(tabId))
+        .then(() => chrome.storage.local.set({fixStep: {...message.fix, tabId, at: Date.now()}}))
+        .then(() => openInRead)
+        .then(async () => openIn === "popup" ? openPopup(tab.windowId) : await refreshPanel(tabId) || (opening ?? openPanel(tabId)))
+        .then(opened => sendResponse({opened}), err => {
+            console.warn("Could not open the flow to fix", err)
             sendResponse({opened: false})
         })
     return true
@@ -305,7 +359,7 @@ async function playAt(url, id) {
             target,
             func: (/** @type {string} */ url, /** @type {string} */ name, /** @type {RunStep[]} */ steps, /** @type {PlayWhich} */ which, /** @type {Partial<Settings>} */ settings) => {
                 if (location.href !== url) return "tab-moved"
-                if (window.__autoFlowRecording || window.__autoFlowPlaying) return "busy"
+                if (window.__autoFlowRecording || window.__autoFlowPlaying || window.__autoFlowPicking) return "busy"
                 const port = chrome.runtime.connect({name})
                 port.onDisconnect.addListener(() => globalThis.autoFlowStop?.())
                 globalThis.autoFlowRun(steps, {manual: true, which, settings, onStep: ran => port.postMessage({ran})})

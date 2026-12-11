@@ -1,8 +1,8 @@
 // Plain data transforms for the stored records, kept free of DOM and chrome.* so
-// they can be tested with node (test/records.test.mjs). Used by the popup UI (src/popup), the
+// they can be tested with node (test/records.test.mjs). Used by the side panel UI (src/popup), the
 // content scripts (autorun.js: autorunSteps; script.js: defaultSettings), the service worker (the
 // picker's and the recorder's step edits) and the native host's merge. Classic script: the content
-// scripts load it, the popup injects it again before Play, Target and Record.
+// scripts load it, the side panel injects it again before Play, Target and Record.
 // Shape: flows = {pageKey: {flowId: flow}}, flow = {name, steps, created, disabled?},
 // step = {action: "click"|"fill", selector, value, delay} (older steps are a bare selector
 // string); maxAttempts = {origin: n}, per site, so it is never tied to one flow's steps.
@@ -56,7 +56,7 @@ function listFlows(data) {
 // What runs on page load: the steps of every enabled flow matching the page, flow after
 // flow in creation order, as one run so max attempts is counted once per load. Each step
 // carries source = {url, id, index}: the flow and position it came from, so a manual run
-// can point the popup at a failed step. skip: flows to leave out (locked ones, see vault.js).
+// can point the side panel at a failed step. skip: flows to leave out (locked ones, see vault.js).
 /** @param {Records} data @param {string} pageUrl @param {(flow: Flow) => boolean} [skip] @returns {RunStep[]} */
 function autorunSteps(data, pageUrl, skip = () => false) {
     return listFlows(data)
@@ -180,8 +180,8 @@ function editSteps(steps, {clear, step: maybeStep, mergeFill, at, was}) {
 }
 
 // The Settings page's defaults, for whatever the user didn't set (chrome.storage.local "settings").
-// Here because every runtime that needs them loads this file: the popup UI, the content scripts,
-// and the Play on a tab without content scripts, where the popup injects it before script.js.
+// Here because every runtime that needs them loads this file: the side panel UI, the content scripts,
+// and the Play on a tab without content scripts, where the side panel injects it before script.js.
 // A function, not a const: see the top of this file.
 /** @returns {Settings} */
 function defaultSettings() {
@@ -224,8 +224,8 @@ function autorunSites(data) {
 }
 
 // The sites whose access the saved flows can use, Auto-run on or off (a flow is also played from
-// outside the popup, which needs it). page: only those of the flows that run on that page (none for
-// null), plus every site with Auto-run on, which is what the popup's notice asks for.
+// outside the side panel, which needs it). page: only those of the flows that run on that page (none for
+// null), plus every site with Auto-run on, which is what the side panel's notice asks for.
 /** @param {Records} data @param {string | null} [page] @returns {string[]} */
 function flowSites(data, page) {
     const flows = listFlows(data).filter(flow => page === undefined || !flow.disabled || page && urlMatches(page, flow.url))
@@ -420,7 +420,7 @@ function resolveKeys(records, sources) {
     return keys
 }
 
-// Set on globalThis: the bundled popup UI and the native host import this file as a
+// Set on globalThis: the bundled side panel UI and the native host import this file as a
 // module, where declarations aren't global.
 Object.assign(globalThis, {
     normalize, migrate, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows, applyEditor, moveUrl, changeSteps, editSteps, originOf,

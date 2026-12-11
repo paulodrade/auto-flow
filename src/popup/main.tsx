@@ -1,4 +1,4 @@
-// The extension page's entry (ui/options.html): the toolbar popup and the records page.
+// The extension page's entry (ui/options.html): the side panel and the records page.
 import {StrictMode} from "react"
 import {createRoot} from "react-dom/client"
 import {MantineProvider} from "@mantine/core"
@@ -42,18 +42,20 @@ import "@mantine/core/styles/Switch.css"
 import "@mantine/core/styles/Title.css"
 import "./options.css"
 import App from "./App.tsx"
-import {theme, cssVariablesResolver} from "./theme.ts"
+import {IS_PANEL, IS_POPUP, theme, cssVariablesResolver} from "./theme.ts"
 import {loadSettings} from "./lib/settings.ts"
+import {loadTab} from "./lib/tab.ts"
 
-// The same page is the toolbar popup (options.html?popup) and the options page.
-const isPopup = location.search.includes("popup")
-if (isPopup) document.body.classList.add("popup")
+// The same page is the side panel (options.html?panel&tab=<id>), the toolbar popup (options.html?popup)
+// and the options page.
+if (IS_PANEL) document.body.classList.add("panel")
+if (IS_POPUP) document.body.classList.add("popup")
 
-// Settings first: the editors read their defaults synchronously.
-loadSettings().then(() => createRoot(document.getElementById("root")!).render(
+// Settings and the tab first: the editors read them synchronously.
+Promise.all([loadSettings(), loadTab()]).then(() => createRoot(document.getElementById("root")!).render(
     <StrictMode>
         <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} forceColorScheme="light">
-            <App isPopup={isPopup}/>
+            <App isPanel={IS_PANEL || IS_POPUP}/>
         </MantineProvider>
     </StrictMode>,
 ))

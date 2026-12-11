@@ -6,11 +6,15 @@ body.popup { width: 780px; margin: 0; overflow: hidden; }
 body.popup .app { max-height: 600px; display: flex; flex-direction: column; }
 /* Room for the encryption key dialog (VaultDialog); the empty state then fills the space below the bar. */
 body.popup.tall .app { min-height: 460px; }
+/* The side panel: as tall as the window and as narrow as 360px. Its header and URL bar stay put, and
+   only the cards' box (.flows) scrolls. */
+body.panel { margin: 0; overflow: hidden; }
+body.panel .app { height: 100vh; display: flex; flex-direction: column; }
 .flows:has(> .empty) { display: flex; flex-direction: column; }
 .flows > .empty { flex: 1 1 auto; justify-content: center; }
 /* Records page: grey page behind the white cards; its header stays on top while the list scrolls. */
-body:not(.popup) { margin: 0; background: var(--af-page-bg); }
-body:not(.popup) .app-header { position: sticky; top: 0; z-index: 3; }
+body:not(.panel, .popup) { margin: 0; background: var(--af-page-bg); }
+body:not(.panel, .popup) .app-header { position: sticky; top: 0; z-index: 3; }
 
 .app-header { flex: none; padding: 10px var(--af-page-px); background: var(--mantine-color-white);
               border-bottom: 1px solid var(--mantine-color-gray-3); }
@@ -18,7 +22,7 @@ body:not(.popup) .app-header { position: sticky; top: 0; z-index: 3; }
 .app-header.app-header-bar { display: grid; grid-template-columns: 1fr auto 1fr; }
 .app-header-bar .app-header-end { justify-self: end; }
 
-/* The URL screen (popup, its modal, and the records page's rows): the bar, then the scrolling cards. */
+/* The URL screen (side panel, its modal, and the records page's rows): the bar, then the scrolling cards. */
 .url-flows { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .url-bar { flex: none; padding: 12px var(--af-page-px); background: var(--mantine-color-white);
            border-bottom: 1px solid var(--mantine-color-gray-3); }

@@ -25,7 +25,7 @@ you upload; if any is false there, either fix it or edit the text that relies on
       save or on unlock.
 - [ ] **Version bumped** in `manifest.json` and the zip built from that commit.
 - [ ] **Checked by hand on a real Chrome** (the per-site prompt can't be automated headless): the
-      manual checklist in the Part 2 report, in particular the Auto-run switch's prompt from the popup.
+      manual checklist in the Part 2 report, in particular the Auto-run switch's prompt from the side panel and the popup.
 
 Also confirm before writing anything about the optional local app in the listing: `native/install.sh`
 allows only the extension IDs derived from an unpacked folder, so it does not cover the Web Store ID
@@ -105,9 +105,14 @@ One paragraph per permission, as the Privacy practices tab asks for them.
 
 **activeTab**
 
-> When the user opens the popup on a page, the extension needs temporary access to that tab to play a
+> When the user opens Auto Flow (side panel or popup) on a page, the extension needs temporary access to that tab to play a
 > flow, record steps or pick an element there. activeTab gives this access only after the user's
 > click, only for that tab, instead of asking for access to all sites.
+
+**sidePanel**
+
+> Clicking the toolbar icon opens the user's flows for the current tab in Chrome's side panel, so they
+> can edit and run them while seeing the page (Settings can switch it to a popup). No site access.
 
 **contextMenus**
 
@@ -120,7 +125,7 @@ One paragraph per permission, as the Privacy practices tab asks for them.
 > the user's saved flows: when the user turns on Auto-run for a flow, so it can run by itself when
 > the page loads, or when the user clicks "Allow access" in a notice that names those sites, which
 > lets flows run there without clicking the icon. If the user declines, Auto-run stays off and
-> flows only run with the popup's Play. Access to a site is released when its last flow is deleted.
+> flows only run with Play. Access to a site is released when its last flow is deleted.
 
 **nativeMessaging (optional)**
 
@@ -173,11 +178,11 @@ Recommended answers:
 
 Five screenshots at 1280×800 (PNG, no alpha needed), taken in a clean profile on a neutral demo page
 (for example a local test page with a cookie banner and a simple form; no real accounts, no personal
-data). The popup is small, so place it over the page at 1:1 and fill the rest with the page.
+data). Show the side panel next to the page at 1:1.
 
 | # | What it shows | Caption |
 | --- | --- | --- |
-| 1 | The popup open on a demo page, one flow expanded with three steps (click the cookie banner's Accept, fill a search field, click a button) | Save the clicks and typed values you repeat on a page |
+| 1 | The side panel open on a demo page, one flow expanded with three steps (click the cookie banner's Accept, fill a search field, click a button) | Save the clicks and typed values you repeat on a page |
 | 2 | A Play run in progress: the on-page player bar at the top with the step list, current step highlighted, Pause and Stop | Play a flow and watch each step run |
 | 3 | Record mode on the demo page: the recording bar visible while the user fills a field | Record steps by just doing them |
 | 4 | Turning on Auto-run: Chrome's permission prompt for this one site next to the flow's Auto-run switch | Auto-run only where you allow it, one site at a time |

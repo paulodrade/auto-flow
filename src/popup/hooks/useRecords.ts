@@ -1,6 +1,6 @@
-// The records an extension page shows, read on mount. Runs in the popup and the records page.
+// The records an extension page shows, read on mount. Runs in the side panel and the records page.
 import {useCallback, useEffect, useRef, useState} from "react"
-import {deleteRecords} from "../lib/records.ts"
+import {deleteRecords, writesDone} from "../lib/records.ts"
 import {readOpenRecords, useVault} from "../lib/vault.ts"
 
 /** null while loading; {data} once read; {error} when the read failed. */
@@ -17,7 +17,12 @@ export function useRecords(onLoad?: () => void, initial?: Records) {
     loaded.current = onLoad
     const load = useCallback(async () => {
         try {
-            const data = await readOpenRecords() // values decrypted where this profile can
+            // Read with no write of this page under way, so it never shows something older than what was just saved.
+            let data: Records, writes: Promise<unknown>
+            do {
+                await (writes = writesDone())
+                data = await readOpenRecords() // values decrypted where this profile can
+            } while (writes !== writesDone())
             loaded.current?.()
             setRecords({data})
         } catch (err) {

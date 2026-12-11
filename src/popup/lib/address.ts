@@ -8,7 +8,7 @@ const {pageKey, urlMatches, fixedDomain} = globalThis
 const STAR = "auto0flow0star"
 
 /** The page key text names (normalized like pageKey, "*" kept), or what is wrong with it. tabUrl: the
- * page under the popup, which the key must match (else the flow would leave the list), or null. */
+ * page under the side panel, which the key must match (else the flow would leave the list), or null. */
 export function parseAddress(text: string, tabUrl: string | null): {key: PageKey, error?: undefined} | {key?: undefined, error: string} {
     const invalid = {error: "Enter a full address, e.g. https://example.com/page"}
     const m = /^(\*|https?):\/\/(.+)$/i.exec(text.trim())

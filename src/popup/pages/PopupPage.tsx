@@ -1,5 +1,5 @@
-// The toolbar popup: the flows of the page under it, then the other pages of its site that have flows.
-import {useEffect, useMemo, useState} from "react"
+// The side panel, or the popup: the flows of the page in its tab, then the other pages of its site that have flows.
+import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 import {Anchor, Box, Stack, Text} from "@mantine/core"
 import AppHeader, {openRecords} from "../components/AppHeader.tsx"
 import PausedNotice from "../components/PausedNotice.tsx"
@@ -12,66 +12,89 @@ import {listFlows, pageKey} from "../lib/records.ts"
 import {otherPages} from "../lib/site.ts"
 import {plural} from "../lib/text.ts"
 import {useRecords} from "../hooks/useRecords.ts"
-import {OPEN_FLOW_KEY, FIX_STEP_KEY} from "../lib/keys.ts"
-import {activeTab, stopPlaying} from "../lib/tab.ts"
+import {FIX_STEP_KEY} from "../lib/keys.ts"
+import {TAB_ID, stopPlaying} from "../lib/tab.ts"
+import {useOpenIn} from "../hooks/useChromeStorage.ts"
+import {IS_PANEL, IS_POPUP} from "../theme.ts"
 import {usePlaying} from "../hooks/usePlaying.ts"
 
-// How long a "reopen with this card open" request from Target / Record stays valid.
-const OPEN_FLOW_TTL = 10 * 60 * 1000
+// How long a failed step's "Open flow to fix" stays valid.
+const FIX_TTL = 10 * 60 * 1000
 // Rows of the other pages of the site; past that, "See all on this site" opens All records filtered to it.
 const MAX_OTHER_PAGES = 5
 
-interface PopupState {
-    tabId?: number
-    /** The tab's URL when it is a web page. */
-    tabUrl: string | null
-    /** The card to show open. */
-    openFlow: {url: PageKey, id: FlowId} | null
-    /** A step that failed in a run, to mark in its card. */
-    fix: FixRequest | null
-}
-
 export default function PopupPage() {
-    const [state, setState] = useState<PopupState | null>(null)
-    // A flow played from this popup still running on the tab: everything is locked until it ends.
-    const playing = usePlaying(state?.tabId)
+    // The tab's URL, undefined while Auto Flow has no access to its page; null: not read yet.
+    const [tab, setTab] = useState<{url?: string} | null>(null)
+    // A step that failed in a run, to mark in its card.
+    const [fix, setFix] = useState<FixRequest | null>(null)
+    const tabUrl = tab?.url && /^https?:/.test(tab.url) ? tab.url : null
+    // A flow playing on the tab, or Record or Target at work there: everything is locked until it ends.
+    const playing = usePlaying(TAB_ID)
     // Read here (and handed to the page's flows) for the other pages of the site; read again after
     // the modal of one of them wrote. Those pages never include a flow listed for this tab.
     const {records, load} = useRecords()
     const [openUrl, setOpenUrl] = useState<PageKey | null>(null)
-    const others = useMemo(() => records?.data && state?.tabUrl ? otherPages(listFlows(records.data), state.tabUrl) : [],
-        [records?.data, state?.tabUrl])
+    const others = useMemo(() => records?.data && tabUrl ? otherPages(listFlows(records.data), tabUrl) : [],
+        [records?.data, tabUrl])
+    // Settings now opens Auto Flow in the popup: the panel goes away.
+    const [openIn] = useOpenIn()
+    useEffect(() => { if (IS_PANEL && openIn === "popup") window.close() }, [openIn])
     const othersCount = others.reduce((n, page) => n + page.count, 0)
 
-    useEffect(() => {
-        (async () => {
-            // The three reads at once: the tab; the request Target / Record left so the popup comes
-            // back with that flow's card open; and a played step that failed, whose flow opens with
-            // the failing field marked.
-            const [active, {[OPEN_FLOW_KEY]: request}, {[FIX_STEP_KEY]: fixRequest}] = await Promise.all([
-                activeTab(),
-                chrome.storage.session.get<SessionStorage>(OPEN_FLOW_KEY).catch((): SessionStorage => ({})),
-                chrome.storage.local.get<LocalStorage>(FIX_STEP_KEY).catch((): LocalStorage => ({})),
-            ])
-            const tabUrl = active?.url && /^https?:/.test(active.url) ? active.url : null
-            if (request) chrome.storage.session.remove(OPEN_FLOW_KEY)
-            if (fixRequest) chrome.storage.local.remove(FIX_STEP_KEY)
-            const fix = fixRequest && Date.now() - fixRequest.at < OPEN_FLOW_TTL ? fixRequest : null
-            const openFlow = fix || (request && Date.now() - request.at < OPEN_FLOW_TTL ? request : null)
-            setState({tabId: active?.id, tabUrl, openFlow, fix})
-        })()
+    // Looks at the tab (which the panel outlives every page of) and for a step to fix left for it.
+    const reads = useRef(0)
+    const refresh = useCallback(async () => {
+        const read = ++reads.current
+        const [current, {[FIX_STEP_KEY]: request}] = await Promise.all([
+            chrome.tabs.get(TAB_ID).catch(() => null),
+            chrome.storage.local.get<LocalStorage>(FIX_STEP_KEY).catch((): LocalStorage => ({})),
+        ])
+        if (request?.tabId === TAB_ID) {
+            chrome.storage.local.remove(FIX_STEP_KEY)
+            if (Date.now() - request.at < FIX_TTL) setFix(request)
+        }
+        if (read === reads.current) setTab({url: current?.url})
     }, [])
+    useEffect(() => {
+        const onUpdated = (tabId: number) => { if (tabId === TAB_ID) refresh() }
+        const onMessage = (message: ToPanel | {type: "autorun-changed"}, _: unknown, sendResponse: (answer: true) => void) => {
+            // autorun-changed: another page of the extension saved.
+            if (message.type === "records-changed" || message.type === "autorun-changed") load()
+            if (message.type === "panel-refresh" && message.tabId === TAB_ID) {
+                refresh()
+                sendResponse(true)
+            }
+        }
+        chrome.tabs.onUpdated.addListener(onUpdated)
+        chrome.runtime.onMessage.addListener(onMessage)
+        chrome.permissions.onAdded.addListener(refresh)
+        chrome.permissions.onRemoved.addListener(refresh)
+        refresh()
+        return () => {
+            chrome.tabs.onUpdated.removeListener(onUpdated)
+            chrome.runtime.onMessage.removeListener(onMessage)
+            chrome.permissions.onAdded.removeListener(refresh)
+            chrome.permissions.onRemoved.removeListener(refresh)
+        }
+    }, [refresh, load])
+    // What Record or Target wrote, once it is over.
+    const wasPlaying = useRef(playing)
+    useEffect(() => {
+        if (wasPlaying.current && !playing) load()
+        wasPlaying.current = playing
+    }, [playing, load])
 
-    if (!state || !records) return null
-    const site = state.tabUrl && new URL(state.tabUrl)
+    if (!tab || !records) return null
+    const site = tabUrl && new URL(tabUrl)
     return (
         <div className="app">
-            <AppHeader isPopup locked={!!playing}/>
+            <AppHeader isPanel locked={!!playing}/>
             <PausedNotice locked={!!playing}/>
-            <SiteAccessNotice tabUrl={state.tabUrl}/>
-            {state.tabUrl
-                ? <UrlFlows url={pageKey(state.tabUrl)} tabUrl={state.tabUrl} openFlow={state.openFlow} fix={state.fix}
-                            playing={playing} onStop={() => stopPlaying(state.tabId!)} initialData={records.data}
+            <SiteAccessNotice tabUrl={tabUrl}/>
+            {tabUrl
+                ? <UrlFlows key={pageKey(tabUrl)} url={pageKey(tabUrl)} tabUrl={tabUrl} fix={fix}
+                            playing={playing} onStop={() => stopPlaying(TAB_ID)} initialData={records.data}
                             emptyText={othersCount > 0 ? `${othersCount} ${plural(othersCount, "flow")} on other pages of this site below.` : undefined}
                             below={site && others.length > 0 &&
                                 <Stack gap="xs">
@@ -80,16 +103,20 @@ export default function PopupPage() {
                                     </Text>
                                     {others.slice(0, MAX_OTHER_PAGES).map(({url, count}) =>
                                         <UrlRow key={url} url={url} label={url.slice(site.origin.length) || "/"} count={count}
-                                                onOpen={() => setOpenUrl(url)}/>)}
+                                                onOpen={() => { if (!playing) setOpenUrl(url) }}/>)}
                                     {others.length > MAX_OTHER_PAGES &&
                                         <Anchor component="button" size="sm" onClick={() => openRecords({site: site.origin})}>
                                             See all on this site
                                         </Anchor>}
                                 </Stack>}/>
                 : <Box className="flows">
-                    <EmptyState title="Not a web page">
-                        Open a web page to see and build its flows, or use <strong>Manage all records</strong> in the menu.
-                    </EmptyState>
+                    {tab.url || IS_POPUP
+                        ? <EmptyState title="Not a web page">
+                            Open a web page to see and build its flows, or use <strong>Manage all records</strong> in the menu.
+                        </EmptyState>
+                        : <EmptyState title="No access to this page">
+                            Click the Auto Flow icon in the toolbar to use it on this page. It only works on web pages.
+                        </EmptyState>}
                 </Box>}
             <UrlModal url={openUrl} data={records.data} onClose={wrote => {
                 setOpenUrl(null)

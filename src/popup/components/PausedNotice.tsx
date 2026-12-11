@@ -1,4 +1,4 @@
-// Under the header while Pause all is on, in the popup and on the records page.
+// Under the header while Pause all is on, in the side panel and on the records page.
 import {IconPlayerPlayFilled} from "@tabler/icons-react"
 import Notice from "./Notice.tsx"
 import {usePausedAll} from "../hooks/useChromeStorage.ts"

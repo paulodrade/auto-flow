@@ -1,6 +1,6 @@
 // The on-page overlay shared by the player (script.js), the recorder and the picker: the toast,
 // the bar with Stop / pause / close, icon buttons, the step rows' clock and markup, and one palette.
-// Content script, and injected on demand before those files (the popup's Play, Record and Target).
+// Content script, and injected on demand before those files (the side panel's Play, Record and Target).
 // Everything is built node by node: pages with Trusted Types reject innerHTML.
 // Set on globalThis rather than declared, like store.js: injecting this file again into a page that
 // already has it must not redeclare anything. A tab opened before the extension reloaded can still

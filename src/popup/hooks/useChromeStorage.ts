@@ -79,5 +79,7 @@ export function useChromeStorage<T>(area: Area, key: string, read: (stored: unkn
 
 /** The header's Auto save switch (on unless turned off). Per profile. */
 export const useAutoSave = () => useChromeStorage("local", "autoSave", v => v !== false)
+/** Where the toolbar icon opens Auto Flow (the service worker follows it). Per profile. */
+export const useOpenIn = () => useChromeStorage<"panel" | "popup">("local", "openIn", v => v === "popup" ? "popup" : "panel")
 /** Pause all: while on, autorun.js runs nothing on page load (Play still works). Per profile. */
 export const usePausedAll = () => useChromeStorage("local", "pausedAll", v => v === true)
