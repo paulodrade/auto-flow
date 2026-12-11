@@ -1,12 +1,12 @@
-// One flow (a page can have several) as an accordion card: header, steps, footer. The URL screen
+// One flow (a page can have several) as an accordion card: header, steps, Add step, footer. The URL screen
 // (UrlFlows) renders one per flow, in the side panel and in the records page's modal. Without tabUrl (the
 // modal) Target, Record and Play are hidden, since they work on the tab under the side panel.
 // Memoized: the list re-renders on every save and drag-over, and a card only needs to when its own
 // props change (see sameProps).
 import {memo, useEffect, useId, useRef, useState} from "react"
 import type {HTMLAttributes} from "react"
-import {Box, Collapse, Stack} from "@mantine/core"
-import {IconEraser, IconGripVertical, IconPlayerRecordFilled, IconTrash} from "@tabler/icons-react"
+import {Box, Button, Collapse, Stack} from "@mantine/core"
+import {IconEraser, IconGripVertical, IconPlayerRecordFilled, IconPlus, IconTrash} from "@tabler/icons-react"
 import FlowHeader from "./FlowHeader.tsx"
 import StepRow from "./StepRow.tsx"
 import FlowFooter from "./FlowFooter.tsx"
@@ -201,7 +201,7 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, onTool, isNew, sh
         <Stack ref={root} gap={0} className={"flow" + (open ? "" : " flow-closed")}>
             <FlowHeader editor={editor} url={url} open={open} bodyId={bodyId} onToggle={() => setOpen(o => !o)} grip={grip} showUrl={showUrl}
                         canPlay={canPlay} playing={playing} canRecord={!!tabUrl && !profileLocked} recordLocked={!!tabUrl && profileLocked} locked={locked}
-                        onPlay={play} onDelete={askDeleteFlow} onAddStep={addStep} onRecord={askRecord}/>
+                        onPlay={play} onDelete={askDeleteFlow} onRecord={askRecord}/>
             {/* The one spacing that can't be a gap: a gap stays even while the Collapse is closed (0px tall),
                 so the space below the header is padding inside it. */}
             <Collapse in={open} id={bodyId}>
@@ -231,6 +231,7 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, onTool, isNew, sh
                         })}
                         {drag.placeholder(rows.length)}
                     </Stack>
+                    <Button variant="outline" fullWidth leftSection={<IconPlus size={ICON.md}/>} onClick={addStep}>Add step</Button>
                     <FlowFooter feedback={editor.feedback} steps={steps} showSave={autoSave === false && dirty}
                                 canPlay={canPlay} playing={playing} onDelete={askDeleteFlow} onSave={saveNow} onPlay={play}
                                 onClearAll={() => ask({

@@ -22,7 +22,7 @@ export const ICON = {sm: 14, md: 16, lg: 18, xl: 20} as const
 // Action icons: md (32) in headers and rows, the default; lg (36) next to the inputs of a card and
 // for the page title's back arrow, where they line up with 36px-tall fields.
 export const ACTION_SIZE = {md: 32, lg: 36} as const
-// A card's own actions (play, delete, add step, record, remove step): outlined.
+// A card's own actions (play, delete, record, remove step): outlined.
 export const CARD_ACTION = {variant: "outline", size: ACTION_SIZE.lg} as const
 // The tooltips that explain a switch in a sentence or two: wrapped at a fixed width.
 export const MULTILINE_TOOLTIP = {multiline: true, w: 260} as const
