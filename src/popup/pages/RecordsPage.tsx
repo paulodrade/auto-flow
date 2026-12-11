@@ -28,7 +28,9 @@ import {onStorageChange} from "../hooks/useChromeStorage.ts"
 import {useRecords} from "../hooks/useRecords.ts"
 
 export default function RecordsPage() {
-    const [page, setPage] = useState<RecordsPageName>("records")
+    // Kept in this tab's sessionStorage, so a reload (Settings does one when sharing is turned on) stays on the same page.
+    const [page, setPage] = useState(() => (sessionStorage.getItem("page") ?? "records") as RecordsPageName)
+    useEffect(() => sessionStorage.setItem("page", page), [page])
     const {records, setRecords, load, remove} = useRecords()
     const [openUrl, setOpenUrl] = useState<PageKey | null>(null)
     const [ask, confirmDialog] = useConfirm()
