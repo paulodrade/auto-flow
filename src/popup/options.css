@@ -106,8 +106,11 @@ body:not(.panel, .popup) .app-header { position: sticky; top: 0; z-index: 3; }
 .nowrap { white-space: nowrap; }
 /* StatusLine (components/): the icon keeps its size when the message wraps. */
 .status-line > svg { flex: none; }
-/* Auto save's "Saved" in a card footer: there a moment, then fades away. */
-.saved-status { animation: saved-fade 2s ease-in forwards; }
+/* The messages (components/Toast): stacked at the bottom of the window, clicks go through them. */
+#toasts { position: fixed; bottom: 16px; left: 12px; right: 12px; z-index: 1000; pointer-events: none;
+          display: flex; flex-direction: column; align-items: center; gap: 8px; }
+/* Auto save's "Saved": there a moment, then fades away. */
+.toast:has(.saved-status) { animation: saved-fade 2s ease-in forwards; }
 @keyframes saved-fade { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
 /* Locks the flows screen while a flow plays on this tab: <fieldset disabled> disables every control
    inside without adding a box of its own; the drag grips are plain divs, so they are turned off here. */
@@ -124,7 +127,7 @@ body:not(.panel, .popup) .app-header { position: sticky; top: 0; z-index: 3; }
    (useDragReorder skips its slides too). */
 @media (prefers-reduced-motion: reduce) {
     .chevron, .option.dragging, .flow-row.dragging { transition: none; }
-    .flow-drop, .saved-status { animation: none; }
+    .flow-drop, .toast:has(.saved-status) { animation: none; }
 }
 /* The drag image of a step (built on drag start, off screen): lifted like a card. Its frame is
    transparent room for the shadow (GHOST_FRAME in useDragReorder). */

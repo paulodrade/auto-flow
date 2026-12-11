@@ -9,6 +9,7 @@ import type {RecordsPageName} from "../components/AppHeader.tsx"
 import PausedNotice from "../components/PausedNotice.tsx"
 import SiteAccessNotice from "../components/SiteAccessNotice.tsx"
 import StatusLine from "../components/StatusLine.tsx"
+import Toast from "../components/Toast.tsx"
 import EmptyState from "../components/EmptyState.tsx"
 import {isLockedFlow, useVault} from "../lib/vault.ts"
 import UrlRow from "../components/UrlRow.tsx"
@@ -25,6 +26,7 @@ import {plural} from "../lib/text.ts"
 import {onSite} from "../lib/site.ts"
 import {ICON} from "../theme.ts"
 import {onStorageChange} from "../hooks/useChromeStorage.ts"
+import {useTimedMessage} from "../hooks/useTimedMessage.ts"
 import {useRecords} from "../hooks/useRecords.ts"
 
 // The current page is the URL's hash ("options.html#settings"), so a reload and Back / Forward work.
@@ -51,7 +53,7 @@ export default function RecordsPage() {
     }
     const [ask, confirmDialog] = useConfirm()
     const [dialog, setDialog] = useState<"export" | "import" | null>(null)
-    const [notice, setNotice] = useState<string | null>(null) // the last import's result line
+    const [notice, setNotice] = useTimedMessage<string>(5000) // the last import's result line
     const [site, setSite] = useState<string | null>(null) // All records shows only this origin's URLs
 
     // A menu item picked here or in the side panel: open that dialog or page.
@@ -136,7 +138,6 @@ export default function RecordsPage() {
                                 Site: {new URL(site).host}
                             </Button>
                         </Group>}
-                    {notice && <Text c="green" fw={700} size="sm" role="status">{notice}</Text>}
                     {records?.error &&
                         <StatusLine kind="error">
                             Couldn't read the saved records. Reload the page to try again. ({records.error})
@@ -153,6 +154,7 @@ export default function RecordsPage() {
                 </Stack>}
             </Container>
 
+            {notice && <Toast kind="success">{notice}</Toast>}
             {confirmDialog}
             <ExportDialog opened={dialog === "export"} onClose={() => setDialog(null)}/>
             <ImportDialog opened={dialog === "import"} onClose={() => setDialog(null)} onImported={text => {

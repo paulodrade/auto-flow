@@ -11,6 +11,7 @@ import FlowHeader from "./FlowHeader.tsx"
 import StepRow from "./StepRow.tsx"
 import FlowFooter from "./FlowFooter.tsx"
 import EmptyState from "../EmptyState.tsx"
+import Toast from "../Toast.tsx"
 import {useConfirm} from "../ConfirmDialog.tsx"
 import {deleteFlow, deleteRecords, normalize, writesDone} from "../../lib/records.ts"
 import {settings} from "../../lib/settings.ts"
@@ -232,7 +233,7 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, onTool, isNew, sh
                         {drag.placeholder(rows.length)}
                     </Stack>
                     <Button variant="outline" fullWidth leftSection={<IconPlus size={ICON.md}/>} onClick={addStep}>Add step</Button>
-                    <FlowFooter feedback={editor.feedback} steps={steps} showSave={autoSave === false && dirty}
+                    <FlowFooter steps={steps} showSave={autoSave === false && dirty}
                                 canPlay={canPlay} playing={playing} onDelete={askDeleteFlow} onSave={saveNow} onPlay={play}
                                 onClearAll={() => ask({
                                     title: "Clear all steps?",
@@ -241,6 +242,7 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, onTool, isNew, sh
                                 })}/>
                 </Stack>
             </Collapse>
+            {editor.feedback && <Toast key={editor.feedback.at} kind={editor.feedback.kind}>{editor.feedback.text}</Toast>}
             {confirmDialog}
         </Stack>
         </fieldset>

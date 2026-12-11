@@ -6,7 +6,7 @@ import {ICON} from "../theme.ts"
 
 export type StatusKind = "success" | "error" | "warn" | "saved" | "off"
 
-// Each kind's icon and color. saved: auto save's quiet "Saved", which fades out (.saved-status);
+// Each kind's icon and color. saved: auto save's quiet "Saved", which fades out with its toast (.saved-status);
 // off: a state that isn't an error (the local app not installed).
 const KINDS = {
     success: {Icon: IconCircleCheck, color: "green.8"},

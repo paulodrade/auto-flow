@@ -6,6 +6,8 @@ import {DEFAULT_SETTINGS, settings, saveSettings} from "../lib/settings.ts"
 import {useOpenIn} from "../hooks/useChromeStorage.ts"
 import {HOST_REPO_URL, useHostStatus} from "../hooks/useHostStatus.ts"
 import {PageTitle, Section} from "../components/PageLayout.tsx"
+import Toast from "../components/Toast.tsx"
+import {useTimedMessage} from "../hooks/useTimedMessage.ts"
 import HostStatusLine from "../components/HostStatusLine.tsx"
 import {askKey, KeyForm} from "../components/VaultDialog.tsx"
 import {useConfirm} from "../components/ConfirmDialog.tsx"
@@ -25,7 +27,7 @@ type Values = Record<keyof Settings, number | string>
 
 export default function SettingsPage({onBack}: {onBack: () => void}) {
     const [values, setValues] = useState<Values>(() => ({...settings}))
-    const [saved, setSaved] = useState(false)
+    const [saved, setSaved] = useTimedMessage<boolean>(2000)
     const [granted, setGranted] = useState<boolean | null>(null)
     const [status, check] = useHostStatus()
     const vault = useVault()
@@ -94,7 +96,7 @@ export default function SettingsPage({onBack}: {onBack: () => void}) {
                                  value={values[key]} error={errors[key]} onChange={value => set(key, value)}/>)}
                 <Group gap="sm">
                     <Button leftSection={<IconDeviceFloppy size={ICON.md}/>} disabled={!valid} onClick={save}>Save</Button>
-                    {saved && <Text c="green" size="sm" fw={700}>Saved</Text>}
+                    {saved && <Toast kind="saved">Saved</Toast>}
                 </Group>
             </Section>
             <Section title="Window">

@@ -8,6 +8,7 @@ import {IconArrowDown, IconDeviceFloppy, IconEraser, IconPlayerStopFilled} from 
 import FlowCard from "./FlowCard.tsx"
 import UrlBar from "./UrlBar.tsx"
 import StatusLine from "../StatusLine.tsx"
+import Toast from "../Toast.tsx"
 import EmptyState from "../EmptyState.tsx"
 import Notice from "../Notice.tsx"
 import {useConfirm} from "../ConfirmDialog.tsx"
@@ -257,9 +258,9 @@ export default function UrlFlows({url, tabUrl = null, fix = null, extra = null, 
                     onClearAll={askClearUrl} onPlayAll={playAll} onAdd={addFlow} extra={extra}/>
 
             <Stack ref={flowsBox} className="flows" gap="sm">
-                {(error || records?.error) &&
+                {records?.error &&
                     <StatusLine kind="error">
-                        {error || `Couldn't read the saved records, so editing is off. Reopen to try again. (${records!.error})`}
+                        Couldn't read the saved records, so editing is off. Reopen to try again. ({records.error})
                     </StatusLine>}
                 {data && !shown.length &&
                     <EmptyState title="No flows for this page">{emptyText ?? <>Click <strong>Add flow</strong> to create one.</>}</EmptyState>}
@@ -304,6 +305,7 @@ export default function UrlFlows({url, tabUrl = null, fix = null, extra = null, 
                 </Group>}
             </fieldset>
 
+            {error && <Toast kind="error">{error}</Toast>}
             {confirmDialog}
         </div>
     )

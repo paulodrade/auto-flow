@@ -15,7 +15,7 @@ import {useTimedMessage} from "./useTimedMessage.ts"
 // How long auto save waits after the last keystroke in a text field.
 const AUTO_SAVE_DELAY = 500
 
-/** A message under the card. at: makes each "Saved" a new one, so its fade starts over. */
+/** A message, shown in a toast. at: makes each "Saved" a new one, so its fade starts over. */
 export interface Feedback { kind: StatusKind; text: string; at?: number }
 
 /** Where a card's flow is saved. The list changes it in place when the address changes, so a save
