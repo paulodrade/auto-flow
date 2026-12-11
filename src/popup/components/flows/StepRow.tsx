@@ -32,7 +32,6 @@ interface StepRowProps {
 /** A box: a grey rail with the grip on top and the arrow to the next step at the bottom; then Action | CSS selector (with Target) | Value (fill only) | Delay | Remove. */
 export default function StepRow({row, dragProps, gripProps, arrowProps, canPick, canFill, onChange, onSelectorBlur, onBlur, onPick, onRemove}: StepRowProps) {
     const fill = row.action === "fill"
-    // Narrow: Action and selector on the first line, the rest on the next.
     const narrow = useNarrow()
     const gap = narrow ? 8 : SPACE.cardP
     // A value this profile can't decrypt (its card is locked): never shown as the ciphertext.
@@ -47,15 +46,17 @@ export default function StepRow({row, dragProps, gripProps, arrowProps, canPick,
                     </div>}
                 {arrowProps && <IconArrowDown size={ICON.lg} className="step-arrow" {...arrowProps}/>}
             </div>}
-        {/* Fields align at the top, so a field's error text grows it downwards; the delete button sits
+        {/* One line when it all fits, else two: Action and selector, then the rest together.
+            Fields align at the top, so a field's error text grows it downwards; the delete button sits
             in a bottom-aligned group with Delay (which never shows an error), so it stays level with its input. */}
-        <Group gap={gap} p={8} flex={1} miw={0} align="flex-start" wrap={narrow ? "wrap" : "nowrap"}>
+        <Group gap={gap} p={8} flex={1} miw={0} align="flex-start">
+            <Group gap={gap} flex="1 1 250px" miw={0} align="flex-start" wrap="nowrap">
             {/* A native option can't hold the lock icon or open the key dialog: its text and the select's tooltip say why. */}
             <NativeSelect label="Action" w={90} value={row.action}
                           title={!canFill && !fill ? "This profile has no key: enter one to fill values" : undefined}
                           data={[{value: "click", label: "Click"}, {value: "fill", label: !canFill && !fill ? "Fill (locked)" : "Fill", disabled: !canFill && !fill}]}
                           onChange={e => onChange({action: e.currentTarget.value as StepAction}, true)}/>
-            <TextInput data-field="selector" label="CSS selector" flex={narrow ? "1 1 150px" : 1} miw={0}
+            <TextInput data-field="selector" label="CSS selector" flex={1} miw={0}
                        placeholder="e.g. #submit-button" spellCheck={false}
                        value={row.selector} error={row.invalid.selector || false}
                        onChange={e => onChange({selector: e.currentTarget.value})}
@@ -69,13 +70,15 @@ export default function StepRow({row, dragProps, gripProps, arrowProps, canPick,
                                        onClick={onPick}>
                                <IconFocus2 size={ICON.lg}/>
                            </ActionIcon>}/>
+            </Group>
+            <Group gap={gap} flex={fill ? "1 1 250px" : "none"} miw={0} ml="auto" align="flex-start" wrap="nowrap">
             {fill &&
-                <TextInput data-field="value" label="Value" flex={narrow ? "1 1 120px" : 1} miw={0}
+                <TextInput data-field="value" label="Value" flex={1} miw={0}
                             placeholder={sealed ? "Locked" : "Text to type in"} spellCheck={false} autoComplete="off"
                             value={sealed ? "" : row.value} error={row.invalid.value || false}
                             onChange={e => onChange({value: e.currentTarget.value})}
                             onBlur={onBlur}/>}
-            <Group gap={gap} align="flex-end" wrap="nowrap" ml={narrow ? "auto" : undefined}>
+            <Group gap={gap} align="flex-end" wrap="nowrap">
             <NumberInput label="Delay (ms)" w={narrow ? 84 : 110} min={0} step={100} placeholder="0"
                          value={row.delay} hideControls
                          title="Milliseconds to wait after the previous action (the first one counts from page load)"
@@ -85,6 +88,7 @@ export default function StepRow({row, dragProps, gripProps, arrowProps, canPick,
                         tabIndex={-1} onClick={onRemove}>
                 <IconTrash size={ICON.lg}/>
             </ActionIcon>
+            </Group>
             </Group>
         </Group>
         </div>
