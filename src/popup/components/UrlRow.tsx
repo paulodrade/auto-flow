@@ -13,6 +13,8 @@ interface UrlRowProps {
     label?: string
     /** How many flows it has. */
     count: number
+    /** How many of them are locked in this profile. */
+    locked?: number
     /** A click (or Enter) anywhere but its buttons. */
     onOpen: () => void
     /** Without it there is no Delete button (the side panel). */
@@ -24,7 +26,7 @@ interface UrlRowProps {
 }
 
 /** The URL, its flow count and Delete; it opens that URL's flows. */
-export default function UrlRow({url, label, count, onOpen, onDelete, open = false, children}: UrlRowProps) {
+export default function UrlRow({url, label, count, locked = 0, onOpen, onDelete, open = false, children}: UrlRowProps) {
     // Built on the first expand, then kept, so collapsing doesn't drop unsaved edits.
     const opened = useRef(false)
     if (open) opened.current = true
@@ -41,7 +43,7 @@ export default function UrlRow({url, label, count, onOpen, onDelete, open = fals
                 <Box flex={1} miw={0}><SiteTitle url={url} label={label}/></Box>
                 <Group gap={8} wrap="nowrap">
                     <Text size="sm" c="dimmed" className="nowrap">
-                        {count} {plural(count, "flow")}
+                        {locked > 0 ? `${locked} locked of ${count} ${plural(count, "flow")}` : `${count} ${plural(count, "flow")}`}
                     </Text>
                     {onDelete &&
                         <ActionIcon color="danger" aria-label="Delete URL" title="Delete URL" onClick={onDelete}>

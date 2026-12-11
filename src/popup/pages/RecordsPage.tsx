@@ -152,7 +152,7 @@ export default function RecordsPage() {
                     {records?.data && allUrls.length > 0 && !urls.length &&
                         <EmptyState title="No records on this site">Remove the site filter to see every record.</EmptyState>}
                     {urls.map(url =>
-                        <UrlRow key={rowKey(url)} url={url} count={counts[url]} open={url === openUrl}
+                        <UrlRow key={rowKey(url)} url={url} count={counts[url]} locked={lockedCounts[url]} open={url === openUrl}
                                 onOpen={() => expand(url === openUrl ? "" : url)} onDelete={() => askDeleteUrl(url)}>
                             <UrlFlows url={url} initialData={records!.data} onWrite={onWrite} onMoved={onMoved}/>
                         </UrlRow>)}
