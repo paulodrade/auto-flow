@@ -20,7 +20,6 @@ import SettingsPage from "./SettingsPage.tsx"
 import HelpPage from "./HelpPage.tsx"
 import AboutPage from "./AboutPage.tsx"
 import {listFlows, deleteUrl, writesDone} from "../lib/records.ts"
-import {readOpenFlows, updateOpenFlows} from "../lib/openFlows.ts"
 import {RECORDS_ACTION_KEY} from "../lib/keys.ts"
 import {plural} from "../lib/text.ts"
 import {onSite} from "../lib/site.ts"
@@ -37,18 +36,18 @@ function pageInUrl(): RecordsPageName {
 export default function RecordsPage() {
     const [page, setPage] = useState(pageInUrl)
     const {records, setRecords, load, remove} = useRecords()
-    // The expanded rows. Each row's React key, which a URL keeps when its address changes, so the
+    // The expanded row, one at a time, kept in localStorage ("": none). Each row's React key, which a URL keeps when its address changes, so the
     // row stays as it is, unsaved edits included.
-    const [openUrls, setOpenUrls] = useState<Record<string, boolean>>(readOpenFlows)
+    const [openUrl, setOpenUrl] = useState<PageKey>(() => localStorage.getItem("openUrl") ?? "")
     const rowKeys = useRef(new Map<PageKey, string>())
     const rowKey = (url: PageKey) => {
         let key = rowKeys.current.get(url)
         if (!key) rowKeys.current.set(url, key = crypto.randomUUID())
         return key
     }
-    const setOpen = (url: PageKey, open: boolean) => {
-        setOpenUrls(urls => ({...urls, [url]: open}))
-        updateOpenFlows(saved => { saved[url] = open })
+    const expand = (url: PageKey) => {
+        setOpenUrl(url)
+        localStorage.setItem("openUrl", url)
     }
     const [ask, confirmDialog] = useConfirm()
     const [dialog, setDialog] = useState<"export" | "import" | null>(null)
@@ -113,8 +112,7 @@ export default function RecordsPage() {
     const onMoved = (from: PageKey, to: PageKey, data: Records) => {
         if (!counts[to]) rowKeys.current.set(to, rowKey(from)) // else its flows join that row
         rowKeys.current.delete(from)
-        updateOpenFlows(saved => { delete saved[from] })
-        setOpen(to, true)
+        expand(to)
         setRecords({data})
     }
     const back = () => act("records")
@@ -148,8 +146,8 @@ export default function RecordsPage() {
                     {records?.data && allUrls.length > 0 && !urls.length &&
                         <EmptyState title="No records on this site">Remove the site filter to see every record.</EmptyState>}
                     {urls.map(url =>
-                        <UrlRow key={rowKey(url)} url={url} count={counts[url]} open={!!openUrls[url]}
-                                onOpen={() => setOpen(url, !openUrls[url])} onDelete={() => askDeleteUrl(url)}>
+                        <UrlRow key={rowKey(url)} url={url} count={counts[url]} open={url === openUrl}
+                                onOpen={() => expand(url === openUrl ? "" : url)} onDelete={() => askDeleteUrl(url)}>
                             <UrlFlows url={url} initialData={records!.data} onWrite={onWrite} onMoved={onMoved}/>
                         </UrlRow>)}
                 </Stack>}
