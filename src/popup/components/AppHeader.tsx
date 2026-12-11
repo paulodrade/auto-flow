@@ -1,5 +1,6 @@
 // The bar on top of the popup and of the records page.
 import {ActionIcon, Box, Button, Group, Image, Menu, Switch, Text, Tooltip} from "@mantine/core"
+import {useMediaQuery} from "@mantine/hooks"
 import {
     IconDotsVertical, IconDownload, IconHelp, IconInfoCircle, IconListDetails, IconLock,
     IconPlayerPauseFilled, IconPlayerPlayFilled, IconSettings, IconUpload,
@@ -39,22 +40,25 @@ interface AppHeaderProps {
 }
 
 /** Icon and name, the lock icon while some flows are locked here, the Auto save switch
- * and the menu: every item on the bar of the records page, under "more" in the popup. */
+ * and the menu: every item on the bar of the records page when it fits, else under "more". */
 export default function AppHeader({isPopup = false, locked = false, page, onAction = openRecords}: AppHeaderProps) {
     const [autoSave, setAutoSave] = useAutoSave()
     const [paused, setPaused] = usePausedAll()
     const vault = useVault()
     const vaultLocked = !!vault && (vault.lockedFlows > 0 || vault.needsKey)
+    // Too narrow for the bar's items: they go under "more".
+    const narrow = useMediaQuery("(max-width: 879.98px)", undefined, {getInitialValueInEffect: false})
+    const menu = isPopup || narrow
     const PauseIcon = paused ? IconPlayerPlayFilled : IconPlayerPauseFilled
     const pauseLabel = paused ? "Resume auto-runs" : "Pause all auto-runs"
-    const barButton = {size: "xs", variant: "subtle", color: "gray"} as const
+    const barButton = {size: "xs", variant: "subtle", color: "gray", px: 8} as const
     return (
-        <Group className="app-header" justify="space-between" wrap="nowrap">
+        <Group className={"app-header" + (menu ? "" : " app-header-bar")} justify="space-between" wrap="nowrap">
             <Group gap={8} wrap="nowrap">
                 <Image src={chrome.runtime.getURL("images/icon-48.png")} w={24} h={24} alt=""/>
                 <Text fw={700}>Auto Flow</Text>
             </Group>
-            {!isPopup && <Group gap={4} justify="center">
+            {!menu && <Group gap={4} justify="center">
                 <Group component="nav" aria-label="Pages" gap={4} justify="center">
                     {PAGES.map(({page: name, label, Icon}) =>
                         <Button key={name} {...barButton} {...(name === page && {variant: "light", color: "blue", "aria-current": "page"})}
@@ -87,7 +91,7 @@ export default function AppHeader({isPopup = false, locked = false, page, onActi
             </Tooltip>
             {/* The popup is too short for the full menu (it got cut off): it keeps three items, and
                 Settings opens the records page, where Export, Import, Help and About live. */}
-            {isPopup &&
+            {menu &&
                 <Menu position="bottom-end" withinPortal>
                     <Menu.Target>
                         <ActionIcon color="gray" aria-label="More" title="More">
@@ -95,11 +99,20 @@ export default function AppHeader({isPopup = false, locked = false, page, onActi
                         </ActionIcon>
                     </Menu.Target>
                     <Menu.Dropdown>
-                        <Menu.Item leftSection={<IconListDetails size={ICON.md}/>} onClick={() => onAction("records")}>Manage all records</Menu.Item>
+                        {page !== "records" &&
+                            <Menu.Item leftSection={<IconListDetails size={ICON.md}/>} onClick={() => onAction("records")}>
+                                {isPopup ? "Manage all records" : "All records"}
+                            </Menu.Item>}
                         <Menu.Item leftSection={<PauseIcon size={ICON.md}/>} disabled={paused === null || locked}
                                    onClick={() => setPaused(!paused)}>{pauseLabel}</Menu.Item>
                         <Menu.Divider/>
-                        <Menu.Item leftSection={<IconSettings size={ICON.md}/>} onClick={() => onAction("settings")}>Settings</Menu.Item>
+                        {!isPopup && <>
+                            <Menu.Item leftSection={<IconDownload size={ICON.md}/>} onClick={() => onAction("export")}>Export…</Menu.Item>
+                            <Menu.Item leftSection={<IconUpload size={ICON.md}/>} onClick={() => onAction("import")}>Import…</Menu.Item>
+                            <Menu.Divider/>
+                        </>}
+                        {PAGES.filter(p => isPopup ? p.page === "settings" : p.page !== "records" && p.page !== page).map(({page: name, label, Icon}) =>
+                            <Menu.Item key={name} leftSection={<Icon size={ICON.md}/>} onClick={() => onAction(name)}>{label}</Menu.Item>)}
                     </Menu.Dropdown>
                 </Menu>}
             </Group>
