@@ -3,7 +3,7 @@
 
   "name": "Auto Flow",
   "description": "Runs saved click and fill steps automatically on the pages you visit often.",
-  "version": "1.5.80",
+  "version": "1.5.81",
 
   "options_page": "ui/options.html",
 

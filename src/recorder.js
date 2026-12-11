@@ -32,6 +32,11 @@
     }
     let count = 0
     let saving = Promise.resolve()
+    let failed = "" // the last save that failed
+    const fail = text => {
+        failed = "Auto Flow: " + text
+        bar.set(failed)
+    }
 
     const bar = openBar("", () => stop())
     const show = () => bar.set(`● Auto Flow recording: ${count} ${plural(count, "step")} (Esc stops)`)
@@ -40,7 +45,7 @@
     // are only cleared once it is running (a failed injection loses nothing), and first in line,
     // before any recorded step is saved.
     if (clear) saving = store.editSteps(flow, {clear: true})
-        .catch(err => bar.set("Auto Flow: couldn't clear the flow's steps: " + err.message))
+        .catch(err => fail("couldn't clear the flow's steps: " + err.message))
 
     // The recorded steps under the bar, the player's list in reverse: a row is added per step as
     // it is recorded, with its delay (mm:ss.mmm). 4 rows show; it scrolls, kept at the newest.
@@ -77,7 +82,7 @@
             count = total
             addRow(step, updated)
             show()
-        }).catch(err => bar.set("Auto Flow: couldn't save the step: " + err.message))
+        }).catch(err => fail("couldn't save the step: " + err.message))
     }
 
     function selectorOf(el) {
@@ -135,8 +140,9 @@
         window.removeEventListener("change", onChange, true)
         window.removeEventListener("focusin", onFocus, true)
         await saving
-        // The bar stays with the recorded steps; X (or Esc) closes it.
-        bar.done(`Auto Flow: recorded ${count} ${plural(count, "step")}`)
+        // It stays only to tell that a step wasn't saved; X (or Esc) closes it then.
+        if (failed) bar.done(failed)
+        else bar.close()
         window.__autoFlowRecording = false
     }
 
