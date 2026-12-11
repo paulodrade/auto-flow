@@ -3,7 +3,7 @@
 
   "name": "Auto Flow",
   "description": "Runs saved click and fill steps automatically on the pages you visit often.",
-  "version": "1.5.83",
+  "version": "1.5.84",
   "minimum_chrome_version": "116",
 
   "options_page": "ui/options.html",

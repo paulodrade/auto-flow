@@ -6,7 +6,7 @@
 import {memo, useEffect, useId, useRef, useState} from "react"
 import type {HTMLAttributes} from "react"
 import {Box, Collapse, Stack} from "@mantine/core"
-import {IconArrowDown, IconEraser, IconGripVertical, IconPlayerRecordFilled, IconTrash} from "@tabler/icons-react"
+import {IconEraser, IconGripVertical, IconPlayerRecordFilled, IconTrash} from "@tabler/icons-react"
 import FlowHeader from "./FlowHeader.tsx"
 import StepRow from "./StepRow.tsx"
 import FlowFooter from "./FlowFooter.tsx"
@@ -206,7 +206,7 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, onTool, isNew, sh
                 so the space below the header is padding inside it. */}
             <Collapse in={open} id={bodyId}>
                 <Stack gap={SPACE.cardP} pt={SPACE.cardP}>
-                    <Stack gap={SPACE.cardP} ref={stepsBox}>
+                    <Stack gap={8} ref={stepsBox}>
                         {!steps &&
                             <EmptyState title="No steps yet" titleColor="gray.7">
                                 Click <strong>Add step</strong> to build the flow for this page.
@@ -214,19 +214,19 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, onTool, isNew, sh
                         {rows.map((row, i) => {
                             const key = String(row.id)
                             return (
-                                <div key={row.id}>
+                                <Stack key={row.id} gap={8}>
                                     {drag.placeholder(i)}
-                                    {i > 0 && <div className="step-arrow" {...drag.arrowProps}><IconArrowDown size={ICON.xl}/></div>}
                                     <StepRow row={row} canPick={!!tabUrl} canFill={!profileLocked}
                                              dragProps={{...drag.itemProps(i, key), className: "option" + (drag.dragging === key ? " dragging" : "")}}
                                              gripProps={steps > 1 && !locked ? drag.gripProps : null}
+                                             arrowProps={i < steps - 1 ? drag.arrowProps : null}
                                              onChange={(patch, now) => update(row.id, patch, now)}
                                              onSelectorBlur={() => {
                                                  flush()
                                                  if (autoSave && row.selector.trim()) checkUnique(warn)
                                              }}
                                              onBlur={flush} onPick={() => pick(row)} onRemove={() => removeStep(row, i)}/>
-                                </div>
+                                </Stack>
                             )
                         })}
                         {drag.placeholder(rows.length)}

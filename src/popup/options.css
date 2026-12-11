@@ -57,10 +57,13 @@ body:not(.panel, .popup) .app-header { position: sticky; top: 0; z-index: 3; }
 .drag { width: 20px; height: 36px; display: flex; align-items: center; justify-content: center;
         color: var(--mantine-color-gray-5); cursor: grab; flex: none; }
 /* White behind a step, so its drag image isn't see-through; faded in place while dragged. */
-.option { background: var(--mantine-color-white); border-radius: var(--mantine-radius-sm); }
+.option { display: flex; background: var(--mantine-color-white); border-radius: var(--mantine-radius-md);
+          border: 1px solid var(--mantine-color-gray-3); }
 .option.dragging { opacity: .4; transition: opacity .15s; }
-/* Its own row between two steps, centered. */
-.step-arrow { width: 100%; display: flex; justify-content: center; color: var(--mantine-color-gray-5); }
+/* The step box's left side: the grip on top, the arrow to the next step at the bottom. */
+.step-rail { flex: none; display: flex; flex-direction: column; align-items: center; padding: 4px;
+             background: var(--mantine-color-gray-1); border-radius: calc(var(--mantine-radius-md) - 1px) 0 0 calc(var(--mantine-radius-md) - 1px); }
+.step-arrow { margin-top: auto; color: var(--mantine-color-gray-5); }
 .empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 16px;
          border: 1px dashed var(--mantine-color-gray-4); border-radius: 6px; text-align: center;
          background: var(--mantine-color-white); }
@@ -124,7 +127,7 @@ body:not(.panel, .popup) .app-header { position: sticky; top: 0; z-index: 3; }
     .flow-drop, .saved-status { animation: none; }
 }
 /* The drag image of a step (built on drag start, off screen): lifted like a card. Its frame is
-   transparent room for the shadow; the frame and the copy's padding come from GHOST (useDragReorder). */
+   transparent room for the shadow (GHOST_FRAME in useDragReorder). */
 .drag-ghost { position: fixed; top: -2000px; left: -2000px; pointer-events: none; }
 .drag-ghost > * { border-radius: var(--mantine-radius-md); background: var(--mantine-color-white);
                   box-shadow: 0 6px 20px rgba(0, 0, 0, .18); opacity: 1; }

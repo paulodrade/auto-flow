@@ -10,9 +10,9 @@ import type {DragEvent, KeyboardEvent, MouseEvent, ReactNode, RefObject} from "r
 import {dropIndex, moveItem, slotAt} from "../lib/reorder.ts"
 import {reducedMotion} from "../lib/motion.ts"
 
-// The drag image of a lifted item (ghost): a transparent frame around it, room for the shadow,
-// and its own padding (.drag-ghost in options.css draws the rest).
-const GHOST = {frame: 24, x: 15, y: 10}
+// The drag image of a lifted item (ghost): a transparent frame around it, room for the shadow
+// (.drag-ghost in options.css draws the rest).
+const GHOST_FRAME = 24
 
 interface DragReorderOptions<T> {
     items: T[]
@@ -100,18 +100,17 @@ export function useDragReorder<T>({items, keyOf, box, onMove, nested = false, no
         e.dataTransfer.effectAllowed = "move"
         e.dataTransfer.setData("text/plain", nested ? "" : key)
         if (nested) {
-            // A copy of the item, lifted like a card (padding, rounded corners, shadow), in a
+            // A copy of the item, lifted like a card (rounded corners, shadow), in a
             // transparent frame so the shadow isn't cut off.
             const rect = e.currentTarget.getBoundingClientRect()
             const ghost = document.createElement("div")
             ghost.className = "drag-ghost"
-            ghost.style.padding = `${GHOST.frame}px`
+            ghost.style.padding = `${GHOST_FRAME}px`
             const copy = e.currentTarget.cloneNode(true) as HTMLElement
-            copy.style.width = `${rect.width + 2 * GHOST.x}px`
-            copy.style.padding = `${GHOST.y}px ${GHOST.x}px`
+            copy.style.width = `${rect.width}px`
             ghost.append(copy)
             document.body.append(ghost)
-            e.dataTransfer.setDragImage(ghost, e.clientX - rect.left + GHOST.frame + GHOST.x, e.clientY - rect.top + GHOST.frame + GHOST.y)
+            e.dataTransfer.setDragImage(ghost, e.clientX - rect.left + GHOST_FRAME, e.clientY - rect.top + GHOST_FRAME)
             setTimeout(() => ghost.remove())
         }
         // Faded on the next render, after the browser took the drag image.
