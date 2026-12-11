@@ -69,8 +69,8 @@ export default function HelpPage({onBack}: {onBack: () => void}) {
             </Section>
             <Section title="Pause all">
                 <Text size="sm">
-                    "Pause all auto-runs" in the ⋮ menu stops every flow from running on page load, on every site, in this
-                    Chrome profile. Play still works. Resume from the same menu or the yellow notice.
+                    "Pause all auto-runs" in the popup's ⋮ menu or the extension page's top bar stops every flow from running on page load, on every site, in this
+                    Chrome profile. Play still works. Resume from the same place or the yellow notice.
                 </Text>
             </Section>
             <Section title="Export and Import">

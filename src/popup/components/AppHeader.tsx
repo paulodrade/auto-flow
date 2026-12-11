@@ -1,5 +1,5 @@
 // The bar on top of the popup and of the records page.
-import {ActionIcon, Box, Group, Image, Menu, Switch, Text, Tooltip} from "@mantine/core"
+import {ActionIcon, Box, Button, Group, Image, Menu, Switch, Text, Tooltip} from "@mantine/core"
 import {
     IconDotsVertical, IconDownload, IconHelp, IconInfoCircle, IconListDetails, IconLock,
     IconPlayerPauseFilled, IconPlayerPlayFilled, IconSettings, IconUpload,
@@ -10,9 +10,10 @@ import {useAutoSave, usePausedAll} from "../hooks/useChromeStorage.ts"
 import {useVault} from "../lib/vault.ts"
 import {askKey} from "./VaultDialog.tsx"
 
-/** The records page's pages besides "records" (All records), each opened from the menu. */
+/** The records page's pages, each opened from its bar. */
 export type RecordsPageName = "records" | "settings" | "help" | "about"
 const PAGES = [
+    {page: "records", label: "All records", Icon: IconListDetails},
     {page: "settings", label: "Settings", Icon: IconSettings},
     {page: "help", label: "Help", Icon: IconHelp},
     {page: "about", label: "About", Icon: IconInfoCircle},
@@ -38,19 +39,35 @@ interface AppHeaderProps {
 }
 
 /** Icon and name, the lock icon while some flows are locked here, the Auto save switch
- * and the "more" menu (a short one in the popup). */
+ * and the menu: every item on the bar of the records page, under "more" in the popup. */
 export default function AppHeader({isPopup = false, locked = false, page, onAction = openRecords}: AppHeaderProps) {
     const [autoSave, setAutoSave] = useAutoSave()
     const [paused, setPaused] = usePausedAll()
     const vault = useVault()
     const vaultLocked = !!vault && (vault.lockedFlows > 0 || vault.needsKey)
+    const PauseIcon = paused ? IconPlayerPlayFilled : IconPlayerPauseFilled
+    const pauseLabel = paused ? "Resume auto-runs" : "Pause all auto-runs"
+    const barButton = {size: "xs", variant: "subtle", color: "gray"} as const
     return (
-        <Group className="app-header" justify="space-between" wrap="nowrap">
+        <Group className="app-header" justify="space-between" wrap={isPopup ? "nowrap" : "wrap"}>
             <Group gap={8} wrap="nowrap">
                 <Image src={chrome.runtime.getURL("images/icon-48.png")} w={24} h={24} alt=""/>
                 <Text fw={700}>Auto Flow</Text>
             </Group>
-            <Group gap={12} wrap="nowrap">
+            <Group gap={12} wrap={isPopup ? "nowrap" : "wrap"}>
+            {!isPopup && <>
+                <Group component="nav" aria-label="Pages" gap={4}>
+                    {PAGES.map(({page: name, label, Icon}) =>
+                        <Button key={name} {...barButton} {...(name === page && {variant: "light", color: "blue", "aria-current": "page"})}
+                                leftSection={<Icon size={ICON.sm}/>} onClick={() => onAction(name)}>{label}</Button>)}
+                </Group>
+                <Group gap={4}>
+                    <Button {...barButton} leftSection={<IconDownload size={ICON.sm}/>} onClick={() => onAction("export")}>Export…</Button>
+                    <Button {...barButton} leftSection={<IconUpload size={ICON.sm}/>} onClick={() => onAction("import")}>Import…</Button>
+                    <Button {...barButton} leftSection={<PauseIcon size={ICON.sm}/>} disabled={paused === null}
+                            onClick={() => setPaused(!paused)}>{pauseLabel}</Button>
+                </Group>
+            </>}
             {vaultLocked &&
                 <Tooltip {...MULTILINE_TOOLTIP} position="bottom-end" label={<>
                     Some flows are locked: they were encrypted on another profile.<br/>
@@ -68,38 +85,23 @@ export default function AppHeader({isPopup = false, locked = false, page, onActi
                             onChange={e => setAutoSave(e.currentTarget.checked)}/>
                 </Box>
             </Tooltip>
-            <Menu position="bottom-end" withinPortal>
-                <Menu.Target>
-                    <ActionIcon color="gray" aria-label="More" title="More">
-                        <IconDotsVertical size={ICON.lg}/>
-                    </ActionIcon>
-                </Menu.Target>
-                <Menu.Dropdown>
-                    {page !== "records" &&
-                        <Menu.Item leftSection={<IconListDetails size={ICON.md}/>} onClick={() => onAction("records")}>
-                            {isPopup ? "Manage all records" : "All records"}
-                        </Menu.Item>}
-                    <Menu.Item leftSection={paused ? <IconPlayerPlayFilled size={ICON.md}/> : <IconPlayerPauseFilled size={ICON.md}/>}
-                               disabled={paused === null || locked} onClick={() => setPaused(!paused)}>
-                        {paused ? "Resume auto-runs" : "Pause all auto-runs"}
-                    </Menu.Item>
-                    {/* The popup is too short for the full menu (it got cut off): it keeps three items,
-                        and Settings opens the records page, where Export, Import, Help and About live. */}
-                    {isPopup
-                        ? <>
-                            <Menu.Divider/>
-                            <Menu.Item leftSection={<IconSettings size={ICON.md}/>} onClick={() => onAction("settings")}>Settings</Menu.Item>
-                        </>
-                        : <>
-                            <Menu.Divider/>
-                            <Menu.Item leftSection={<IconDownload size={ICON.md}/>} disabled={locked} onClick={() => onAction("export")}>Export…</Menu.Item>
-                            <Menu.Item leftSection={<IconUpload size={ICON.md}/>} disabled={locked} onClick={() => onAction("import")}>Import…</Menu.Item>
-                            <Menu.Divider/>
-                            {PAGES.filter(p => p.page !== page).map(({page, label, Icon}) =>
-                                <Menu.Item key={page} leftSection={<Icon size={ICON.md}/>} onClick={() => onAction(page)}>{label}</Menu.Item>)}
-                        </>}
-                </Menu.Dropdown>
-            </Menu>
+            {/* The popup is too short for the full menu (it got cut off): it keeps three items, and
+                Settings opens the records page, where Export, Import, Help and About live. */}
+            {isPopup &&
+                <Menu position="bottom-end" withinPortal>
+                    <Menu.Target>
+                        <ActionIcon color="gray" aria-label="More" title="More">
+                            <IconDotsVertical size={ICON.lg}/>
+                        </ActionIcon>
+                    </Menu.Target>
+                    <Menu.Dropdown>
+                        <Menu.Item leftSection={<IconListDetails size={ICON.md}/>} onClick={() => onAction("records")}>Manage all records</Menu.Item>
+                        <Menu.Item leftSection={<PauseIcon size={ICON.md}/>} disabled={paused === null || locked}
+                                   onClick={() => setPaused(!paused)}>{pauseLabel}</Menu.Item>
+                        <Menu.Divider/>
+                        <Menu.Item leftSection={<IconSettings size={ICON.md}/>} onClick={() => onAction("settings")}>Settings</Menu.Item>
+                    </Menu.Dropdown>
+                </Menu>}
             </Group>
         </Group>
     )

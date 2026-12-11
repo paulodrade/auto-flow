@@ -77,8 +77,8 @@ of clicks and typed values.
   Pause/Resume and Stop (Esc also stops). While it plays, clicks on the page are blocked. If a step's
   element never shows up, the run pauses on that step and offers "Open flow to fix". On page load
   (Auto-run) there is no bar: a missing element is skipped after the step timeout.
-- **Pause all**: "Pause all auto-runs" in the ⋮ menu stops every flow from running on page load, on every
-  site, in this Chrome profile. Play still works. Resume from the same menu or the yellow notice.
+- **Pause all**: "Pause all auto-runs" in the popup's ⋮ menu or the extension page's top bar stops every flow from running on page load, on every
+  site, in this Chrome profile. Play still works. Resume from the same place or the yellow notice.
 - **Settings**: defaults for new steps' delay (100 ms), max attempts per site (3) and step timeout
   (10 s). A site can override max attempts.
 - **Encrypted Export / Import**: Export saves every flow to one `.json` file encrypted with AES-GCM
