@@ -207,7 +207,7 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, onTool, isNew, sh
                 so the space below the header is padding inside it. */}
             <Collapse in={open} id={bodyId}>
                 <Stack gap={SPACE.cardP} pt={SPACE.cardP}>
-                    <Stack gap={8} ref={stepsBox}>
+                    <Stack gap={SPACE.cardP} ref={stepsBox}>
                         {!steps &&
                             <EmptyState title="No steps yet" titleColor="gray.7">
                                 Click <strong>Add step</strong> to build the flow for this page.
@@ -215,7 +215,7 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, onTool, isNew, sh
                         {rows.map((row, i) => {
                             const key = String(row.id)
                             return (
-                                <Stack key={row.id} gap={8}>
+                                <Stack key={row.id} gap={SPACE.cardP}>
                                     {drag.placeholder(i)}
                                     <StepRow row={row} canPick={!!tabUrl} canFill={!profileLocked}
                                              dragProps={{...drag.itemProps(i, key), className: "option" + (drag.dragging === key ? " dragging" : "")}}

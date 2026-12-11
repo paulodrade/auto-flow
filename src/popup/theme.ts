@@ -10,7 +10,7 @@ export const IS_POPUP = new URLSearchParams(location.search).has("popup")
 // CSS variables (cssVariablesResolver) for options.css: --af-page-px, --af-card-p.
 export const SPACE = {
     pagePx: IS_PANEL ? 12 : 20, // the page's side padding: headers, bars, notices and the cards' scroll box
-    cardP: IS_PANEL ? 12 : 15,  // inside a card; also the space between a card's rows, which its sticky header and footer bleed over
+    cardP: 16, // inside a card; also the space between its steps, which its sticky header and footer bleed over
 } as const
 // Behind the white cards (side panel scroll box and records page): --af-page-bg.
 const PAGE_BG = "#f3f4f6"
