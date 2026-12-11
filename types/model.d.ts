@@ -35,9 +35,10 @@ interface Verifier { salt: string; iterations: number; check: string }
 /** The pre-1.5.62 single key's verifier. */
 interface Vault extends Verifier { v: 1 }
 /** chrome.storage.local "vaultKey": this profile's key: its id and verifier, the raw key (base64) and
- * code, the 8-character key itself (shown in Settings). Never synced. id, iterations and check are
- * missing in an entry from before 1.5.62 (the service worker adds them). */
-interface VaultKeyEntry { id?: string; salt: string; iterations?: number; check?: string; key: string; code: string }
+ * code, the 8-character key itself or, with kind "passphrase", the user's own passphrase (shown in
+ * Settings). Never synced. id, iterations and check are missing in an entry from before 1.5.62 (the
+ * service worker adds them). */
+interface VaultKeyEntry { id?: string; salt: string; iterations?: number; check?: string; key: string; code: string; kind?: "passphrase" }
 /** Records after migrate(): flows always there, the pre-1.3 keys emptied. */
 interface MigratedRecords extends Records { flows: Record<PageKey, StoredPage>; autos: {}; disabled: {} }
 /** What a transform returns for store.set: whole top-level keys. */

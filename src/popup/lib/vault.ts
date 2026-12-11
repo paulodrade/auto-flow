@@ -9,7 +9,7 @@ import {listFlows, store} from "./records.ts"
 export const {
     parseKey, formatKey, isSealed, hasPlainValues, sealRecords, openRecords, isLockedFlow, openRunSteps, readKeyring,
 } = globalThis
-const {createKey, generateKey, holdKey, matchKey, switchKey, referencedKeyIds} = globalThis
+const {createKey, createPassphraseKey, generateKey, holdKey, matchKey, switchKey, referencedKeyIds} = globalThis
 /** chrome.storage.local: this profile's key and the ones it held before (vault.js). */
 const VAULT_KEY = "vaultKey"
 const OLD_KEYS = "oldKeys"
@@ -19,6 +19,8 @@ const PROMPT_KEY = "keyPromptDismissed"
 interface VaultState {
     /** This profile's 8-character key, or null when it has none. */
     code: string | null
+    /** code is the user's own passphrase, not a generated key. */
+    passphrase: boolean
     /** The ids of the keys this profile can open values with (its key and the ones it held before). */
     held: Set<string>
     /** How many flows are locked here: sealed with a key this profile doesn't hold. */
@@ -43,7 +45,7 @@ export async function refreshVault() {
     const held = new Set(ring.keys.keys())
     const needsKey = !ring.current && referencedKeyIds(data).size > 0
     set({
-        code: ring.current?.code ?? null, held, needsKey, prompted: !!local[PROMPT_KEY],
+        code: ring.current?.code ?? null, passphrase: ring.current?.kind === "passphrase", held, needsKey, prompted: !!local[PROMPT_KEY],
         lockedFlows: listFlows(data).filter(f => isLockedFlow(f, held)).length,
     })
     // Values saved before they were encrypted (an older version, an import into the local app's file)
@@ -150,4 +152,10 @@ export const createKeyNow = () => whileWriting(async () => {
 export const newKey = () => whileWriting(async () => {
     const data = await store.readForVault!()
     await switchKey(await createKey(generateKey()), data, write)
+})
+
+/** The user's own passphrase as this profile's key, in place of the one it has, like newKey. */
+export const setPassphrase = (passphrase: string) => whileWriting(async () => {
+    const data = await store.readForVault!()
+    await switchKey(await createPassphraseKey(passphrase), data, write)
 })

@@ -120,6 +120,52 @@ test("the default is 600000 PBKDF2 rounds; a wrong or malformed key is refused",
     assert.equal(plain(await p.unlockVerifier(fast, "abcd-efgh")).key, fast.key)
 })
 
+test("own passphrase: used exactly as typed (case counts), at least 8 characters; a key still unlocks as before", async () => {
+    const p = profile()
+    const own = await p.createPassphraseKey("Correct Horse 9", FAST)
+    assert.equal(own.kind, "passphrase")
+    assert.equal(own.code, "Correct Horse 9")
+    const opened = plain(await p.unlockVerifier(own, "Correct Horse 9"))
+    assert.equal(opened.key, own.key)
+    assert.equal(opened.kind, "passphrase")
+    for (const bad of ["correct horse 9", "Correct Horse 9 ", " Correct Horse 9", "CorrectHorse9"])
+        await assert.rejects(p.unlockVerifier(own, bad), {message: "That key doesn't match"}, bad)
+    await assert.rejects(p.createPassphraseKey("short12", FAST), /at least 8 characters/)
+    const key = await p.createKey("ABCDEFGH", FAST)
+    const unlocked = plain(await p.unlockVerifier(key, " abcd-efgh "))
+    assert.equal(unlocked.key, key.key)
+    assert.equal(unlocked.code, "ABCDEFGH")
+    assert.equal(unlocked.kind, undefined)
+})
+
+test("matchKey takes a key or a passphrase; setting a passphrase reseals like a new key, and a new key switches back", async () => {
+    const synced = {}
+    const a = profile(), b = profile()
+    const keyA = await a.makeKey()
+    await b.makeKey()
+    await a.write(synced, legacy())
+    // A sets its own passphrase (lib/vault.ts setPassphrase): its values move to it.
+    const own = await a.createPassphraseKey("my own phrase", FAST)
+    await a.switchKey(own, a.upgradeKeys(structuredClone(synced)), patch => a.write(synced, patch))
+    assert.equal(a.local.vaultKey.kind, "passphrase")
+    assert.equal(a.local.oldKeys[keyA.id], keyA.key)
+    assert.deepEqual(Object.keys(synced.keys), [own.id])
+    assert.equal(plain(await a.matchKey(synced.keys, "my own phrase")).id, own.id)
+    await assert.rejects(a.matchKey(synced.keys, "MY OWN PHRASE"), {message: "That key doesn't match"})
+    // B enters the passphrase: it adopts it, as a passphrase.
+    await b.adopt(synced, "my own phrase")
+    assert.equal(b.local.vaultKey.id, own.id)
+    assert.equal(b.local.vaultKey.kind, "passphrase")
+    assert.equal(b.local.vaultKey.code, "my own phrase")
+    assert.equal((await b.open(synced)).flows["https://a.com/form"].f.steps[0].value, "Ana")
+    // "Generate a new key" switches A back to a generated key; B enters it as a key.
+    const next = await a.newKey(synced)
+    assert.equal(a.local.vaultKey.kind, undefined)
+    await b.adopt(synced, b.formatKey(next.code).toLowerCase())
+    assert.equal(b.local.vaultKey.id, next.id)
+    assert.equal(b.local.vaultKey.kind, undefined)
+})
+
 test("install makes the key whatever the records hold; an update or a start only when they use no key", async () => {
     const other = profile()
     await other.makeKey()

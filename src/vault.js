@@ -9,6 +9,14 @@
 // key yet. A profile updated from before keys existed gets one too, unless its records already use
 // a key it doesn't hold: then it stays without one until that key is entered (or Settings creates one).
 //
+// Instead of the generated key, a profile may use a passphrase of its own (Settings, "Set my own
+// passphrase", at least 8 characters): never both. It takes the key's place the way a new generated
+// key does (switchKey), and goes through the same PBKDF2 (same rounds), used exactly as typed: case
+// kept, nothing trimmed or removed. Wherever another profile's key is typed, a passphrase works too:
+// unlockVerifier tries the input read as a key (parseKey) and then as typed. The entry is stored with
+// code = the passphrase and kind: "passphrase" (no kind: a generated key). Settings shows and copies
+// it like a key.
+//
 // Every sealed value names its key: "enc:v2:<keyId>:<iv>:<data>" (AES-GCM, 256-bit key, random
 // 12-byte IV per value, base64), keyId = keyIdOf(salt) (records-data.js). The records hold
 // keys = {keyId: {salt, iterations, check}}: a PBKDF2-SHA-256 salt and round count, and check, a
@@ -30,7 +38,7 @@
 //
 // This profile's chrome.storage.local holds "vaultKey" = {id, salt, iterations, check, key, code}:
 // its key (raw bytes, base64), the verifier the records get once a value uses it, and code, the
-// 8-character key itself, so Settings can show it for another profile. "oldKeys" = {keyId: raw}
+// 8-character key itself (or the passphrase, kind "passphrase"), so Settings can show it for another profile. "oldKeys" = {keyId: raw}
 // keeps the keys it held before (an adopted or new key replaced them), only to open values still
 // sealed with them, e.g. this profile's Chrome sync copy while sharing is on. Neither is ever synced.
 // Trade-off: chrome.storage can only hold JSON, not a non-extractable CryptoKey, so both sit on disk
@@ -46,6 +54,7 @@ const VAULT_KEY = "vaultKey"
 const OLD_KEYS = "oldKeys"
 const KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 const KEY_LENGTH = 8
+const PASSPHRASE_MIN = 8
 const NEEDS_KEY = "The shared flows use another key. Enter it to share this profile's flows."
 const NO_KEY = "This profile has no key: enter another profile's key, or create one in Settings, to save values"
 const LOCKED_CHANGE = "Locked flows can't be changed here: they were encrypted on another profile (they can only be deleted)"
@@ -127,17 +136,27 @@ async function createKey(code, iterations = 600000) {
 }
 
 // The entry for input (as typed) when it is the key verifier checks, else throws "That key doesn't match".
+// input is tried as a key (parseKey), then exactly as typed, as a passphrase.
 /** @param {Verifier} verifier @param {string} input @returns {Promise<VaultKeyEntry & {id: string}>} */
 async function unlockVerifier(verifier, input) {
     const code = parseKey(input)
-    if (code) {
-        const raw = await deriveVaultBytes(code, fromB64(verifier.salt), verifier.iterations)
+    const tries = /** @type {[string, VaultKeyEntry["kind"]][]} */ (code ? [[code, undefined]] : [])
+    if (input !== code && input.length >= PASSPHRASE_MIN) tries.push([input, "passphrase"])
+    for (const [secret, kind] of tries) {
+        const raw = await deriveVaultBytes(secret, fromB64(verifier.salt), verifier.iterations)
         try {
             if (await openValue(await aesKey(raw), verifier.check) === CHECK_TEXT)
-                return {id: keyIdOf(verifier.salt), salt: verifier.salt, iterations: verifier.iterations, check: verifier.check, key: toB64(raw), code}
+                return {id: keyIdOf(verifier.salt), salt: verifier.salt, iterations: verifier.iterations, check: verifier.check, key: toB64(raw), code: secret, ...(kind ? {kind} : {})}
         } catch {}
     }
     throw new Error("That key doesn't match")
+}
+
+// A key made from a passphrase of the user's own, as typed (see the top). Throws when it is too short.
+/** @param {string} passphrase @param {number} [iterations] */
+async function createPassphraseKey(passphrase, iterations) {
+    if (passphrase.length < PASSPHRASE_MIN) throw new Error(`The passphrase needs at least ${PASSPHRASE_MIN} characters`)
+    return {...await createKey(passphrase, iterations), kind: /** @type {const} */ ("passphrase")}
 }
 
 // Which of verifiers (a records' keys) input is, other than this profile's own key (except: its id).
@@ -286,8 +305,8 @@ function resealRecords(data, id, keys) {
 
 // Makes entry this profile's key (holdKey) and seals again with it every value of data this profile
 // can open, written with write (store.set: its guard then drops the verifiers no value uses anymore).
-// Values sealed with keys it doesn't hold stay as they are. Entering another profile's key (adopt)
-// and "Generate a new key" both do this. Key first: if the write fails, the key this profile had
+// Values sealed with keys it doesn't hold stay as they are. Entering another profile's key (adopt),
+// "Generate a new key" and "Set my own passphrase" all do this. Key first: if the write fails, the key this profile had
 // is in oldKeys, so every value still opens.
 /** @param {VaultKeyEntry & {id: string}} entry @param {Records} data @param {(patch: RecordsPatch) => Promise<void>} write */
 async function switchKey(entry, data, write) {
@@ -383,6 +402,6 @@ async function openRunSteps(data, pageUrl) {
 }
 
 Object.assign(globalThis, {
-    generateKey, parseKey, formatKey, isSealed, createKey, unlockVerifier, matchKey, readKeyring, holdKey, ensureOwnKey, switchKey,
+    generateKey, parseKey, formatKey, isSealed, createKey, createPassphraseKey, unlockVerifier, matchKey, readKeyring, holdKey, ensureOwnKey, switchKey,
     aesKey, hasPlainValues, sealRecords, openRecords, sealForWrite, isLockedFlow, openRunSteps, recordsToShare,
 })

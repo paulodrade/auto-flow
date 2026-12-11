@@ -44,7 +44,7 @@ export default function VaultDialog() {
             {/* adopted: the dialog closes as the state changes (nothing locked anymore) */}
             {shown && <KeyForm onSubmit={adoptKey} onCancel={close}>
                 <Text size="sm">Some flows are locked: they were encrypted on another profile.</Text>
-                <Text size="sm">Enter that profile's key (Settings, on that profile) to unlock them. This profile then uses that key too.</Text>
+                <Text size="sm">Enter that profile's key or passphrase (Settings, on that profile) to unlock them. This profile then uses that key too.</Text>
             </KeyForm>}
         </Modal>
     )
@@ -79,8 +79,8 @@ export function KeyForm({children, onSubmit, onCancel, cancelLabel = "Not now"}:
         <form onSubmit={e => { e.preventDefault(); if (input.trim()) run() }}>
             <Stack gap="md">
                 <Stack gap={4}>{children}</Stack>
-                <TextInput label="Encryption key" placeholder="XXXX-XXXX" value={input} error={error} data-autofocus
-                           autoComplete="off" spellCheck={false} styles={{input: {fontFamily: "monospace", textTransform: "uppercase"}}}
+                <TextInput label="Key or passphrase" placeholder="XXXX-XXXX or the passphrase" value={input} error={error} data-autofocus
+                           autoComplete="off" spellCheck={false} styles={{input: {fontFamily: "monospace"}}}
                            onChange={e => { setInput(e.currentTarget.value); setError(null) }}/>
                 <Group justify="flex-end">
                     <Button variant="default" onClick={onCancel}>{cancelLabel}</Button>

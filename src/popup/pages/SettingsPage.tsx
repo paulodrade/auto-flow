@@ -1,7 +1,7 @@
 // The records page's Settings page: the defaults, the encryption key and sharing flows between profiles.
 import {useEffect, useState} from "react"
-import {Anchor, Button, Code, CopyButton, Group, Modal, NativeSelect, NumberInput, Stack, Switch, Text} from "@mantine/core"
-import {IconCheck, IconCopy, IconDeviceFloppy, IconEye, IconEyeOff, IconKey, IconLock, IconLockOpen, IconRefresh} from "@tabler/icons-react"
+import {Anchor, Button, Code, CopyButton, Group, Modal, NativeSelect, NumberInput, PasswordInput, Stack, Switch, Text} from "@mantine/core"
+import {IconCheck, IconCopy, IconDeviceFloppy, IconEye, IconEyeOff, IconKey, IconLock, IconLockOpen, IconPencil, IconRefresh} from "@tabler/icons-react"
 import {DEFAULT_SETTINGS, settings, saveSettings} from "../lib/settings.ts"
 import {useOpenIn} from "../hooks/useChromeStorage.ts"
 import {HOST_REPO_URL, useHostStatus} from "../hooks/useHostStatus.ts"
@@ -11,7 +11,7 @@ import {useTimedMessage} from "../hooks/useTimedMessage.ts"
 import HostStatusLine from "../components/HostStatusLine.tsx"
 import {askKey, KeyForm} from "../components/VaultDialog.tsx"
 import {useConfirm} from "../components/ConfirmDialog.tsx"
-import {adoptSharedKey, createKeyNow, formatKey, lockProfile, newKey, useVault} from "../lib/vault.ts"
+import {adoptSharedKey, createKeyNow, formatKey, lockProfile, newKey, setPassphrase, useVault} from "../lib/vault.ts"
 import {store} from "../lib/records.ts"
 import {plural} from "../lib/text.ts"
 import {ICON} from "../theme.ts"
@@ -35,6 +35,7 @@ export default function SettingsPage({onBack}: {onBack: () => void}) {
     const [showKey, setShowKey] = useState(false)
     const [keyError, setKeyError] = useState<string | null>(null)
     const [ask, confirmDialog] = useConfirm()
+    const [askPassphrase, setAskPassphrase] = useState(false)
     const askNewKey = () => ask({
         title: "Generate a new key?",
         text: "Every value this profile can read is encrypted again with the new key. Your other profiles will need the new key to use those flows.",
@@ -108,17 +109,19 @@ export default function SettingsPage({onBack}: {onBack: () => void}) {
             <Section title="Encryption key">
                 {vault?.code && <>
                     <Group gap="sm">
-                        <Code fz="md" aria-label="Encryption key">{showKey ? formatKey(vault.code) : "••••-••••"}</Code>
+                        <Code fz="md" aria-label={vault.passphrase ? "Passphrase" : "Encryption key"}>
+                            {showKey ? shown(vault.code, vault.passphrase) : vault.passphrase ? "••••••••" : "••••-••••"}
+                        </Code>
                         <Button size="xs" variant="default" leftSection={showKey ? <IconEyeOff size={ICON.sm}/> : <IconEye size={ICON.sm}/>}
                                 onClick={() => setShowKey(v => !v)}>{showKey ? "Hide" : "Show"}</Button>
-                        <CopyButton value={formatKey(vault.code)}>
+                        <CopyButton value={shown(vault.code, vault.passphrase)}>
                             {({copied, copy}) =>
                                 <Button size="xs" variant="default" leftSection={copied ? <IconCheck size={ICON.sm}/> : <IconCopy size={ICON.sm}/>}
                                         onClick={copy}>{copied ? "Copied" : "Copy"}</Button>}
                         </CopyButton>
                     </Group>
                     <Text size="sm" c="dimmed">
-                        This profile's key. Keep it somewhere safe (e.g. your password manager): another profile needs it to use
+                        This profile's {vault.passphrase ? "passphrase" : "key"}. Keep it somewhere safe: another profile needs it to use
                         the flows encrypted here.
                     </Text>
                 </>}
@@ -144,6 +147,9 @@ export default function SettingsPage({onBack}: {onBack: () => void}) {
                             }}>Create a key for this profile</Button>}
                         {vault.code && <>
                             <Button variant="default" leftSection={<IconKey size={ICON.md}/>} onClick={askNewKey}>Generate a new key</Button>
+                            <Button variant="default" leftSection={<IconPencil size={ICON.md}/>} onClick={() => setAskPassphrase(true)}>
+                                Set my own passphrase
+                            </Button>
                             <Button variant="default" leftSection={<IconLock size={ICON.md}/>} onClick={() => lockProfile()}
                                     title="Forget the keys in this profile: its values can't be read until a key is entered again">
                                 Lock this profile
@@ -152,6 +158,9 @@ export default function SettingsPage({onBack}: {onBack: () => void}) {
                     </Group>}
                 {keyError && <Text c="red" size="sm">{keyError}</Text>}
                 {confirmDialog}
+                <Modal opened={askPassphrase} onClose={() => setAskPassphrase(false)} centered title="Set my own passphrase">
+                    {askPassphrase && <PassphraseForm onClose={() => setAskPassphrase(false)}/>}
+                </Modal>
             </Section>
             <Section title="Share flows between profiles">
                 <Text size="sm">
@@ -182,5 +191,53 @@ export default function SettingsPage({onBack}: {onBack: () => void}) {
                 <Text size="xs" c="dimmed">Fill values are stored encrypted in this profile's storage and in the local app's file.</Text>
             </Section>
         </Stack>
+    )
+}
+
+/** The key as Settings shows and copies it: a generated key as XXXX-XXXX, a passphrase as it is. */
+const shown = (code: string, passphrase: boolean) => passphrase ? code : formatKey(code)
+
+const PASSPHRASE_MIN = 8
+
+/** "Set my own passphrase": typed twice, used exactly as typed. Inside the modal, so every opening starts empty. */
+function PassphraseForm({onClose}: {onClose: () => void}) {
+    const [passphrase, setValue] = useState("")
+    const [again, setAgain] = useState("")
+    const [busy, setBusy] = useState(false)
+    const [error, setError] = useState<string | null>(null)
+    const short = passphrase.length < PASSPHRASE_MIN
+    const run = async () => {
+        setBusy(true)
+        setError(null)
+        try {
+            await setPassphrase(passphrase)
+            onClose()
+        } catch (err) {
+            setError("Couldn't set the passphrase: " + (err as Error).message)
+            setBusy(false)
+        }
+    }
+    return (
+        <form onSubmit={e => { e.preventDefault(); if (!short && passphrase === again) run() }}>
+            <Stack gap="md">
+                <Text size="sm">
+                    It replaces this profile's key: every value this profile can read is encrypted again with the passphrase.
+                    Your other profiles will need the new passphrase to use those flows.
+                </Text>
+                <PasswordInput label="Passphrase" description={`At least ${PASSPHRASE_MIN} characters. Upper and lower case count.`}
+                               value={passphrase} data-autofocus autoComplete="new-password"
+                               error={passphrase && short ? `At least ${PASSPHRASE_MIN} characters` : null}
+                               onChange={e => { setValue(e.currentTarget.value); setError(null) }}/>
+                <PasswordInput label="Confirm passphrase" value={again} autoComplete="new-password"
+                               error={again && again !== passphrase ? "The passphrases don't match" : null}
+                               onChange={e => { setAgain(e.currentTarget.value); setError(null) }}/>
+                {error && <Text c="red" size="sm">{error}</Text>}
+                <Group justify="flex-end">
+                    <Button variant="default" onClick={onClose}>Cancel</Button>
+                    <Button type="submit" color="danger" leftSection={<IconKey size={ICON.md}/>} loading={busy}
+                            disabled={short || passphrase !== again}>Set passphrase</Button>
+                </Group>
+            </Stack>
+        </form>
     )
 }
