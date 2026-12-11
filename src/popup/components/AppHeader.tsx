@@ -58,19 +58,12 @@ export default function AppHeader({isPopup = false, locked = false, page, onActi
                 <Image src={chrome.runtime.getURL("images/icon-48.png")} w={24} h={24} alt=""/>
                 <Text fw={700}>Auto Flow</Text>
             </Group>
-            {!menu && <Group gap={4} justify="center">
+            {!menu &&
                 <Group component="nav" aria-label="Pages" gap={4} justify="center">
                     {PAGES.map(({page: name, label, Icon}) =>
                         <Button key={name} {...barButton} {...(name === page && {variant: "light", color: "blue", "aria-current": "page"})}
                                 leftSection={<Icon size={ICON.sm}/>} onClick={() => onAction(name)}>{label}</Button>)}
-                </Group>
-                <Group gap={4} justify="center">
-                    <Button {...barButton} leftSection={<IconDownload size={ICON.sm}/>} onClick={() => onAction("export")}>Export…</Button>
-                    <Button {...barButton} leftSection={<IconUpload size={ICON.sm}/>} onClick={() => onAction("import")}>Import…</Button>
-                    <Button {...barButton} leftSection={<PauseIcon size={ICON.sm}/>} disabled={paused === null}
-                            onClick={() => setPaused(!paused)}>{pauseLabel}</Button>
-                </Group>
-            </Group>}
+                </Group>}
             <Group className="app-header-end" gap={12} wrap="nowrap">
             {vaultLocked &&
                 <Tooltip {...MULTILINE_TOOLTIP} position="bottom-end" label={<>
@@ -81,6 +74,17 @@ export default function AppHeader({isPopup = false, locked = false, page, onActi
                         <IconLock size={ICON.lg}/>
                     </ActionIcon>
                 </Tooltip>}
+            {!menu &&
+                <Group gap={4} wrap="nowrap">
+                    {[
+                        {label: "Export…", Icon: IconDownload, run: () => onAction("export")},
+                        {label: "Import…", Icon: IconUpload, run: () => onAction("import")},
+                        {label: pauseLabel, Icon: PauseIcon, run: () => setPaused(!paused), disabled: paused === null},
+                    ].map(({label, Icon, run, disabled}) =>
+                        <Tooltip key={label} label={label} position="bottom">
+                            <ActionIcon color="gray" aria-label={label} disabled={disabled} onClick={run}><Icon size={ICON.lg}/></ActionIcon>
+                        </Tooltip>)}
+                </Group>}
             <Tooltip {...MULTILINE_TOOLTIP} position="bottom-end" label={autoSave
                 ? "Auto save on: every change to a flow is saved as you make it."
                 : "Auto save off: changes stay on screen until you click Save or Save all."}>
