@@ -49,25 +49,25 @@ export default function AppHeader({isPopup = false, locked = false, page, onActi
     const pauseLabel = paused ? "Resume auto-runs" : "Pause all auto-runs"
     const barButton = {size: "xs", variant: "subtle", color: "gray"} as const
     return (
-        <Group className="app-header" justify="space-between" wrap={isPopup ? "nowrap" : "wrap"}>
+        <Group className="app-header" justify="space-between" wrap="nowrap">
             <Group gap={8} wrap="nowrap">
                 <Image src={chrome.runtime.getURL("images/icon-48.png")} w={24} h={24} alt=""/>
                 <Text fw={700}>Auto Flow</Text>
             </Group>
-            <Group gap={12} wrap={isPopup ? "nowrap" : "wrap"}>
-            {!isPopup && <>
-                <Group component="nav" aria-label="Pages" gap={4}>
+            {!isPopup && <Group gap={4} justify="center">
+                <Group component="nav" aria-label="Pages" gap={4} justify="center">
                     {PAGES.map(({page: name, label, Icon}) =>
                         <Button key={name} {...barButton} {...(name === page && {variant: "light", color: "blue", "aria-current": "page"})}
                                 leftSection={<Icon size={ICON.sm}/>} onClick={() => onAction(name)}>{label}</Button>)}
                 </Group>
-                <Group gap={4}>
+                <Group gap={4} justify="center">
                     <Button {...barButton} leftSection={<IconDownload size={ICON.sm}/>} onClick={() => onAction("export")}>Export…</Button>
                     <Button {...barButton} leftSection={<IconUpload size={ICON.sm}/>} onClick={() => onAction("import")}>Import…</Button>
                     <Button {...barButton} leftSection={<PauseIcon size={ICON.sm}/>} disabled={paused === null}
                             onClick={() => setPaused(!paused)}>{pauseLabel}</Button>
                 </Group>
-            </>}
+            </Group>}
+            <Group className="app-header-end" gap={12} wrap="nowrap">
             {vaultLocked &&
                 <Tooltip {...MULTILINE_TOOLTIP} position="bottom-end" label={<>
                     Some flows are locked: they were encrypted on another profile.<br/>
