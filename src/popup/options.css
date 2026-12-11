@@ -137,3 +137,15 @@ body:not(.panel, .popup) .app-header { position: sticky; top: 0; z-index: 3; }
 /* A fixed modal adds no height to the popup, which is only as tall as its content: while one URL's
    flows show in a modal over it (its other pages of the site), it takes Chrome's full height. */
 body.popup:has(.url-modal) .app { height: 600px; }
+/* The selects' list drawn by the page instead of the system (which uses its own accent color, not the
+   app's blue). Chrome before 135 ignores this and keeps the system's list. */
+select[class], ::picker(select) { appearance: base-select; }
+select { align-items: center; }
+select::picker-icon, option::checkmark { display: none; }
+::picker(select) { margin-top: 4px; padding: 4px; border: 1px solid var(--mantine-color-gray-3);
+                   border-radius: var(--mantine-radius-sm); background: var(--mantine-color-white);
+                   box-shadow: var(--mantine-shadow-md); }
+option { min-height: 0; padding: 6px 8px; line-height: 1.4; border-radius: var(--mantine-radius-sm); color: var(--mantine-color-black); background: none; }
+option:hover, option:focus-visible { background: var(--mantine-color-gray-1); outline: none; }
+option:checked { background: var(--mantine-color-blue-6); color: var(--mantine-color-white); }
+option:disabled { color: var(--mantine-color-gray-5); background: none; }
