@@ -40,13 +40,14 @@ interface AppHeaderProps {
 }
 
 /** Icon and name, the lock icon while some flows are locked here, the Auto save switch
- * and the menu: every item on the bar of the records page when it fits, else under "more". */
+ * and the pages: on the bar of the records page when they fit, else under "more". The records page
+ * also has Export, Import and Pause as icons; the popup has Pause under "more". */
 export default function AppHeader({isPopup = false, locked = false, page, onAction = openRecords}: AppHeaderProps) {
     const [autoSave, setAutoSave] = useAutoSave()
     const [paused, setPaused] = usePausedAll()
     const vault = useVault()
     const vaultLocked = !!vault && (vault.lockedFlows > 0 || vault.needsKey)
-    // Too narrow for the bar's items: they go under "more".
+    // Too narrow for the pages' buttons: they go under "more".
     const narrow = useMediaQuery("(max-width: 879.98px)", undefined, {getInitialValueInEffect: false})
     const menu = isPopup || narrow
     const PauseIcon = paused ? IconPlayerPlayFilled : IconPlayerPauseFilled
@@ -74,7 +75,7 @@ export default function AppHeader({isPopup = false, locked = false, page, onActi
                         <IconLock size={ICON.lg}/>
                     </ActionIcon>
                 </Tooltip>}
-            {!menu &&
+            {!isPopup &&
                 <Group gap={4} wrap="nowrap">
                     {[
                         {label: "Export…", Icon: IconDownload, run: () => onAction("export")},
@@ -107,12 +108,9 @@ export default function AppHeader({isPopup = false, locked = false, page, onActi
                             <Menu.Item leftSection={<IconListDetails size={ICON.md}/>} onClick={() => onAction("records")}>
                                 {isPopup ? "Manage all records" : "All records"}
                             </Menu.Item>}
-                        <Menu.Item leftSection={<PauseIcon size={ICON.md}/>} disabled={paused === null || locked}
-                                   onClick={() => setPaused(!paused)}>{pauseLabel}</Menu.Item>
-                        <Menu.Divider/>
-                        {!isPopup && <>
-                            <Menu.Item leftSection={<IconDownload size={ICON.md}/>} onClick={() => onAction("export")}>Export…</Menu.Item>
-                            <Menu.Item leftSection={<IconUpload size={ICON.md}/>} onClick={() => onAction("import")}>Import…</Menu.Item>
+                        {isPopup && <>
+                            <Menu.Item leftSection={<PauseIcon size={ICON.md}/>} disabled={paused === null || locked}
+                                       onClick={() => setPaused(!paused)}>{pauseLabel}</Menu.Item>
                             <Menu.Divider/>
                         </>}
                         {PAGES.filter(p => isPopup ? p.page === "settings" : p.page !== "records" && p.page !== page).map(({page: name, label, Icon}) =>
