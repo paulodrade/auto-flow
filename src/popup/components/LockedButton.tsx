@@ -23,9 +23,11 @@ interface LockedButtonProps {
     onClick?: () => void
     Icon?: TablerIcon
     color?: string
+    /** An icon button's look: tinted by default, "subtle" for a Delete (plain, tinted on hover). */
+    variant?: "light" | "subtle"
 }
 
-export default function LockedButton({label, size, iconSize = ICON.md, children, onClick = askKey, Icon = IconLock, color = "orange"}: LockedButtonProps) {
+export default function LockedButton({label, size, iconSize = ICON.md, children, onClick = askKey, Icon = IconLock, color = "orange", variant = "light"}: LockedButtonProps) {
     // The row or card header around it opens on a click: this one only does its own job.
     const open = (e: MouseEvent | KeyboardEvent) => {
         e.stopPropagation()
@@ -39,7 +41,7 @@ export default function LockedButton({label, size, iconSize = ICON.md, children,
         <Tooltip {...MULTILINE_TOOLTIP} label={label}>
             {children
                 ? <Button {...common} variant="subtle" leftSection={<Icon size={iconSize}/>}>{children}</Button>
-                : <ActionIcon {...common} variant="light" size={size}><Icon size={iconSize}/></ActionIcon>}
+                : <ActionIcon {...common} variant={variant} size={size}><Icon size={iconSize}/></ActionIcon>}
         </Tooltip>
     )
 }

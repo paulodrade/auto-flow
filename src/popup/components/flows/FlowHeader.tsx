@@ -67,7 +67,7 @@ export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, s
     const steps = rows.length
     const narrow = useNarrow() // the actions go on a line of their own
     const actions = {gap: narrow ? 8 : "md", wrap: "nowrap", flex: narrow ? "1 1 100%" : undefined, justify: "flex-end"} as const
-    const deleteLocked = <LockedButton label="Delete flow" Icon={IconTrash} color="danger" onClick={onDelete}
+    const deleteLocked = <LockedButton label="Delete flow" Icon={IconTrash} color="danger" variant="subtle" onClick={onDelete}
                                        size={CARD_ACTION.size} iconSize={ICON.lg}/>
     const stepCount = <Text size="sm" c="dimmed" className="nowrap" flex={narrow ? 1 : undefined}>{steps} {plural(steps, "step")}</Text>
     return (
@@ -120,7 +120,7 @@ export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, s
                     {locked
                         ? deleteLocked
                         : <Tooltip label="Delete flow">
-                            <ActionIcon {...CARD_ACTION} color="danger" aria-label="Delete flow" onClick={onDelete}>
+                            <ActionIcon {...CARD_ACTION} variant="subtle" color="danger" aria-label="Delete flow" onClick={onDelete}>
                                 <IconTrash size={ICON.lg}/>
                             </ActionIcon>
                         </Tooltip>}
