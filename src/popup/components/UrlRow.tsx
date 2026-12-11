@@ -43,7 +43,7 @@ export default function UrlRow({url, label, count, locked = 0, onOpen, onDelete,
                 <Box flex={1} miw={0}><SiteTitle url={url} label={label}/></Box>
                 <Group gap={8} wrap="nowrap">
                     <Text size="sm" c="dimmed" className="nowrap">
-                        {locked > 0 ? `${locked} locked of ${count} ${plural(count, "flow")}` : `${count} ${plural(count, "flow")}`}
+                        {locked > 0 ? `${locked} of ${count} ${plural(count, "flow")} locked` : `${count} ${plural(count, "flow")}`}
                     </Text>
                     {onDelete &&
                         <ActionIcon color="danger" aria-label="Delete URL" title="Delete URL" onClick={onDelete}>
