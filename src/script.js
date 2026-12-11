@@ -1,5 +1,5 @@
 // Replays a flow's steps one after another, in the order they are listed
-// (src/autorun.js starts it on page load). Each step's delay counts from the previous
+// (src/autorun.js starts it on page load or URL change). Each step's delay counts from the previous
 // action (the first one from page load); then it waits for its element and clicks or
 // fills it. Wrapped in a block so the side panel's Play button can inject this file again on
 // pages opened before the extension loaded, without redeclaring anything.

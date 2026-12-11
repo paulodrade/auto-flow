@@ -50,7 +50,7 @@ export default function HelpPage({onBack}: {onBack: () => void}) {
             </Section>
             <Section title="Auto-run and Play">
                 <Text size="sm">
-                    A flow with Auto-run on runs by itself when its page loads, at most the max attempts in a row in one tab
+                    A flow with Auto-run on runs by itself when its page loads (or the site moves to it without a reload), at most the max attempts in a row in one tab
                     (so a page that keeps reloading doesn't loop). Play runs the page's Auto-run flows, or one flow, right now
                     and shows a bar with Pause and Stop.
                 </Text>

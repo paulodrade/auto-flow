@@ -64,8 +64,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true // the answer is sent asynchronously
 })
 
-// autorun.js on page load: the steps of the enabled flows saved for the page the message came
-// from (the browser's sender.url, not a URL the page could choose), decrypted, with the site's max
+// autorun.js on page load or URL change: the steps of the enabled flows saved for the page the
+// message came from, decrypted, with the site's max
 // attempts and the Settings page's values. Nothing while "Pause all auto-runs" is on.
 /** @param {string} url */
 async function autorunFor(url) {
@@ -81,7 +81,10 @@ async function autorunFor(url) {
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type !== "autorun") return
     if (sender.id !== chrome.runtime.id || !sender.url || !/^https?:/.test(sender.url)) return sendResponse({steps: []})
-    autorunFor(sender.url).then(sendResponse, err => {
+    // sender.url may stay at the URL that was loaded when the site changes it without a load, so the
+    // script sends its own; only the same site's is taken, whatever runs in that page.
+    const url = URL.canParse(message.url) && new URL(message.url).origin === new URL(sender.url).origin ? message.url : sender.url
+    autorunFor(url).then(sendResponse, err => {
         console.warn("Auto Flow: auto-run failed", err)
         sendResponse({steps: []})
     })

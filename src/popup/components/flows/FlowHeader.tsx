@@ -85,7 +85,7 @@ export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, s
                     </UnstyledButton>
                     {/* No visible label: the tooltip says what it does, like the icon buttons. */}
                     <Tooltip {...MULTILINE_TOOLTIP} label={enabled
-                        ? "Auto-run on: this flow runs by itself when the page loads."
+                        ? "Auto-run on: this flow runs by itself when the page opens."
                         : "Auto-run off: this flow only runs with Play. Turning it on asks for access to this site."}>
                         <Box display="flex">
                             <Switch checked={enabled} aria-label="Auto-run" onChange={e => switchAutorun(e.currentTarget.checked)}/>

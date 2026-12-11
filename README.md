@@ -49,7 +49,7 @@ of clicks and typed values.
   field with a value, and finds its element with a CSS selector. A step waits its delay after the previous
   one (the first counts from page load), then waits for its element and acts. A page can have several
   flows, which run top to bottom (the order can be changed by dragging, or with Alt+Arrow Up/Down on a focused grip).
-- **Auto-run vs Play**: a flow with Auto-run on runs by itself when its page loads, at most "max attempts"
+- **Auto-run vs Play**: a flow with Auto-run on runs by itself when its page loads (or the site moves to it without a reload), at most "max attempts"
   times in a row in one tab, so a page that keeps reloading doesn't loop. Play runs the page's Auto-run flows,
   or a single flow, right away.
 - **Site access only where you allow it**: Auto-run is off for a new flow. Turning it on asks Chrome for
