@@ -37,6 +37,38 @@ export async function playOnTab(steps: RunStep[], which: PlayWhich): Promise<"st
     return result!
 }
 
+let highlighting: Promise<unknown> = Promise.resolve()
+/** Outlines the one element selector matches on the active tab, like the picker does, scrolling to it
+ * when it is out of view or under the popup (the top right of the page, roughly); null removes the outline. Calls run in order. A page that can't be scripted is left alone. */
+export function highlightOnTab(selector: string | null) {
+    highlighting = highlighting.then(async () => {
+        const tabId = (await activeTab()).id!
+        if (selector) await chrome.scripting.executeScript({target: {tabId}, files: ["src/overlay.js", "src/selector.js"]})
+        await chrome.scripting.executeScript({target: {tabId}, func: (selector: string | null, popupWidth: number, popupHeight: number) => {
+            const ID = "__autoFlowHighlight"
+            const remove = () => document.getElementById(ID)?.remove()
+            remove()
+            const el = selector?.trim() ? globalThis.autoFlowSelector.query(selector) : null
+            if (!el) return
+            let r = el.getBoundingClientRect()
+            const covered = r.right > innerWidth - popupWidth && r.top < popupHeight
+            if (covered || r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth) {
+                el.scrollIntoView({block: "end", inline: "nearest", behavior: "instant"})
+                r = el.getBoundingClientRect()
+            }
+            const {COLORS} = globalThis.autoFlowOverlay
+            const box = document.createElement("div")
+            box.id = ID
+            box.style.cssText = "position:fixed;z-index:2147483647;pointer-events:none;" +
+                `border:2px solid ${COLORS.accent};background:${COLORS.accentBg};border-radius:3px;` +
+                `top:${r.top}px;left:${r.left}px;width:${r.width}px;height:${r.height}px`
+            document.documentElement.append(box)
+            // The popup may close without a mouse leave: the mouse back on the page removes it.
+            window.addEventListener("mousemove", remove, {capture: true, once: true})
+        }, args: [selector, window.innerWidth + 100, window.innerHeight]})
+    }).catch(() => {})
+}
+
 /** Whether a manual run is playing in that tab, asked of the page itself. */
 export const isPlaying = (tabId: number) => chrome.scripting.executeScript({target: {tabId}, func: () => !!window.__autoFlowPlaying})
     .then(([r]) => r?.result === true, () => false)

@@ -4,6 +4,7 @@ import {ActionIcon, Group, NativeSelect, NumberInput, TextInput} from "@mantine/
 import {IconFocus2, IconGripVertical, IconTrash} from "@tabler/icons-react"
 import type {StepRow as Row} from "../../lib/steps.ts"
 import {isSealed} from "../../lib/vault.ts"
+import {highlightOnTab} from "../../lib/tab.ts"
 import {CARD_ACTION, ICON, SPACE} from "../../theme.ts"
 
 interface StepRowProps {
@@ -56,6 +57,7 @@ export default function StepRow({row, dragProps, gripProps, canPick, canFill, on
                            // md (28): fits inside the input.
                            <ActionIcon color="gray" size="md"
                                        title="Pick the element by clicking it on the page" aria-label="Pick element"
+                                       onMouseEnter={() => highlightOnTab(row.selector)} onMouseLeave={() => highlightOnTab(null)}
                                        onClick={onPick}>
                                <IconFocus2 size={ICON.lg}/>
                            </ActionIcon>}/>

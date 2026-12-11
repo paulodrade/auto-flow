@@ -28,7 +28,7 @@ interface AutoFlowBar {
 }
 
 declare var store: AutoFlowStore
-declare var autoFlowSelector: { count(selector: string): number; unique(selector: string): boolean; selectorFor(el: Element): string }
+declare var autoFlowSelector: { count(selector: string): number; unique(selector: string): boolean; query(selector: string): Element | null; selectorFor(el: Element): string }
 /** overlay.js: the on-page toast, bar and step rows shared by the player, the recorder and the picker. */
 declare var autoFlowOverlay: {
     COLORS: Record<string, string>
