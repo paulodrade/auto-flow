@@ -4,7 +4,7 @@
 // KeyForm is also Settings' "share flows" key prompt.
 import {useEffect, useRef, useState} from "react"
 import type {ReactNode} from "react"
-import {Button, Group, Modal, Stack, Text, TextInput} from "@mantine/core"
+import {Button, Group, Modal, Stack, PasswordInput, Text} from "@mantine/core"
 import {IconLockOpen} from "@tabler/icons-react"
 import {adoptKey, dismissKeyPrompt, useVault} from "../lib/vault.ts"
 import {ICON} from "../theme.ts"
@@ -79,7 +79,7 @@ export function KeyForm({children, onSubmit, onCancel, cancelLabel = "Not now"}:
         <form onSubmit={e => { e.preventDefault(); if (input.trim()) run() }}>
             <Stack gap="md">
                 <Stack gap={4}>{children}</Stack>
-                <TextInput label="Key or passphrase" placeholder="XXXX-XXXX or the passphrase" value={input} error={error} data-autofocus
+                <PasswordInput label="Key or passphrase" placeholder="XXXX-XXXX or the passphrase" value={input} error={error} data-autofocus
                            autoComplete="off" spellCheck={false} styles={{input: {fontFamily: "monospace"}}}
                            onChange={e => { setInput(e.currentTarget.value); setError(null) }}/>
                 <Group justify="flex-end">
