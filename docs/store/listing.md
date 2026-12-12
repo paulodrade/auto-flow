@@ -1,47 +1,72 @@
 # Chrome Web Store listing: Auto Flow
 
-Material for the Chrome Web Store Developer Dashboard. It describes the extension as of Part 2 of
-[the roadmap](../roadmap.md) (1.5.50 and later). The privacy policy it links to is
-[docs/privacy.md](../privacy.md).
+Material for the Chrome Web Store Developer Dashboard, for version 1.6.0. The privacy policy it links
+to is [docs/privacy.md](../privacy.md). The same listing in the other nine languages of the extension is
+in [listing/](listing/), one file per language.
 
 ## Before publishing
 
-Part 2 is merged, so these claims hold for the code on `main`. Check each one again against the build
-you upload; if any is false there, either fix it or edit the text that relies on it.
+Each claim below was checked against the code on `main` at 1.6.0. Check again against the build you
+upload; if any is false there, either fix it or edit the text that relies on it.
 
-- [x] **Encrypted fill values.** The first time a value is saved, an 8-character key is generated with no
-      prompt; every fill value is encrypted (AES-GCM) before it is stored, with a key derived from it and
-      kept only in `chrome.storage.local` (`src/vault.js`). Nothing plain is written once the key exists.
-- [x] **Auto-run is off by default.** A new flow is created with `disabled: true` (`newDraft` in
-      `src/popup/components/flows/UrlFlows.tsx`).
+- [x] **Encrypted fill values.** On install the service worker makes an 8-character key for the profile
+      with no prompt (`ensureOwnKey` in `src/vault.js`); every fill value is stored encrypted (AES-GCM)
+      with a key derived from it, kept only in `chrome.storage.local`.
+- [x] **Own passphrase.** Settings → "Set my own passphrase" replaces the generated key with a passphrase
+      of at least 8 characters, used as typed (`createPassphraseKey` in `src/vault.js`,
+      `PassphraseForm` in `src/popup/pages/SettingsPage.tsx`); Settings shows and copies it with Show and
+      Copy, like the generated key.
+- [x] **Ten languages.** `src/i18n/*.json` and `_locales/` cover en, zh-CN, hi, es, fr, ar, bn, pt-BR, ru
+      and ur. On install or update the worker picks the browser's language when it is one of them, else
+      English (`setDefaultLanguage` in `src/service_worker.js`); Settings → Language changes it for the
+      pages and the bar on web pages.
+- [x] **Toolbar badge.** The icon shows "!" while flows are locked or the profile needs a key
+      (`lockBadge` in `src/vault.js`, `refreshBadge` in `src/service_worker.js`).
+- [x] **Live notice between profiles.** With the local app, an open Auto Flow page (side panel, popup,
+      records page) keeps a port to it; `fs.watch` in `native/host.mjs` reports another profile's save,
+      the page reads the flows again, and the key dialog opens when a new lock appears
+      (`watch` in `src/store.js`, `VaultDialog.tsx`). Nothing is pushed to a profile with no Auto Flow
+      page open; its badge is read again when tabs or windows change, at most once a minute.
+- [x] **Locked count.** All records shows "x of y flows locked" on a page's row (`urlRow.locked`).
+- [x] **Auto-run on single-page apps.** `src/autorun.js` runs again on the Navigation API's
+      `currententrychange`, so a URL change without a page load also runs that URL's flows.
+- [x] **Auto-run is off by default.** A new flow is created with `disabled: true`.
 - [x] **No access to all sites.** `manifest.json` has no `host_permissions` and no `content_scripts`;
-      `optional_host_permissions` is `*://*/*`, requested per site when Auto-run is turned on or from the site access notice, and
-      the auto-run script is registered per granted site with `chrome.scripting.registerContentScripts`.
-- [x] **`activeTab` is in `permissions`.**
-- [x] **No password or login wording.** The value masking by selector, the README and the UI texts
-      no longer mention passwords or logins; values are just values.
-- [x] **Existing users migrated**: the update gives back the old all-sites access once; flows keep
-      Auto-run on and a notice asks for their sites in one click; plain values are encrypted by the next
-      save or on unlock.
-- [ ] **Version bumped** in `manifest.json` and the zip built from that commit.
-- [ ] **Checked by hand on a real Chrome** (the per-site prompt can't be automated headless): the
-      manual checklist in the Part 2 report, in particular the Auto-run switch's prompt from the side panel and the popup.
+      `optional_host_permissions` is `*://*/*`, asked per site; the auto-run script is registered per
+      granted site with `chrome.scripting.registerContentScripts`.
+- [x] **No network calls.** A search of `src/` for `fetch(`, `XMLHttpRequest`, `WebSocket` and
+      `sendBeacon` finds nothing; no remote code.
+- [x] **Version 1.6.0** in `manifest.json`; `auto-flow.zip` built from it with `npm run package`, whose
+      content check passed.
+- [ ] **Checked by hand on a real Chrome** (the per-site prompt can't be automated headless): load the zip
+      unpacked in a clean profile, then Record, Target, Play, the Auto-run switch's site prompt from the side
+      panel and from the popup, the key on a second profile, Set my own passphrase, Language, Export/Import,
+      and that no site access is listed in the extension's details before any is allowed.
 
-Also confirm before writing anything about the optional local app in the listing: `native/install.sh`
-allows only the extension IDs derived from an unpacked folder, so it does not cover the Web Store ID
-yet. The listing below mentions the local app only as optional and points to the README.
+Known limits to keep in mind:
+
+- **Urdu.** Chrome's list of supported `_locales` codes has no `ur`; Chrome ignores that folder, so the
+  dashboard will most likely not offer Urdu as a listing language. The extension's own UI still has Urdu
+  (it comes from `src/i18n/ur.json`, not `_locales`). [listing/ur.md](listing/ur.md) is ready in case the
+  dashboard does offer it.
+- **Local app and the store ID.** `native/install.mjs` has `STORE_EXTENSION_ID = ""` (TODO): until it is
+  set to the ID the dashboard assigns, store users register the local app with `native/install.sh --id <id>`,
+  as the README says. The listing mentions the local app only as optional and points to the README.
 
 ## Store listing
 
-**Name:** Auto Flow
+**Name:** Auto Flow (from the package, the same in every language).
 
-**Short description** (summary, max 132 characters; 102 used):
+**Short description / summary** (max 132 characters). The dashboard takes the summary from the package:
+the manifest's `description`, which is `appDescription` in `_locales/<code>/messages.json`. Each language
+file in [listing/](listing/) repeats its text. English (75 characters):
 
-> Records clicks and typed values on a page, then plays them back with one click or when the page loads.
+> Runs saved click and fill steps automatically on the pages you visit often.
 
-**Category:** Workflow & Planning (alternative: Tools).
+**Category:** Productivity → Workflow & Planning (alternative: Tools).
 
-**Language:** English.
+**Language:** English is the default (`default_locale`); add a localized description for each of the
+other languages from [listing/](listing/).
 
 **Detailed description:**
 
@@ -51,36 +76,45 @@ yet. The listing below mentions the local app only as optional and points to the
 > FLOWS
 > A flow is a list of steps saved for one page. Each step either clicks an element or fills a field
 > with a value, and finds its element with a CSS selector. A page can have several flows, run top to
-> bottom; drag to reorder them.
+> bottom; drag to reorder them. An address with * covers several pages, e.g. a whole site.
 >
 > RECORD, TARGET, EDIT
 > • Record: do the steps yourself; each click becomes a click step and each edited field a fill step.
 > • Target: pick a step's element by clicking it on the page.
-> • Edit any step's selector, value and delay by hand.
+> • Edit any step's selector, value and delay by hand. Short messages confirm a save or explain an error.
 >
 > PLAY OR AUTO-RUN
 > • Play runs a flow right away, with an on-page bar showing each step, Pause and Stop. If an element
 >   never shows up, the run pauses on that step and offers to open the flow to fix it.
 > • Auto-run is off by default. Turn it on for a flow and Chrome asks you to allow Auto Flow on that
->   one site; from then on the flow runs by itself when the page loads, a limited number of times in a
->   row so it never loops.
+>   one site; from then on the flow runs by itself when the page loads, and when a single-page app moves
+>   to that address without a reload. It runs a limited number of times in a row, so it never loops.
 > • "Pause all auto-runs" stops every auto-run at once.
 >
 > YOUR DATA STAYS WITH YOU
 > • Flows are stored in your Chrome profile (and synced by Chrome to your other devices if Chrome sync
 >   is on). Nothing is sent to the developer or to anyone else; there are no analytics.
-> • Fill values are encrypted with a key Auto Flow makes for you. The key stays in this Chrome
->   profile; another profile or device asks for it once.
+> • Fill values are encrypted with a key Auto Flow makes for you when it is installed, or with a
+>   passphrase of your own (at least 8 characters) set in Settings, where you can show and copy it.
+>   The key stays in this Chrome profile; another profile or device asks for it once.
+> • Flows encrypted with a key this profile doesn't have show a lock, All records says how many of a
+>   page's flows are locked, and the toolbar icon shows "!" until you enter the key.
 > • Auto Flow has no access to any site until you turn on Auto-run there.
 > • Export saves all your flows to one file encrypted with a passphrase; Import adds flows from such a
 >   file without changing the ones you have.
 >
-> Optional: a local app (see the project README) lets several Chrome profiles on one computer share
-> the same flows.
+> TEN LANGUAGES
+> English, 简体中文, हिन्दी, Español, Français, العربية, বাংলা, Português (Brasil), Русский and اردو.
+> Auto Flow starts in your browser's language when it is one of these; change it in Settings → Language.
+>
+> OPTIONAL LOCAL APP
+> A small local app (see the project README) lets the Chrome profiles on one computer share the same
+> flows. While Auto Flow is open in another profile, it hears about a change right away and asks for
+> the key when the shared flows need one.
 >
 > Open source (MIT): https://github.com/paulodrade/auto-flow
 
-**Single purpose** (Dashboard: Privacy practices → Single purpose description):
+**Single purpose** (Privacy practices → Single purpose description):
 
 > Auto Flow records and replays sequences of clicks and field fills on web pages the user chooses,
 > either on demand or automatically when that page loads.
@@ -91,9 +125,9 @@ One paragraph per permission, as the Privacy practices tab asks for them.
 
 **storage**
 
-> Stores the user's flows (page address, CSS selectors, step delays and the values to fill) in
-> chrome.storage.sync so they follow the user's Chrome profile, and the settings, "Pause all
-> auto-runs" state, the encryption key and small UI state in chrome.storage.local and
+> Stores the user's flows (page address, CSS selectors, step delays and the encrypted values to fill)
+> in chrome.storage.sync so they follow the user's Chrome profile, and the settings (language, defaults),
+> the "Pause all auto-runs" state, the encryption key and small UI state in chrome.storage.local and
 > chrome.storage.session. Nothing stored is sent anywhere by the extension.
 
 **scripting**
@@ -105,9 +139,9 @@ One paragraph per permission, as the Privacy practices tab asks for them.
 
 **activeTab**
 
-> When the user opens Auto Flow (side panel or popup) on a page, the extension needs temporary access to that tab to play a
-> flow, record steps or pick an element there. activeTab gives this access only after the user's
-> click, only for that tab, instead of asking for access to all sites.
+> When the user opens Auto Flow (side panel or popup) on a page, the extension needs temporary access
+> to that tab to play a flow, record steps or pick an element there. activeTab gives this access only
+> after the user's click, only for that tab, instead of asking for access to all sites.
 
 **sidePanel**
 
@@ -119,20 +153,21 @@ One paragraph per permission, as the Privacy practices tab asks for them.
 > Adds one item, "Manage all records", to the right-click menu of the toolbar icon. It opens the page
 > where the user sees and edits all saved flows. No menu items are added to web pages.
 
-**Host permissions (optional, per site)**
+**Host permissions (optional `*://*/*`, asked per site)**
 
-> No site access is granted at install. The extension requests access only to the sites of
-> the user's saved flows: when the user turns on Auto-run for a flow, so it can run by itself when
-> the page loads, or when the user clicks "Allow access" in a notice that names those sites, which
-> lets flows run there without clicking the icon. If the user declines, Auto-run stays off and
-> flows only run with Play. Access to a site is released when its last flow is deleted.
+> No site access is granted at install. The extension requests access only to the sites of the user's
+> saved flows: when the user turns on Auto-run for a flow, so it can run by itself when the page loads,
+> or when the user clicks "Allow access" in a notice that names those sites. If the user declines,
+> Auto-run stays off and flows only run with Play. Access to a site is given back when its last flow is
+> deleted.
 
 **nativeMessaging (optional)**
 
 > Requested only when the user turns on "Share flows between profiles" in Settings. The extension then
 > exchanges the user's flows with a small local app the user installed on their own computer, which
-> keeps them in one file shared by the Chrome profiles on that computer. The local app makes no
-> network connections. Turning the setting off removes the permission.
+> keeps them in one file shared by the Chrome profiles on that computer and tells an open Auto Flow page
+> when another profile changed that file. The local app makes no network connections. Turning the
+> setting off removes the permission.
 
 **Remote code:** No, I am not using remote code. All JavaScript is packaged in the extension.
 
@@ -142,31 +177,32 @@ One paragraph per permission, as the Privacy practices tab asks for them.
 
 The form asks which user data the extension *collects*. The Chrome Web Store user data policy treats
 data as collected when it is transmitted off the user's device to the developer or a third party.
-Auto Flow never transmits anything itself: it has no server, makes no network requests (a search of
-`src/` for `fetch(`, `XMLHttpRequest`, `WebSocket` and `sendBeacon` finds nothing), and the only data
-it keeps is what the user typed or picked:
+Auto Flow never transmits anything itself: it has no server and makes no network requests, and the only
+data it keeps is what the user typed or picked:
 
 | Data the extension handles | Where it lives | Leaves the device? |
 | --- | --- | --- |
 | Page addresses of saved flows (origin + path, no query or hash) | `chrome.storage.sync` | Only via Chrome sync to the user's own Google account, if the user has it on |
-| CSS selectors and delays of steps | `chrome.storage.sync` | Same as above |
+| CSS selectors, names and delays of steps | `chrome.storage.sync` | Same as above |
 | Values for fill steps (encrypted) | `chrome.storage.sync` | Same as above, as ciphertext |
-| Encryption key (the generated key and the key derived from it) | `chrome.storage.local` | Never |
-| Settings, "Pause all", UI state | `chrome.storage.local` / `.session` | Never |
+| Key verifiers (salt, rounds, a check value; not the key) | `chrome.storage.sync` | Same as above |
+| Encryption key or the user's passphrase, and the key derived from it | `chrome.storage.local` | Never |
+| Settings (language, defaults), "Pause all", UI state | `chrome.storage.local` / `.session` | Never |
 | Flows when the optional local app is on | a file on the user's computer | Never |
 
-Recommended answers:
+Answers:
 
 - **Categories:** none ticked. No data is collected by the developer: the extension stores what the
   user enters in the user's own browser profile, and Chrome sync is a browser feature under the user's
   control, not a transfer to the developer.
 - If a reviewer questions this, the most defensible categories to tick are **Website content**
   (selectors and fill values relate to pages the user visits) and **Web history** (the addresses of
-  pages with saved flows), each with the note "stored locally in the user's browser only, never sent
-  to the developer". Do not tick Authentication information: the extension has no login feature and
-  treats values as plain user input.
+  pages with saved flows), each with the note "stored in the user's browser only, never sent to the
+  developer". Do not tick Authentication information: the extension has no sign-in feature and treats
+  values as plain user input; the passphrase only encrypts the user's own values and never leaves the
+  profile.
 
-### Certifications (tick all three)
+### Certifications (tick all three; each is true)
 
 - [x] I do not sell or transfer user data to third parties, outside of the approved use cases.
 - [x] I do not use or transfer user data for purposes that are unrelated to my item's single purpose.
@@ -174,42 +210,41 @@ Recommended answers:
 
 **Privacy policy URL:** https://github.com/paulodrade/auto-flow/blob/main/docs/privacy.md
 
-## Screenshots
+## Graphics
 
-Five screenshots at 1280×800 (PNG, no alpha needed), taken in a clean profile on a neutral demo page
-(for example a local test page with a cookie banner and a simple form; no real accounts, no personal
-data). Show the side panel next to the page at 1:1.
+Screenshots are 1280×800 PNGs, one set per language in `docs/assets/store/<code>/` (the same codes as
+`src/i18n`), taken from the packaged 1.6.0 build on a throwaway profile with synthetic data only (demo
+shop at `shop.example.com`, other addresses on `example.*` hosts). Upload each language's set to that
+language's listing, in this order:
 
-| # | What it shows | Caption |
-| --- | --- | --- |
-| 1 | The side panel open on a demo page, one flow expanded with three steps (click the cookie banner's Accept, fill a search field, click a button) | Save the clicks and typed values you repeat on a page |
-| 2 | A Play run in progress: the on-page player bar at the top with the step list, current step highlighted, Pause and Stop | Play a flow and watch each step run |
-| 3 | Record mode on the demo page: the recording bar visible while the user fills a field | Record steps by just doing them |
-| 4 | Turning on Auto-run: Chrome's permission prompt for this one site next to the flow's Auto-run switch | Auto-run only where you allow it, one site at a time |
-| 5 | The records page (Manage all records) listing flows for several demo pages, with the encrypted Export dialog | All your flows in one place, values encrypted |
+| File | What it shows |
+| --- | --- |
+| `1-side-panel.png` | The side panel next to the demo page, a flow open with its fill and click steps (panel on the left for ar and ur, as Chrome shows it right to left) |
+| `2-player.png` | Play in progress: the on-page bar with the step list, the current step's countdown, Pause and Stop |
+| `3-records.png` | All records: every page with flows, one row reading "1 of 2 flows locked" and its locked flow |
+| `4-settings.png` | Settings: Language, defaults, window, and the encryption key shown, with Set my own passphrase |
+| `5-popup.png` | The popup over the demo page, opened instead of the side panel |
 
-**Small promo tile (440×280):** the extension icon on the left; on the right three stacked step chips
-("Click #accept", "Fill #search", "Click Submit") joined by a thin line ending in a play triangle;
-title "Auto Flow" and the tagline "Your repeated clicks, on replay". Plain background in the icon's
-main color, no screenshot inside the tile (it is too small to read).
+The orange lock in the header and the locked flow come from a value sealed with a made-up second key.
+For the shots only, the test copy of the build had `host_permissions` for `http://shop.example.com/*`
+added, because headless Chrome can't answer the per-site prompt; the uploaded zip is unchanged.
+
+**Small promo tile (440×280):** `docs/assets/store/promo-440x280.png` (English text: name, tagline
+"Your repeated clicks, on replay" and three step chips). **Icon:** `images/icon-128.png`.
 
 ## Release checklist
 
-1. [ ] Chrome Web Store developer account registered with a Google account that has 2-Step
-       Verification on (required to publish).
-2. [ ] One-time US$5 registration fee paid.
-3. [ ] Trader / non-trader declaration made in the account settings (non-trader if this is a
-       personal, non-commercial project; a trader must also give an address and contact details
-       that are shown publicly).
-4. [ ] Every item in [Before publishing](#before-publishing) is checked.
-5. [ ] `docs/privacy.md` is on `main`, and the policy URL opens publicly.
-6. [ ] `npm test` and `npm run typecheck` pass.
-7. [ ] `npm run package` writes `auto-flow.zip` (stop `npm run watch` first); its content check passes.
-8. [ ] The zip tested on a clean Chrome profile: unzip, Load unpacked, then check Record, Target,
-       Play, Auto-run's site prompt, the encryption key on a second profile, Export/Import, and that no
-       site access is listed in the extension's details before any is allowed.
-9. [ ] Store listing, Privacy practices (single purpose, permission justifications, data usage,
-       certifications, policy URL) and Distribution (visibility, regions) filled from this file.
-10. [ ] Five screenshots and the small promo tile uploaded; icon 128×128 from `images/icon-128.png`.
-11. [ ] Submitted for review. After it is published, replace "Coming soon" in the README with the
-        store link.
+1. [x] Chrome Web Store developer account registered (already done).
+2. [ ] Every item in [Before publishing](#before-publishing) is checked.
+3. [ ] `docs/privacy.md` is on `main`, and the policy URL opens publicly.
+4. [x] `npm test` and `npm run typecheck` pass.
+5. [x] `npm run package` writes `auto-flow.zip`; its content check passes.
+6. [ ] Upload `auto-flow.zip` as a new item.
+7. [ ] Store listing: description in English, then each other language from [listing/](listing/)
+       (summary comes from the package), category, screenshots per language, promo tile.
+8. [ ] Privacy practices: single purpose, permission justifications, remote code (no), data usage,
+       certifications, policy URL, all from this file.
+9. [ ] Distribution: visibility **Public**; regions as wanted.
+10. [ ] Submitted for review.
+11. [ ] After it is published: set `STORE_EXTENSION_ID` in `native/install.mjs` to the item's ID (a code
+        change: bump the patch version), and replace "Coming soon" in the README with the store link.

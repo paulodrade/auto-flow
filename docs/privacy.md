@@ -1,6 +1,6 @@
 # Auto Flow privacy policy
 
-Last updated: 2026-12-09
+Last updated: 2026-12-12
 
 Auto Flow is a Chrome extension that saves click and fill steps for web pages and plays them back.
 This policy explains what it stores and where. In short: everything stays in your browser and on
@@ -12,11 +12,15 @@ Auto Flow stores only what you create in it:
 
 - **Flows**: the address of each page you save a flow for (without the part after `?` or `#`), the
   steps' CSS selectors and delays, and the values for fill steps.
-- **Settings and state**: your settings (default delay, max attempts, step timeout), whether
-  auto-runs are paused, and small interface state.
+- **Settings and state**: your settings (language, default delay, max attempts, step timeout, whether
+  Auto Flow opens in the side panel or a popup), whether auto-runs are paused, and small interface state.
+  The language starts as your browser's when Auto Flow has it (English otherwise); it is read from
+  Chrome on your device and not sent anywhere.
 - **Encryption key**: a random 8-character key Auto Flow makes for each Chrome profile when it is
-  installed, and the key derived from it, used to encrypt and decrypt fill values. A key entered from
-  another profile replaces it; the previous one is kept, only to read values still encrypted with it.
+  installed, or instead a passphrase of your own (at least 8 characters) that you set in Settings, and
+  the key derived from it, used to encrypt and decrypt fill values. Settings can show and copy it. A key
+  or passphrase entered from another profile replaces it; the previous one is kept, only to read values
+  still encrypted with it.
 
 ## Where it is stored
 
@@ -31,7 +35,10 @@ Auto Flow stores only what you create in it:
   they stay locked until the key they were encrypted with (shown in Settings) is entered there.
 - **In a file on your computer, only if you use the optional local app.** When "Share flows between
   profiles" is on, flows are kept in one file on your computer (`~/.config/auto-flow/rules.json` on
-  Linux) so every Chrome profile there can use them. The local app makes no network connections.
+  Linux) so every Chrome profile there can use them. While an Auto Flow page (side panel, popup or
+  the records page) is open, the local app tells it when that file changes, so a change made in another
+  profile shows right away and the page asks for the key if the shared flows now need one. This happens
+  between Chrome and the local app on your computer only; the local app makes no network connections.
 - **In export files you create.** Export writes your flows to a file you choose, encrypted with a
   passphrase you set.
 
@@ -43,6 +50,8 @@ Auto Flow stores only what you create in it:
   saved flows after you allow it (when turning on Auto-run, or from the notice that offers it), or
   to the open tab when you use the extension on it. A site's access is given back when you delete
   its last flow.
+- The "!" badge on the toolbar icon (shown while some flows are locked or the profile needs a key) is
+  worked out in the extension from the stored flows and keys; nothing is sent to find it.
 - Your data is not sold, shared or used for anything other than running your flows.
 
 ## Deleting your data
