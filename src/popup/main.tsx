@@ -77,7 +77,7 @@ function Root() {
 }
 
 // Settings (and the language they choose) and the tab first: the editors read them synchronously.
-Promise.all([loadSettings().then(() => applyLanguage(languageOf(settings))), loadTab()]).then(() => createRoot(document.getElementById("root")!).render(
+Promise.all([loadSettings().then(() => applyLanguage(settings.language = languageOf(settings))), loadTab()]).then(() => createRoot(document.getElementById("root")!).render(
     <StrictMode>
         <Root/>
     </StrictMode>,

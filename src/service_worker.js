@@ -6,17 +6,18 @@ importScripts("i18n.js", "messages.js", "store.js", "records-data.js", "match.js
 
 // The language Settings chose ("settings.language"), for the badge's tooltip, the context menu and the
 // errors sent to content scripts. Set on install, and on the first run after an update from a version
-// without it, to the browser's language when Auto Flow has it, else English (autoFlowI18n.pick).
+// without it or with one Auto Flow no longer has, to the browser's language when Auto Flow has it, else
+// English (autoFlowI18n.resolve).
 /** @param {unknown} language */
 function applyLanguage(language) {
-    autoFlowI18n.use(typeof language === "string" ? language : undefined)
+    autoFlowI18n.use(autoFlowI18n.resolve(language, chrome.i18n.getUILanguage()))
 }
 const languageRead = chrome.storage.local.get("settings")
     .then(r => applyLanguage(/** @type {LocalStorage} */ (r).settings?.language), () => {})
 async function setDefaultLanguage() {
     const {settings = {}} = /** @type {LocalStorage} */ (await chrome.storage.local.get("settings"))
-    if (settings.language) return
-    const language = autoFlowI18n.pick(chrome.i18n.getUILanguage(), autoFlowI18n.languages().map(l => l.code))
+    const language = autoFlowI18n.resolve(settings.language, chrome.i18n.getUILanguage())
+    if (language === settings.language) return
     await chrome.storage.local.set({settings: {...settings, language}})
     applyLanguage(language)
 }

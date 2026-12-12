@@ -54,5 +54,13 @@ globalThis.autoFlowI18n = globalThis.autoFlowI18n || (() => {
         return find(code => code === wanted) || find(code => code === base) || find(code => code.split("-")[0] === base) || "en"
     }
 
-    return {add, use, languages, dir, t, pick, get lang() { return lang }}
+    /** The language to use: the one Settings stored while Auto Flow still has it (bn and ur were dropped
+     * in 1.6.1), else pick() for the browser's.
+     * @param {unknown} stored @param {string | undefined} uiLanguage */
+    function resolve(stored, uiLanguage) {
+        const available = languages().map(l => l.code)
+        return typeof stored === "string" && available.includes(stored) ? stored : pick(uiLanguage, available)
+    }
+
+    return {add, use, languages, dir, t, pick, resolve, get lang() { return lang }}
 })()

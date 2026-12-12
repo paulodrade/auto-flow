@@ -3,13 +3,31 @@
 Dashboard language: French. Translation of the English listing in [../listing.md](../listing.md), with the
 terms of `src/i18n/fr.json`.
 
-**Short description / summary** (from the package, `_locales/fr/messages.json`; 108 of 132 characters):
+**Name** (from the package, `_locales/fr/messages.json`; 58 of 75 characters):
 
-> Exécute automatiquement des étapes de clic et de saisie enregistrées sur les pages que vous visitez souvent.
+> Auto Flow – Clic automatique et remplissage de formulaires
+
+**Short description / summary** (from the package, `_locales/fr/messages.json`; 126 of 132 characters):
+
+> Clic automatique et remplissage automatique de formulaires : enregistrez clics et saisie, rejouez-les en un clic. 100 % local.
 
 **Detailed description:**
 
-> Auto Flow enregistre les étapes répétitives que vous faites sur les pages que vous visitez souvent et
+> Auto Flow est un outil de clic automatique, de remplissage automatique de formulaires et
+> d'enregistrement de macros pour Chrome. Lancez la capture, cliquez et tapez comme d'habitude, et
+> Auto Flow enregistre chaque étape dans un flux. Appuyez sur Lancer pour le rejouer en un clic, ou activez
+> l'Exécution auto pour un site afin que le flux se lance tout seul au chargement de la page, y compris
+> lors des changements de page des applications monopage. Utilisez-le pour automatiser des tâches
+> répétitives, comme remplir le même formulaire chaque jour, répéter des étapes de test QA ou parcourir un
+> écran de routine en cliquant. C'est de l'automatisation du navigateur pour enregistrer et rejouer, sans
+> code à écrire. Les valeurs que vous tapez sont chiffrées sur votre appareil, et rien n'est envoyé nulle
+> part.
+>
+> Auto Flow clique sur les éléments de la page eux-mêmes, pas sur des points de l'écran : chaque étape
+> trouve son élément grâce à un sélecteur CSS, donc un flux continue de fonctionner quand la fenêtre est
+> redimensionnée ou que la page défile.
+>
+> Il enregistre les étapes répétitives que vous faites sur les pages que vous visitez souvent et
 > les rejoue pour vous : fermer un bandeau de cookies, ouvrir le même menu, remplir les mêmes champs avec
 > les mêmes valeurs.
 >
@@ -50,8 +68,9 @@ terms of `src/i18n/fr.json`.
 > • Exporter enregistre tous vos flux dans un fichier chiffré avec une phrase secrète ; Importer ajoute
 >   les flux d'un tel fichier sans modifier ceux que vous avez.
 >
-> DIX LANGUES
-> English, 简体中文, हिन्दी, Español, Français, العربية, বাংলা, Português (Brasil), Русский et اردو.
+> DOUZE LANGUES
+> English, 简体中文, हिन्दी, Español, Français, العربية, Português (Brasil), Русский, Deutsch, Italiano,
+> 日本語 et 한국어.
 > Auto Flow démarre dans la langue de votre navigateur si elle en fait partie ; changez-la dans
 > Paramètres → Langue.
 >

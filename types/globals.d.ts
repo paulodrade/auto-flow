@@ -39,6 +39,7 @@ declare var autoFlowI18n: {
     dir(): "ltr" | "rtl"
     t(key: string, params?: Record<string, unknown>): string
     pick(uiLanguage: string | undefined, available: string[]): string
+    resolve(stored: unknown, uiLanguage: string | undefined): string
     readonly lang: string
 }
 declare var autoFlowSelector: { count(selector: string): number; unique(selector: string): boolean; query(selector: string): Element | null; selectorFor(el: Element): string }

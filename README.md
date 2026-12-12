@@ -83,9 +83,11 @@ of clicks and typed values.
   "Open Auto Flow in" in Settings switches to a popup. On another site the panel asks for a new click on the icon.
 - **Pause all**: "Pause all auto-runs" in Auto Flow's ⋮ menu or the extension page's top bar stops every flow from running on page load, on every
   site, in this Chrome profile. Play still works. Resume from the same place or the yellow notice.
-- **Languages**: English, 简体中文, हिन्दी, Español, Français, العربية, বাংলা, Português (Brasil), Русский and
-  اردو (Arabic and Urdu right to left). Installing Auto Flow picks the browser's language when it is one of
-  these (English otherwise); "Language" in Settings changes it, for the extension's pages and its bar on web pages.
+- **Languages**: English, 简体中文, हिन्दी, Español, Français, العربية, Português (Brasil), Русский, Deutsch,
+  Italiano, 日本語 and 한국어 (Arabic right to left). Installing Auto Flow picks the browser's language when it is
+  one of these (English otherwise); "Language" in Settings changes it, for the extension's pages and its bar on
+  web pages. A language a previous version had and this one doesn't (Bengali and Urdu until 1.6.0) is replaced
+  the same way.
 - **Settings**: defaults for new steps' delay (100 ms), max attempts per site (3) and step timeout
   (10 s). A site can override max attempts.
 - **Encrypted Export / Import**: Export saves every flow to one `.json` file encrypted with AES-GCM
@@ -305,8 +307,10 @@ on-page bar find the files on their own.
 2. Translate every value. Keep `{params}`, tags like `<b>`, `<code>` and `<br/>`, and the ASCII quotes
    around `"{selector}"`. A value that changes with a number is an object with one entry per plural form
    the language uses (`one`, `few`, `many`, `other`…, as `Intl.PluralRules` names them).
-3. Copy `_locales/en/` to `_locales/<code with _>/` (`pt_PT`) and translate `appDescription`; the name
-   stays "Auto Flow".
+3. Copy `_locales/en/` to `_locales/<code with _>/` (`pt_PT`), a code Chrome supports for `_locales`.
+   Translate `appName` as "Auto Flow – " plus the language's own words for auto clicker and form filler
+   (75 characters at most; it is the store and `chrome://extensions` name, the pages say just "Auto Flow")
+   and `appDescription` (132 at most); `actionTitle` stays "Auto Flow".
 4. Run `npm run build` (it regenerates `src/messages.js`), then `npm test`: it fails on a missing or
    extra key, different params or markup, a missing plural form, or a missing `_locales` folder.
 

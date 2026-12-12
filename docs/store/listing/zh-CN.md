@@ -3,13 +3,21 @@
 Dashboard language: Chinese (China). Translation of the English listing in [../listing.md](../listing.md),
 with the terms of `src/i18n/zh-CN.json`.
 
-**Short description / summary** (from the package, `_locales/zh_CN/messages.json`; 25 of 132 characters):
+**Name** (from the package, `_locales/zh_CN/messages.json`; 22 of 75 characters):
 
-> 在你常访问的页面上自动运行已保存的点击和填写步骤。
+> Auto Flow – 自动点击器和自动填表
+
+**Short description / summary** (from the package, `_locales/zh_CN/messages.json`; 47 of 132 characters):
+
+> 自动点击器、自动填表和宏录制工具：录制一次点击和输入，一键或在页面加载时回放。完全在本地运行。
 
 **Detailed description:**
 
-> Auto Flow 会保存你在常用页面上重复做的步骤，并替你重放：关闭 Cookie 横幅、打开同一个菜单、用相同的值填写相同的字段。
+> Auto Flow 是一款适用于 Chrome 的自动点击器、自动填表和宏录制工具，可以自动填充网页表单。开启录制后，像平常一样点击和输入，Auto Flow 会把每一步保存为一个流程。点击“运行”即可一键重放，或为某个网站开启自动运行，让流程在页面加载时自动运行，包括单页应用中的页面切换。可以用它自动完成重复性任务，例如每天填写同一张表单、重复 QA 测试步骤，或在例行页面上逐一点击。这是无需编写代码的录制回放式浏览器自动化。你输入的值会在你的设备上加密，不会发送到任何地方。
+>
+> Auto Flow 点击的是页面上的元素本身，而不是屏幕上的坐标点：每个步骤通过 CSS 选择器找到元素，因此调整窗口大小或滚动页面后，流程依然有效。
+>
+> 它会保存你在常用页面上重复做的步骤，并替你重放：关闭 Cookie 横幅、打开同一个菜单、用相同的值填写相同的字段。
 >
 > 流程
 > 流程是为某个页面保存的一组步骤。每个步骤要么点击一个元素，要么在字段中填写一个值，并通过 CSS 选择器找到元素。一个页面可以有多个流程，从上到下依次运行；拖动即可调整顺序。带 * 的地址可以覆盖多个页面，例如整个网站。
@@ -31,8 +39,8 @@ with the terms of `src/i18n/zh-CN.json`.
 > • 在你为某个网站开启自动运行之前，Auto Flow 无法访问任何网站。
 > • “导出”会把所有流程保存到一个用密语加密的文件中；“导入”会添加此类文件中的流程，不改动你已有的流程。
 >
-> 十种语言
-> English、简体中文、हिन्दी、Español、Français、العربية、বাংলা、Português (Brasil)、Русский 和 اردو。如果浏览器语言是其中之一，Auto Flow 会以该语言启动；可在“设置 → 语言”中更改。
+> 十二种语言
+> English、简体中文、हिन्दी、Español、Français、العربية、Português (Brasil)、Русский、Deutsch、Italiano、日本語 和 한국어。如果浏览器语言是其中之一，Auto Flow 会以该语言启动；可在“设置 → 语言”中更改。
 >
 > 可选的本地应用
 > 一个小型本地应用（见项目 README）可让同一台电脑上的多个 Chrome 配置文件共享相同的流程。当 Auto Flow 在另一个配置文件中打开时，会立即得知变化，并在共享流程需要密钥时提示输入。

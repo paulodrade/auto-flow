@@ -1,12 +1,12 @@
 # Chrome Web Store listing: Auto Flow
 
-Material for the Chrome Web Store Developer Dashboard, for version 1.6.0. The privacy policy it links
-to is [docs/privacy.md](../privacy.md). The same listing in the other nine languages of the extension is
-in [listing/](listing/), one file per language.
+Material for the Chrome Web Store Developer Dashboard, for version 1.6.1. The privacy policy it links
+to is [docs/privacy.md](../privacy.md). The same listing in the other eleven languages of the extension
+is in [listing/](listing/), one file per language.
 
 ## Before publishing
 
-Each claim below was checked against the code on `main` at 1.6.0. Check again against the build you
+Each claim below was checked against the code on `main` at 1.6.1. Check again against the build you
 upload; if any is false there, either fix it or edit the text that relies on it.
 
 - [x] **Encrypted fill values.** On install the service worker makes an 8-character key for the profile
@@ -16,10 +16,11 @@ upload; if any is false there, either fix it or edit the text that relies on it.
       of at least 8 characters, used as typed (`createPassphraseKey` in `src/vault.js`,
       `PassphraseForm` in `src/popup/pages/SettingsPage.tsx`); Settings shows and copies it with Show and
       Copy, like the generated key.
-- [x] **Ten languages.** `src/i18n/*.json` and `_locales/` cover en, zh-CN, hi, es, fr, ar, bn, pt-BR, ru
-      and ur. On install or update the worker picks the browser's language when it is one of them, else
-      English (`setDefaultLanguage` in `src/service_worker.js`); Settings → Language changes it for the
-      pages and the bar on web pages.
+- [x] **Twelve languages.** `src/i18n/*.json` and `_locales/` cover en, zh-CN, hi, es, fr, ar, pt-BR, ru,
+      de, it, ja and ko. On install or update the worker picks the browser's language when it is one of
+      them, else English (`setDefaultLanguage` in `src/service_worker.js`); a stored language Auto Flow
+      no longer has (bn and ur until 1.6.0) is replaced the same way. Settings → Language changes it for
+      the pages and the bar on web pages.
 - [x] **Toolbar badge.** The icon shows "!" while flows are locked or the profile needs a key
       (`lockBadge` in `src/vault.js`, `refreshBadge` in `src/service_worker.js`).
 - [x] **Live notice between profiles.** With the local app, an open Auto Flow page (side panel, popup,
@@ -36,7 +37,7 @@ upload; if any is false there, either fix it or edit the text that relies on it.
       granted site with `chrome.scripting.registerContentScripts`.
 - [x] **No network calls.** A search of `src/` for `fetch(`, `XMLHttpRequest`, `WebSocket` and
       `sendBeacon` finds nothing; no remote code.
-- [x] **Version 1.6.0** in `manifest.json`; `auto-flow.zip` built from it with `npm run package`, whose
+- [x] **Version 1.6.1** in `manifest.json`; `auto-flow.zip` built from it with `npm run package`, whose
       content check passed.
 - [ ] **Checked by hand on a real Chrome** (the per-site prompt can't be automated headless): load the zip
       unpacked in a clean profile, then Record, Target, Play, the Auto-run switch's site prompt from the side
@@ -45,23 +46,31 @@ upload; if any is false there, either fix it or edit the text that relies on it.
 
 Known limits to keep in mind:
 
-- **Urdu.** Chrome's list of supported `_locales` codes has no `ur`; Chrome ignores that folder, so the
-  dashboard will most likely not offer Urdu as a listing language. The extension's own UI still has Urdu
-  (it comes from `src/i18n/ur.json`, not `_locales`). [listing/ur.md](listing/ur.md) is ready in case the
-  dashboard does offer it.
+- **Element clicks, not coordinates.** Auto Flow clicks and fills elements found by CSS selector
+  (`src/selector.js`, `src/script.js`); it never clicks screen coordinates. The listing says so, since "auto clicker" often
+  means a coordinate clicker.
 - **Local app and the store ID.** `native/install.mjs` has `STORE_EXTENSION_ID = ""` (TODO): until it is
   set to the ID the dashboard assigns, store users register the local app with `native/install.sh --id <id>`,
   as the README says. The listing mentions the local app only as optional and points to the README.
 
 ## Store listing
 
-**Name:** Auto Flow (from the package, the same in every language).
+**Name** (max 75 characters). The dashboard takes the name from the package: the manifest's `name`, which
+is `appName` in `_locales/<code>/messages.json`, localized as "Auto Flow – <auto clicker> & <form filler>"
+with each language's own search terms. Inside the extension the brand stays "Auto Flow" (the pages and the
+toolbar button's tooltip, `actionTitle`, don't read `appName`). English (38 characters):
+
+> Auto Flow – Auto Clicker & Form Filler
 
 **Short description / summary** (max 132 characters). The dashboard takes the summary from the package:
 the manifest's `description`, which is `appDescription` in `_locales/<code>/messages.json`. Each language
-file in [listing/](listing/) repeats its text. English (75 characters):
+file in [listing/](listing/) repeats its name and summary. English (125 characters):
 
-> Runs saved click and fill steps automatically on the pages you visit often.
+> Auto clicker, form filler and macro recorder: record clicks and typing once, replay in one click or on page load. 100% local.
+
+Keyword rules (Google's keyword-spam policy), kept in every language: no search term more than 5 times
+in a listing (name, summary and description together), no other product's or brand's name, no keyword
+lists.
 
 **Category:** Productivity → Workflow & Planning (alternative: Tools).
 
@@ -70,7 +79,18 @@ other languages from [listing/](listing/).
 
 **Detailed description:**
 
-> Auto Flow saves the repetitive steps you do on the pages you visit often and replays them for you:
+> Auto Flow is an auto clicker, form filler and macro recorder for Chrome. Turn on recording, click and
+> type as you normally would, and Auto Flow saves each step as a flow. Press Play to replay it with one
+> click, or turn on Auto-run for a site so the flow runs by itself when the page loads, including page
+> changes in single-page apps. Use it to automate repetitive tasks such as filling the same form every
+> day, repeating QA test steps, or clicking through a routine screen. It's record-and-replay browser
+> automation with no code to write. The values you type are encrypted on your device, and nothing is sent
+> anywhere.
+>
+> Auto Flow clicks the page's elements themselves, not points on the screen: each step finds its element
+> by a CSS selector, so a flow keeps working when the window is resized or the page scrolls.
+>
+> It saves the repetitive steps you do on the pages you visit often and replays them for you:
 > dismissing a cookie banner, opening the same menu, filling the same fields with the same values.
 >
 > FLOWS
@@ -103,8 +123,9 @@ other languages from [listing/](listing/).
 > • Export saves all your flows to one file encrypted with a passphrase; Import adds flows from such a
 >   file without changing the ones you have.
 >
-> TEN LANGUAGES
-> English, 简体中文, हिन्दी, Español, Français, العربية, বাংলা, Português (Brasil), Русский and اردو.
+> TWELVE LANGUAGES
+> English, 简体中文, हिन्दी, Español, Français, العربية, Português (Brasil), Русский, Deutsch, Italiano,
+> 日本語 and 한국어.
 > Auto Flow starts in your browser's language when it is one of these; change it in Settings → Language.
 >
 > OPTIONAL LOCAL APP
@@ -213,13 +234,13 @@ Answers:
 ## Graphics
 
 Screenshots are 1280×800 PNGs, one set per language in `docs/assets/store/<code>/` (the same codes as
-`src/i18n`), taken from the packaged 1.6.0 build on a throwaway profile with synthetic data only (demo
+`src/i18n`), taken from the packaged 1.6.0 build (de, it, ja and ko from 1.6.1; the UI they show did not change) on a throwaway profile with synthetic data only (demo
 shop at `shop.example.com`, other addresses on `example.*` hosts). Upload each language's set to that
 language's listing, in this order:
 
 | File | What it shows |
 | --- | --- |
-| `1-side-panel.png` | The side panel next to the demo page, a flow open with its fill and click steps (panel on the left for ar and ur, as Chrome shows it right to left) |
+| `1-side-panel.png` | The side panel next to the demo page, a flow open with its fill and click steps (panel on the left for ar, as Chrome shows it right to left) |
 | `2-player.png` | Play in progress: the on-page bar with the step list, the current step's countdown, Pause and Stop |
 | `3-records.png` | All records: every page with flows, one row reading "1 of 2 flows locked" and its locked flow |
 | `4-settings.png` | Settings: Language, defaults, window, and the encryption key shown, with Set my own passphrase |

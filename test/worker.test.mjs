@@ -307,7 +307,7 @@ test("install makes this profile's key silently, even with flows synced in under
 })
 
 test("install, and the first update without one, set the language from the browser's; a chosen one stays", async () => {
-    for (const [ui, want] of [["pt-BR", "pt-BR"], ["pt-PT", "pt-BR"], ["zh-TW", "zh-CN"], ["ar-EG", "ar"], ["de-DE", "en"]]) {
+    for (const [ui, want] of [["pt-BR", "pt-BR"], ["pt-PT", "pt-BR"], ["zh-TW", "zh-CN"], ["ar-EG", "ar"], ["de-DE", "de"], ["nl-NL", "en"]]) {
         const w = loadWorker({uiLanguage: ui})
         await w.fire("onInstalled", {reason: "install"})
         assert.equal(w.local.settings?.language, want, ui)
@@ -321,6 +321,14 @@ test("install, and the first update without one, set the language from the brows
     const chosen = loadWorker({uiLanguage: "fr", settings: {language: "es"}})
     await chosen.fire("onInstalled", {reason: "update"})
     assert.equal(chosen.local.settings.language, "es")
+    // bn and ur were dropped in 1.6.1: the browser's language replaces them, else English.
+    for (const [stored, ui, want] of [["bn", "de-DE", "de"], ["ur", "ur-PK", "en"], ["bn", "bn-BD", "en"], ["xx", "ko-KR", "ko"]]) {
+        const dropped = loadWorker({uiLanguage: ui, settings: {language: stored, openIn: "popup"}})
+        await dropped.fire("onInstalled", {reason: "update", previousVersion: "1.6.0"})
+        assert.deepEqual(plain(dropped.local.settings), {language: want, openIn: "popup"}, stored)
+        assert.equal(dropped.ctx.autoFlowI18n.lang, want, stored)
+        assert.ok(dropped.menus.at(-1), "the menu has a title")
+    }
 })
 
 test("an update makes a key only when the records use none; otherwise the profile waits to adopt one", async () => {

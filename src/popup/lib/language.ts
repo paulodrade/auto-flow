@@ -6,9 +6,8 @@ import "./i18n.ts"
 const i18n = globalThis.autoFlowI18n
 const files = import.meta.glob<Record<string, unknown>>(["../../i18n/*.json", "!../../i18n/en.json"], {import: "default"})
 
-/** The language to show: the stored choice, else what the worker would pick for this browser. */
-export const languageOf = (settings: Partial<Settings>) =>
-    settings.language || i18n.pick(chrome.i18n.getUILanguage(), i18n.languages().map(l => l.code))
+/** The language to show: the stored choice while Auto Flow has it, else what the worker would pick for this browser. */
+export const languageOf = (settings: Partial<Settings>) => i18n.resolve(settings.language, chrome.i18n.getUILanguage())
 
 /** Loads code's dictionary (English when there is none) and applies it to the page. */
 export async function applyLanguage(code: string) {

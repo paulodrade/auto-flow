@@ -3,13 +3,30 @@
 Dashboard language: Portuguese (Brazil). Translation of the English listing in [../listing.md](../listing.md),
 with the terms of `src/i18n/pt-BR.json`.
 
-**Short description / summary** (from the package, `_locales/pt_BR/messages.json`; 107 of 132 characters):
+**Name** (from the package, `_locales/pt_BR/messages.json`; 66 of 75 characters):
 
-> Executa automaticamente passos salvos de clique e preenchimento nas páginas que você visita com frequência.
+> Auto Flow – Auto Clicker e Preenchimento Automático de Formulários
+
+**Short description / summary** (from the package, `_locales/pt_BR/messages.json`; 131 of 132 characters):
+
+> Auto clicker e preenchimento automático: grave cliques e digitação uma vez e repita com um clique ou ao abrir a página. 100% local.
 
 **Detailed description:**
 
-> O Auto Flow salva os passos repetitivos que você faz nas páginas que visita com frequência e os repete
+> O Auto Flow é um auto clicker e gravador de macros para o Chrome que também serve para preencher
+> formulários automaticamente. Ligue a gravação, clique e digite como de costume, e o Auto Flow salva cada
+> passo em um fluxo. Clique em Executar para repetir com um clique, ou ligue a Execução automática em um
+> site para o fluxo rodar sozinho quando a página carrega, inclusive nas mudanças de página de apps de
+> página única. Use para automatizar tarefas repetitivas, como preencher o mesmo formulário todo dia,
+> repetir passos de teste de QA ou clicar por uma tela de rotina. É automação do navegador por gravação e
+> reprodução, sem escrever código. Os valores que você digita são criptografados no seu dispositivo, e
+> nada é enviado a lugar nenhum.
+>
+> O Auto Flow clica nos próprios elementos da página, não em pontos da tela: cada passo encontra seu
+> elemento por um seletor CSS, então o fluxo continua funcionando quando a janela muda de tamanho ou a
+> página rola.
+>
+> Ele salva os passos repetitivos que você faz nas páginas que visita com frequência e os repete
 > por você: fechar um aviso de cookies, abrir o mesmo menu, preencher os mesmos campos com os mesmos valores.
 >
 > FLUXOS
@@ -49,8 +66,9 @@ with the terms of `src/i18n/pt-BR.json`.
 > • Exportar salva todos os seus fluxos em um arquivo criptografado com uma frase secreta; Importar
 >   adiciona os fluxos de um arquivo assim sem mudar os que você já tem.
 >
-> DEZ IDIOMAS
-> English, 简体中文, हिन्दी, Español, Français, العربية, বাংলা, Português (Brasil), Русский e اردو.
+> DOZE IDIOMAS
+> English, 简体中文, हिन्दी, Español, Français, العربية, Português (Brasil), Русский, Deutsch, Italiano,
+> 日本語 e 한국어.
 > O Auto Flow começa no idioma do seu navegador quando é um destes; mude em Configurações → Idioma.
 >
 > APP LOCAL OPCIONAL
