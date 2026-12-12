@@ -9,6 +9,7 @@ import {useId, useLayoutEffect, useMemo, useRef, useState} from "react"
 import type {DragEvent, KeyboardEvent, MouseEvent, ReactNode, RefObject} from "react"
 import {dropIndex, moveItem, slotAt} from "../lib/reorder.ts"
 import {reducedMotion} from "../lib/motion.ts"
+import {t} from "../lib/i18n.ts"
 
 // The drag image of a lifted item (ghost): a transparent frame around it, room for the shadow
 // (.drag-ghost in options.css draws the rest).
@@ -24,8 +25,8 @@ interface DragReorderOptions<T> {
     /** Inside another draggable list: its drag start stops here, so the outer list doesn't see it,
      * and the dragged item is drawn lifted like a card (ghost image). */
     nested?: boolean
-    /** What an item is, for the keyboard move's announcement ("Step moved to position 2 of 3"). */
-    noun: string
+    /** The keyboard move's announcement, an i18n key with {position} and {total} ("Step moved to position 2 of 3"). */
+    moved: string
 }
 
 // One polite live region for the whole page, made on first use: the moves are announced there.
@@ -41,7 +42,7 @@ function announce(text: string) {
     live.textContent = text
 }
 
-export function useDragReorder<T>({items, keyOf, box, onMove, nested = false, noun}: DragReorderOptions<T>) {
+export function useDragReorder<T>({items, keyOf, box, onMove, nested = false, moved}: DragReorderOptions<T>) {
     // A list's own items, placeholder and arrows; the id keeps a card's steps apart from the cards.
     const id = useId()
     const [drag, setDrag] = useState<{key: string, at: number | null} | null>(null)
@@ -144,10 +145,10 @@ export function useDragReorder<T>({items, keyOf, box, onMove, nested = false, no
                 refocus.current = key
                 onMove(moveItem(items, from, to > from ? to + 1 : to))
                 setFlip(n => n + 1)
-                announce(`${noun} moved to position ${to + 1} of ${items.length}`)
+                announce(t(moved, {position: to + 1, total: items.length}))
             },
         }
-    }, [id, box, noun])
+    }, [id, box, moved])
 
     return {
         /** The key of the item being dragged, or null. */
@@ -179,7 +180,7 @@ export function useDragReorder<T>({items, keyOf, box, onMove, nested = false, no
          * Never right before or after the dragged item: dropping there changes nothing. */
         placeholder: (at: number): ReactNode => dropAt === at &&
             <div key="drop-here" className="flow-drop" data-drag-drop={id} onDragOver={e => e.preventDefault()} onDrop={onDrop}>
-                Drop here
+                {t("drag.dropHere")}
             </div>,
     }
 }

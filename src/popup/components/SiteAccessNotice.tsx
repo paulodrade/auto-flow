@@ -7,7 +7,7 @@ import {IconWorld} from "@tabler/icons-react"
 import {flowSites, saveListeners, store} from "../lib/records.ts"
 import {PENDING_AUTORUN_KEY} from "../lib/keys.ts"
 import {useChromeStorage} from "../hooks/useChromeStorage.ts"
-import {plural} from "../lib/text.ts"
+import {rich, t} from "../lib/i18n.ts"
 import {ICON, SPACE} from "../theme.ts"
 
 // "https://example.com/*" -> "example.com"
@@ -55,17 +55,18 @@ export default function SiteAccessNotice({tabUrl}: SiteAccessNoticeProps) {
         chrome.permissions.request({origins: shown}).then(check, check)
     }
     const names = shown.map(siteName)
+    const first = names.slice(0, 3).join(t("common.listSeparator"))
+    const listed = names.length > 3 ? t("access.more", {list: first, count: names.length - 3}) : first
     return (
         <Alert className="site-notice" color="blue" radius={0} p="xs" px={SPACE.pagePx}>
             <Group justify="space-between" gap="xs">
                 <Text size="sm" flex="1 1 280px">
-                    Auto Flow can't access {plural(shown.length, "this site", "these sites")} yet: <strong>{names.slice(0, 3).join(", ")}{names.length > 3 ? ` and ${names.length - 3} more` : ""}</strong>.
-                    Without access, flows there only run with Play. Allowing it doesn't turn Auto-run on.
+                    {rich("access.text", {count: shown.length, sites: <span dir="ltr">{listed}</span>})}
                 </Text>
-                <Group gap={8} wrap="nowrap" ml="auto">
-                    <Button size="xs" variant="default" onClick={() => setDismissed([...dismissed, ...shown])}>Not now</Button>
+                <Group gap={8} wrap="nowrap" ms="auto">
+                    <Button size="xs" variant="default" onClick={() => setDismissed([...dismissed, ...shown])}>{t("common.notNow")}</Button>
                     <Button size="xs" leftSection={<IconWorld size={ICON.sm}/>} onClick={allow}>
-                        Allow access to {plural(shown.length, "this site", "these sites")}
+                        {t("access.allow", {count: shown.length})}
                     </Button>
                 </Group>
             </Group>

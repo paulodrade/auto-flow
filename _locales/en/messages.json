@@ -1,0 +1,14 @@
+{
+  "appName": {
+    "message": "Auto Flow",
+    "description": "The extension's name; keep it as is in every language."
+  },
+  "appDescription": {
+    "message": "Runs saved click and fill steps automatically on the pages you visit often.",
+    "description": "Shown in the Chrome Web Store and chrome://extensions (132 characters at most)."
+  },
+  "actionTitle": {
+    "message": "Auto Flow",
+    "description": "Toolbar button tooltip."
+  }
+}

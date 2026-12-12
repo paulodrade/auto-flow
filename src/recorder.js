@@ -8,9 +8,10 @@
     if (window.__autoFlowRecording || window.__autoFlowPlaying) return
     window.__autoFlowRecording = true
 
-    const {flow, clear} = window.__autoFlowRecordTarget
+    const {flow, clear, language} = window.__autoFlowRecordTarget
+    globalThis.autoFlowI18n.use(language) // the panel's language, for the bar
     const {unique, selectorFor, eventTarget} = globalThis.autoFlowSelector
-    const {bar: openBar, stepRow, plural, COLORS, LIST} = globalThis.autoFlowOverlay
+    const {bar: openBar, stepRow, t, COLORS, LIST} = globalThis.autoFlowOverlay
     // Each step's delay is the time since the previous step, as the user took it (they may
     // have waited for something to load), rounded to 100 ms and at least 100 ms. The first
     // step has no previous one to measure from, so it gets the default delay from Settings
@@ -34,7 +35,7 @@
     let saving = Promise.resolve()
     let failed = "" // the last save that failed
     const fail = text => {
-        failed = "Auto Flow: " + text
+        failed = t("onpage.error", {reason: text})
         bar.set(failed)
     }
 
@@ -42,13 +43,13 @@
     // The panel shows this tab locked, and its Stop stops too, until the recording ends.
     globalThis.autoFlowStop = () => stop()
     chrome.runtime.sendMessage({type: "play-started", which: "record"}).catch(() => {})
-    const show = () => bar.set(`● Auto Flow recording: ${count} ${plural(count, "step")} (Esc stops)`)
+    const show = () => bar.set(t("onpage.recording", {count}))
     show()
     // A recording replaces the flow's steps. The panel leaves that to the recorder, so the steps
     // are only cleared once it is running (a failed injection loses nothing), and first in line,
     // before any recorded step is saved.
     if (clear) saving = store.editSteps(flow, {clear: true})
-        .catch(err => fail("couldn't clear the flow's steps: " + err.message))
+        .catch(err => fail(t("onpage.cantClear", {reason: err.message})))
 
     // The recorded steps under the bar, the player's list in reverse: a row is added per step as
     // it is recorded, with its delay (mm:ss.mmm). 4 rows show; it scrolls, kept at the newest.
@@ -58,7 +59,7 @@
     bar.bar.append(list)
     let lastRow = null
     function addRow(step, update) {
-        const line = `✓ ${count}. ${step.action === "fill" ? "Fill" : "Click"} ${step.selector}`
+        const line = "✓ " + t(step.action === "fill" ? "onpage.stepFill" : "onpage.stepClick", {n: count, selector: step.selector})
         if (update && lastRow) { lastRow.text.textContent = line; return }
         const row = stepRow(line, step.delay)
         // Only the newest step is green; the earlier ones dim, like the player's pending rows.
@@ -85,7 +86,7 @@
             count = total
             addRow(step, updated)
             show()
-        }).catch(err => fail("couldn't save the step: " + err.message))
+        }).catch(err => fail(t("onpage.cantSaveStep", {reason: err.message})))
     }
 
     function selectorOf(el) {

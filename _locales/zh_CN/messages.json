@@ -1,0 +1,11 @@
+{
+  "appName": {
+    "message": "Auto Flow"
+  },
+  "appDescription": {
+    "message": "在你常访问的页面上自动运行已保存的点击和填写步骤。"
+  },
+  "actionTitle": {
+    "message": "Auto Flow"
+  }
+}

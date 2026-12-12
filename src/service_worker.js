@@ -1,8 +1,32 @@
 // @ts-check
 // The extension's service worker: storage for the content scripts, the Play state per tab,
 // "Open flow to fix", the context menu and the decrypted steps a page's auto-run gets.
-// Loads store.js, records-data.js and vault.js as classic scripts.
-importScripts("store.js", "records-data.js", "match.js", "vault.js")
+// Loads i18n.js and its dictionaries (messages.js), store.js, records-data.js and vault.js as classic scripts.
+importScripts("i18n.js", "messages.js", "store.js", "records-data.js", "match.js", "vault.js")
+
+// The language Settings chose ("settings.language"), for the badge's tooltip, the context menu and the
+// errors sent to content scripts. Set on install, and on the first run after an update from a version
+// without it, to the browser's language when Auto Flow has it, else English (autoFlowI18n.pick).
+/** @param {unknown} language */
+function applyLanguage(language) {
+    autoFlowI18n.use(typeof language === "string" ? language : undefined)
+}
+const languageRead = chrome.storage.local.get("settings")
+    .then(r => applyLanguage(/** @type {LocalStorage} */ (r).settings?.language), () => {})
+async function setDefaultLanguage() {
+    const {settings = {}} = /** @type {LocalStorage} */ (await chrome.storage.local.get("settings"))
+    if (settings.language) return
+    const language = autoFlowI18n.pick(chrome.i18n.getUILanguage(), autoFlowI18n.languages().map(l => l.code))
+    await chrome.storage.local.set({settings: {...settings, language}})
+    applyLanguage(language)
+}
+chrome.storage.onChanged.addListener((changes, area) => {
+    const language = /** @type {Partial<Settings> | undefined} */ (changes.settings?.newValue)?.language
+    if (area !== "local" || !changes.settings || language === autoFlowI18n.lang) return
+    applyLanguage(language)
+    makeMenu()
+    refreshBadge()
+})
 
 // chrome.storage.local holds the vault key (vault.js): only the extension's pages and this worker
 // may read it, not content scripts. Set on every start; content scripts get what they need from
@@ -66,7 +90,7 @@ function showBadge(lock) {
     chrome.action.setTitle({title}).catch(() => {})
 }
 async function readLocks() {
-    const [data, {current, keys}] = await Promise.all([store.get(), readKeyring()])
+    const [data, {current, keys}] = await Promise.all([store.get(), readKeyring(), languageRead])
     await chrome.storage.session.set({badgeReadAt: Date.now()})
     showBadge(lockState(data, keys, !!current))
 }
@@ -107,7 +131,7 @@ chrome.runtime.onMessage.addListener((message, sender) => {
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type !== "store") return
     const problem = storeProblem(message, sender)
-    if (problem) return sendResponse({error: "Storage request refused: " + problem})
+    if (problem) return sendResponse({error: "Storage request refused: " + problem}) // a bug, never a user's doing
     const done = message.op === "get" ? store.get(message.keys)
         : serial(message.op === "set" ? () => store.set(message.obj) : () => editStoredSteps(message.target, message.edit))
     if (message.op !== "get") done.then(recordsChanged, () => {})
@@ -148,7 +172,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 // static content script had. A site with no saved flow left gives its permission back; turning
 // Auto-run off doesn't, since the flow can still be played from outside the panel.
 const AUTORUN_ID = "autorun"
-const AUTORUN_JS = ["src/match.js", "src/records-data.js", "src/store.js", "src/overlay.js", "src/selector.js", "src/script.js", "src/autorun.js"]
+const AUTORUN_JS = ["src/match.js", "src/records-data.js", "src/store.js", "src/i18n.js", "src/messages.js", "src/overlay.js", "src/selector.js", "src/script.js", "src/autorun.js"]
 
 // The pure part of syncAutorun. wanted: the sites with an enabled flow (autorunSites); granted:
 // those of them this profile has access to; used: the sites with any flow (flowSites); before: the
@@ -239,8 +263,18 @@ function makeKey(install) {
 }
 chrome.runtime.onStartup.addListener(() => makeKey(false))
 
+// The toolbar icon's context menu. removeAll first: a reload runs onInstalled again and a duplicate id
+// would throw; a new language makes it again.
+function makeMenu() {
+    chrome.contextMenus.removeAll(() => chrome.contextMenus.create({
+        id: "open-records", title: autoFlowI18n.t("shared.manageRecords"), contexts: ["action"],
+    }))
+}
+
 chrome.runtime.onInstalled.addListener(details => {
     if (details.reason === "install" || details.reason === "update") makeKey(details.reason === "install")
+    // Before the menu, so it starts in that language.
+    const language = setDefaultLanguage().catch(err => console.warn("Auto Flow: could not set the language", err))
     // Registrations don't survive an update, and the notice for sites without access shows again
     // even where "Not now" hid it. On an install there is nothing to give back.
     if (details.reason === "update") {
@@ -250,10 +284,7 @@ chrome.runtime.onInstalled.addListener(details => {
         chrome.storage.local.set({releasedAllSites: true})
         syncAutorun()
     }
-    // removeAll first: a reload runs onInstalled again and a duplicate id would throw.
-    chrome.contextMenus.removeAll(() => chrome.contextMenus.create({
-        id: "open-records", title: "Manage all records", contexts: ["action"],
-    }))
+    language.then(() => languageRead).then(makeMenu)
 })
 // Opens the records page in a tab, or focuses it when it is already open.
 chrome.contextMenus.onClicked.addListener(info => {
@@ -408,7 +439,7 @@ async function playAt(url, id) {
     chrome.runtime.onConnect.addListener(onConnect)
     const timer = setTimeout(() => finish({end: "timeout"}), PLAY_TIMEOUT)
     try {
-        await chrome.scripting.executeScript({target, files: ["src/records-data.js", "src/overlay.js", "src/selector.js", "src/script.js"]})
+        await chrome.scripting.executeScript({target, files: ["src/records-data.js", "src/i18n.js", "src/messages.js", "src/overlay.js", "src/selector.js", "src/script.js"]})
         const [started] = await chrome.scripting.executeScript({
             target,
             func: (/** @type {string} */ url, /** @type {string} */ name, /** @type {RunStep[]} */ steps, /** @type {PlayWhich} */ which, /** @type {Partial<Settings>} */ settings) => {

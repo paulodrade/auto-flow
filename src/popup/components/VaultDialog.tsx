@@ -9,6 +9,7 @@ import {Button, Group, Modal, Stack, PasswordInput, Text} from "@mantine/core"
 import {IconLockOpen} from "@tabler/icons-react"
 import {adoptKey, dismissKeyPrompt, useVault} from "../lib/vault.ts"
 import {ICON, IS_PANEL, IS_POPUP} from "../theme.ts"
+import {t} from "../lib/i18n.ts"
 
 const {promptsForKey} = globalThis
 
@@ -52,11 +53,11 @@ export default function VaultDialog() {
     }
     return (
         <Modal opened={shown} onClose={close} centered zIndex={300} overlayProps={{backgroundOpacity: 0.3}}
-               title="Enter the encryption key">
+               title={t("vault.title")}>
             {/* adopted: the dialog closes as the state changes (nothing locked anymore) */}
             {shown && <KeyForm onSubmit={adoptKey} onCancel={close}>
-                <Text size="sm">Some flows are locked: they were encrypted on another profile.</Text>
-                <Text size="sm">Enter that profile's key or passphrase (Settings, on that profile) to unlock them. This profile then uses that key too.</Text>
+                <Text size="sm">{t("vault.locked")}</Text>
+                <Text size="sm">{t("vault.enter")}</Text>
             </KeyForm>}
         </Modal>
     )
@@ -72,7 +73,7 @@ interface KeyFormProps {
 }
 
 /** The key field with Cancel and Unlock. Inside the modal, so every opening starts empty. */
-export function KeyForm({children, onSubmit, onCancel, cancelLabel = "Not now"}: KeyFormProps) {
+export function KeyForm({children, onSubmit, onCancel, cancelLabel = t("common.notNow")}: KeyFormProps) {
     const [input, setInput] = useState("")
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -91,12 +92,12 @@ export function KeyForm({children, onSubmit, onCancel, cancelLabel = "Not now"}:
         <form onSubmit={e => { e.preventDefault(); if (input.trim()) run() }}>
             <Stack gap="md">
                 <Stack gap={4}>{children}</Stack>
-                <PasswordInput label="Key or passphrase" placeholder="XXXX-XXXX or the passphrase" value={input} error={error} data-autofocus
+                <PasswordInput label={t("vault.field")} placeholder={t("vault.placeholder")} value={input} error={error} data-autofocus
                            autoComplete="off" spellCheck={false} styles={{input: {fontFamily: "monospace"}}}
                            onChange={e => { setInput(e.currentTarget.value); setError(null) }}/>
                 <Group justify="flex-end">
                     <Button variant="default" onClick={onCancel}>{cancelLabel}</Button>
-                    <Button type="submit" leftSection={<IconLockOpen size={ICON.md}/>} loading={busy} disabled={!input.trim()}>Unlock</Button>
+                    <Button type="submit" leftSection={<IconLockOpen size={ICON.md}/>} loading={busy} disabled={!input.trim()}>{t("vault.unlock")}</Button>
                 </Group>
             </Stack>
         </form>

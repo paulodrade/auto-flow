@@ -18,7 +18,7 @@ import {settings} from "../../lib/settings.ts"
 import {closePopup, playOnTab, startOnPage} from "../../lib/tab.ts"
 import {isComplete, missingFields, readRow, toRow} from "../../lib/steps.ts"
 import type {StepRow as Row} from "../../lib/steps.ts"
-import {plural} from "../../lib/text.ts"
+import {rich, t} from "../../lib/i18n.ts"
 import {useDragReorder} from "../../hooks/useDragReorder.tsx"
 import {useFlowEditor} from "../../hooks/useFlowEditor.ts"
 import type {FlowEditorOptions, FlowPlace} from "../../hooks/useFlowEditor.ts"
@@ -79,13 +79,13 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, onTool, isNew, sh
         const index = rows.filter(isComplete).indexOf(row) // -1 for a new or unfinished row: appended
         try {
             editor.hold(true)
-            if (!await save("Saved before picking")) return editor.hold(false)
-            await startOnPage("pick", {flow: flowTarget(), index, ...readRow(row)})
+            if (!await save(t("flow.savedBeforePicking"))) return editor.hold(false)
+            await startOnPage("pick", {flow: flowTarget(), index, ...readRow(row), language: settings.language})
             onTool?.(place, () => editor.hold(false))
             closePopup()
         } catch (err) {
             editor.hold(false)
-            error("Can't pick on this page: " + (err as Error).message)
+            error(t("flow.cantPick", {reason: (err as Error).message}))
         }
     }
     // Records clicks and edited fields on the page as new steps of this flow; like picking, the
@@ -93,9 +93,9 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, onTool, isNew, sh
     function askRecord() {
         if (!steps) return record()
         ask({
-            title: "Record new steps?",
-            text: <>Recording replaces this flow's steps: the {steps} existing {plural(steps, "step")} will be deleted. Do you want to continue?</>,
-            label: "Delete and record", Icon: IconPlayerRecordFilled, run: record,
+            title: t("flow.recordTitle"),
+            text: t("flow.recordText", {count: steps}),
+            label: t("flow.recordConfirm"), Icon: IconPlayerRecordFilled, run: record,
         })
     }
     // The existing steps are cleared by the recorder itself (clear), once it was injected and
@@ -103,13 +103,13 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, onTool, isNew, sh
     async function record() {
         try {
             editor.hold(true)
-            if (!await save("Saved before recording")) return editor.hold(false)
-            await startOnPage("record", {flow: flowTarget(), firstDelay: settings.defaultDelay, clear: true})
+            if (!await save(t("flow.savedBeforeRecording"))) return editor.hold(false)
+            await startOnPage("record", {flow: flowTarget(), firstDelay: settings.defaultDelay, clear: true, language: settings.language})
             onTool?.(place, () => editor.hold(false))
             closePopup()
         } catch (err) {
             editor.hold(false)
-            error("Can't record on this page: " + (err as Error).message)
+            error(t("flow.cantRecord", {reason: (err as Error).message}))
         }
     }
     // A new step only once the last one is complete, so the flow never grows a half-filled step;
@@ -120,7 +120,7 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, onTool, isNew, sh
         if (missing.length) {
             setRows(rs => rs.map(r => r === last ? {...r, invalid: Object.fromEntries(missing.map(f => [f, true]))} : r))
             lastRow()?.querySelector<HTMLElement>(`[data-field="${missing[0]}"]`)?.focus()
-            return error(`Finish step ${rows.length} first: add ${missing[0] === "selector" ? "a CSS selector" : "the text to fill in"}.`)
+            return error(t(missing[0] === "selector" ? "flow.finishSelector" : "flow.finishValue", {n: rows.length}))
         }
         setRows(rs => [...rs, toRow(normalize({selector: "", delay: settings.defaultDelay}))])
         touch(true)
@@ -141,25 +141,25 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, onTool, isNew, sh
             error(text)
         }
         try {
-            if (await playOnTab(runSteps, `${url}\n${id}`) === "busy") return failed("Auto Flow is already recording or playing on this page.")
+            if (await playOnTab(runSteps, `${url}\n${id}`) === "busy") return failed(t("flow.busy"))
             closePopup()
         } catch (err) {
-            failed("Can't play on this page: " + (err as Error).message)
+            failed(t("flow.cantPlay", {reason: (err as Error).message}))
         }
     }
     async function clearAll() {
-        if (await save("All steps removed and saved.", [])) setRows([])
+        if (await save(t("flow.allRemoved"), [])) setRows([])
     }
     // Nothing to lose in a flow without steps: delete it without asking. A locked one may be the last
     // copy of values nobody can decrypt anymore, or of a key another profile still holds.
     const askDeleteFlow = () => locked ? ask({
-        title: "Delete this locked flow?",
-        text: <>This flow is locked (encrypted on another profile). Deleting it here deletes it on every profile and device that shares your flows, including ones that may still have its key. Delete it?</>,
-        label: "Delete flow", Icon: IconTrash, run: removeFlow,
+        title: t("flow.deleteLockedTitle"),
+        text: t("flow.deleteLockedText"),
+        label: t("common.deleteFlow"), Icon: IconTrash, run: removeFlow,
     }) : rows.length === 0 ? removeFlow() : ask({
-        title: "Delete this flow?",
-        text: <>{name || "This flow"} and its {steps} {plural(steps, "step")} for <strong>{url}</strong> will be deleted from every profile. Do you want to continue?</>,
-        label: "Delete flow", Icon: IconTrash, run: removeFlow,
+        title: t("flow.deleteTitle"),
+        text: rich("flow.deleteText", {name: name || t("flow.thisFlow"), count: steps, url}),
+        label: t("common.deleteFlow"), Icon: IconTrash, run: removeFlow,
     })
     async function removeFlow() {
         editor.dropPending()
@@ -169,26 +169,27 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, onTool, isNew, sh
         const remove = () => {
             setRows(rs => rs.filter(r => r.id !== row.id))
             touch(true)
-            if (!autoSave) warn("Step removed. Click Save to apply.")
+            if (!autoSave) warn(t("flow.stepRemoved"))
         }
         // A blank step goes without asking.
         if (!row.selector?.trim() && !String(row.value ?? "").trim()) return remove()
         ask({
-            title: `Remove step ${i + 1}?`,
-            text: <>Step {i + 1} ({row.action}{row.selector ? <> on <code>{row.selector}</code></> : null}) will be removed.{!autoSave && " Click Save afterwards to apply."}</>,
-            label: "Remove step", Icon: IconTrash, run: remove,
+            title: t("flow.removeStepTitle", {n: i + 1}),
+            text: <>{rich(row.selector ? "flow.removeStepTextOn" : "flow.removeStepText",
+                {n: i + 1, action: t(row.action === "fill" ? "step.fill" : "step.click"), selector: row.selector})}{!autoSave && " " + t("flow.saveAfter")}</>,
+            label: t("step.remove"), Icon: IconTrash, run: remove,
         })
     }
     // Drag-and-drop reorder within this flow; only the handle starts a drag. A move is an edit,
     // saved at once with auto save.
-    const drag = useDragReorder({items: rows, keyOf: r => String(r.id), box: stepsBox, nested: true, noun: "Step", onMove: next => {
+    const drag = useDragReorder({items: rows, keyOf: r => String(r.id), box: stepsBox, nested: true, moved: "step.moved", onMove: next => {
         setRows(next)
         touch(true)
     }})
 
     const grip = gripProps &&
-        <Box className="flow-grip" title="Drag to change the run order" data-no-toggle {...gripProps}
-             aria-label="Move flow (Alt+Arrow Up or Down)">
+        <Box className="flow-grip" title={t("flow.dragTip")} data-no-toggle {...gripProps}
+             aria-label={t("flow.move")}>
             <IconGripVertical size={ICON.lg}/>
         </Box>
     // Play runs the saved steps: with auto save they are the complete ones on screen.
@@ -209,8 +210,8 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, onTool, isNew, sh
                 <Stack gap={SPACE.cardP} pt={SPACE.cardP}>
                     <Stack gap={SPACE.cardP} ref={stepsBox}>
                         {!steps &&
-                            <EmptyState title="No steps yet" titleColor="gray.7">
-                                Click <strong>Add step</strong> to build the flow for this page.
+                            <EmptyState title={t("flow.noSteps")} titleColor="gray.7">
+                                {rich("flow.noStepsHint")}
                             </EmptyState>}
                         {rows.map((row, i) => {
                             const key = String(row.id)
@@ -232,13 +233,13 @@ function FlowCard({initiallyOpen, onOpenChange, onDirtyChange, onTool, isNew, sh
                         })}
                         {drag.placeholder(rows.length)}
                     </Stack>
-                    <Button variant="outline" fullWidth leftSection={<IconPlus size={ICON.md}/>} onClick={addStep}>Add step</Button>
+                    <Button variant="outline" fullWidth leftSection={<IconPlus size={ICON.md}/>} onClick={addStep}>{t("flow.addStep")}</Button>
                     <FlowFooter steps={steps} showSave={autoSave === false && dirty}
                                 canPlay={canPlay} playing={playing} onDelete={askDeleteFlow} onSave={saveNow} onPlay={play}
                                 onClearAll={() => ask({
-                                    title: "Clear all steps?",
-                                    text: <>All {steps} {plural(steps, "step")} of {name || "this flow"} for <strong>{url}</strong> will be removed and saved right away, in every profile. Do you want to continue?</>,
-                                    label: "Clear all", Icon: IconEraser, run: clearAll,
+                                    title: t("flow.clearTitle"),
+                                    text: rich("flow.clearText", {count: steps, name: name || t("flow.thisFlowInText"), url}),
+                                    label: t("common.clearAll"), Icon: IconEraser, run: clearAll,
                                 })}/>
                 </Stack>
             </Collapse>

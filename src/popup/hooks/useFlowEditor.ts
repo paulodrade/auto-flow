@@ -11,6 +11,7 @@ import {isComplete, missingFields, readRow, toRow} from "../lib/steps.ts"
 import type {StepRow} from "../lib/steps.ts"
 import type {StatusKind} from "../components/StatusLine.tsx"
 import {useTimedMessage} from "./useTimedMessage.ts"
+import {t} from "../lib/i18n.ts"
 
 // How long auto save waits after the last keystroke in a text field.
 const AUTO_SAVE_DELAY = 500
@@ -51,9 +52,9 @@ export function useFlowEditor({flow, place, siteAttempts, tabUrl, autoSave, unsa
     const origin = originOf(url) // the attempts limit is per site, not per page
     const [rows, setRows] = useState<StepRow[]>(() => flow.steps.map(toRow)
         .map((row, i) => fix && i === fix.index ? {...row, invalid: {[fix.field]: fix.message}} : row))
-    const [name, setName] = useState(() => flow.name || "Flow 1") // only pre-1.3 flows have no name, and each was its page's only one
+    const [name, setName] = useState(() => flow.name || t("flow.defaultName", {n: 1})) // only pre-1.3 flows have no name, and each was its page's only one
     const [enabled, setEnabled] = useState(() => !flow.disabled)
-    const savedName = useRef(flow.name || "Flow 1")
+    const savedName = useRef(flow.name || t("flow.defaultName", {n: 1}))
     const nameToSave = () => name.trim() || savedName.current // a cleared name keeps the last one
     // "" while the field is empty.
     const [attempts, setAttempts] = useState<number | string>(() => siteAttempts || settings.maxAttempts)
@@ -103,7 +104,7 @@ export function useFlowEditor({flow, place, siteAttempts, tabUrl, autoSave, unsa
             onSaved?.(await updateRecords(fresh => applyEditor(fresh, place.url, place.id,
                 {name: savedAs, steps, enabled, created, origin: originOf(place.url), maxAttempts: limit})), place)
         } catch (err) {
-            error("Couldn't save: " + (err as Error).message)
+            error(t("editor.cantSave", {reason: (err as Error).message}))
             return false
         }
         savedName.current = savedAs
@@ -112,7 +113,7 @@ export function useFlowEditor({flow, place, siteAttempts, tabUrl, autoSave, unsa
             setDirty(currentRows.length !== steps.length)
             if (keepAttempts) setAttemptsChanged(false)
         }
-        setFeedback(done ? {kind: "success", text: done} : {kind: "saved", text: "Saved", at: Date.now()})
+        setFeedback(done ? {kind: "success", text: done} : {kind: "saved", text: t("common.saved"), at: Date.now()})
         return true
     }
     // Auto save: after every edit while there is something to save. Text edits wait for typing
@@ -148,7 +149,7 @@ export function useFlowEditor({flow, place, siteAttempts, tabUrl, autoSave, unsa
     async function saveNow() {
         if (!rows.length) {
             reveal()
-            return warn("Add a step before saving this flow.")
+            return warn(t("editor.addStepFirst"))
         }
         if (checkRequired() && await checkUnique()) return save()
         reveal() // so the message shows
@@ -160,7 +161,7 @@ export function useFlowEditor({flow, place, siteAttempts, tabUrl, autoSave, unsa
         let first: string | null = null
         const marked = rows.map((row, i) => {
             const fields = missingFields(row)
-            if (fields.length && !first) first = `Step ${i + 1}: ` + (fields[0] === "selector" ? "CSS selector is required" : "text to fill in is required")
+            if (fields.length && !first) first = t(fields[0] === "selector" ? "editor.selectorRequired" : "editor.valueRequired", {n: i + 1})
             return fields.length ? {...row, invalid: Object.fromEntries(fields.map(f => [f, true]))} : row
         })
         if (!first) return true
@@ -203,8 +204,8 @@ export function useFlowEditor({flow, place, siteAttempts, tabUrl, autoSave, unsa
             if (counts[i] >= 0 && counts[i] <= 1) return
             bad.add(row.id)
             if (!problem) problem = counts[i] < 0
-                ? `Step ${i + 1}: not a valid CSS selector`
-                : `Step ${i + 1}: selector matches ${counts[i]} elements, it must be unique`
+                ? t("editor.invalidSelector", {n: i + 1})
+                : t("editor.notUnique", {n: i + 1, count: counts[i]})
         })
         setRows(rs => rs.map(r => bad.has(r.id) ? {...r, invalid: {selector: true}} : r))
         if (problem) report(problem)

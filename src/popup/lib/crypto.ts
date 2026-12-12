@@ -1,6 +1,8 @@
 // Encrypted export files (the records page's Export and Import; runs there and under node): the whole records object is encrypted with AES-GCM under a key
 // derived from a passphrase (PBKDF2-SHA-256); only the envelope below is plaintext.
 // WebCrypto only, so it runs in the extension and under node (test/crypto.test.mjs).
+import {t} from "./i18n.ts"
+
 const FORMAT = "auto-flow-export"
 const VERSION = 1
 // What an import agrees to process. Real exports are far smaller and use 600000 rounds; a
@@ -47,16 +49,16 @@ export async function encryptExport(data: unknown, passphrase: string, iteration
 /** The records in file; throws a message for the user when it can't. file: the parsed JSON, any shape. */
 export async function decryptExport(file: any, passphrase: string): Promise<unknown> {
     if (file?.format !== FORMAT || file.version !== VERSION || file.kdf?.name !== "PBKDF2" || file.kdf.hash !== "SHA-256"
-        || file.cipher?.name !== "AES-GCM" || typeof file.data !== "string") throw new Error("Not an Auto Flow export")
+        || file.cipher?.name !== "AES-GCM" || typeof file.data !== "string") throw new Error(t("import.notExport"))
     const {iterations} = file.kdf
-    if (!Number.isInteger(iterations) || iterations < 1 || iterations > MAX_ITERATIONS) throw new Error("Unsupported export settings")
-    if (file.data.length > MAX_IMPORT_BYTES) throw new Error("The file is too large")
+    if (!Number.isInteger(iterations) || iterations < 1 || iterations > MAX_ITERATIONS) throw new Error(t("import.unsupported"))
+    if (file.data.length > MAX_IMPORT_BYTES) throw new Error(t("import.tooLarge"))
     let plain: ArrayBuffer
     try {
         const key = await deriveKey(passphrase, fromBase64(file.kdf.salt), iterations)
         plain = await crypto.subtle.decrypt({name: "AES-GCM", iv: fromBase64(file.cipher.iv)}, key, fromBase64(file.data))
     } catch {
-        throw new Error("Wrong passphrase or damaged file")
+        throw new Error(t("import.wrongPassphrase"))
     }
     return JSON.parse(new TextDecoder().decode(plain))
 }

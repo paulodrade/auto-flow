@@ -29,7 +29,7 @@ body:not(.panel, .popup) .app-header { position: sticky; top: 0; z-index: 3; }
 /* Save all (auto save off): stays at the bottom while the cards scroll, like the bar on top. */
 .url-footer { flex: none; padding: 12px var(--af-page-px); background: var(--mantine-color-white);
               border-top: 1px solid var(--mantine-color-gray-3); }
-/* No reserved gutter: useScrollbarPadding (hooks/) takes the scrollbar's width off the right
+/* No reserved gutter: useScrollbarPadding (hooks/) takes the scrollbar's width off the end
    padding while it shows, so there is no empty strip without scrolling and no jump when it appears. */
 .flows { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--af-page-px);
          box-sizing: border-box; background: var(--af-page-bg); }
@@ -53,6 +53,8 @@ body:not(.panel, .popup) .app-header { position: sticky; top: 0; z-index: 3; }
 .flow-toggle { display: flex; flex: none; border-radius: var(--mantine-radius-sm); }
 .chevron { transition: transform 150ms ease; color: var(--mantine-color-gray-6); flex: none; }
 .chevron.open { transform: rotate(90deg); }
+/* Right to left: the closed chevron and the back arrow point the other way. */
+[dir=rtl] .chevron:not(.open), [dir=rtl] .back-arrow { transform: scaleX(-1); }
 .site-title { display: block; white-space: nowrap; overflow: hidden; }
 .drag { width: 20px; height: 36px; display: flex; align-items: center; justify-content: center;
         color: var(--mantine-color-gray-5); cursor: grab; flex: none; }
@@ -60,9 +62,10 @@ body:not(.panel, .popup) .app-header { position: sticky; top: 0; z-index: 3; }
 .option { display: flex; background: var(--mantine-color-white); border-radius: var(--mantine-radius-md);
           border: 1px solid var(--mantine-color-gray-3); }
 .option.dragging { opacity: .4; transition: opacity .15s; }
-/* The step box's left side: the grip on top, the arrow to the next step at the bottom. */
+/* The step box's start side: the grip on top, the arrow to the next step at the bottom. */
 .step-rail { flex: none; display: flex; flex-direction: column; align-items: center; padding: 4px;
-             background: var(--mantine-color-gray-1); border-radius: calc(var(--mantine-radius-md) - 1px) 0 0 calc(var(--mantine-radius-md) - 1px); }
+             background: var(--mantine-color-gray-1); border-start-start-radius: calc(var(--mantine-radius-md) - 1px);
+             border-end-start-radius: calc(var(--mantine-radius-md) - 1px); }
 .step-arrow { margin-top: auto; color: var(--mantine-color-gray-5); }
 .empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 16px;
          border: 1px dashed var(--mantine-color-gray-4); border-radius: 6px; text-align: center;
@@ -85,11 +88,11 @@ body:not(.panel, .popup) .app-header { position: sticky; top: 0; z-index: 3; }
 .flow .flow-footer { bottom: calc(-1 * var(--af-page-px)); margin-top: 0; }
 /* Thin, light scrollbars everywhere. */
 * { scrollbar-width: thin; scrollbar-color: var(--mantine-color-gray-4) transparent; }
-/* Between flow cards: the run goes top to bottom. The grip sits in the card header, left of the chevron. */
+/* Between flow cards: the run goes top to bottom. The grip sits in the card header, before the chevron. */
 .flow-arrow { display: flex; justify-content: center; color: var(--mantine-color-gray-5); }
-/* A bigger target than the icon: 32x40, reaching into the header's left padding, with a hover
+/* A bigger target than the icon: 32x40, reaching into the header's start padding, with a hover
    background so it reads as something to grab. */
-.flow-grip { width: 32px; height: 40px; margin-left: -10px; border-radius: var(--mantine-radius-sm);
+.flow-grip { width: 32px; height: 40px; margin-inline-start: -10px; border-radius: var(--mantine-radius-sm);
              display: flex; align-items: center; justify-content: center;
              color: var(--mantine-color-gray-5); cursor: grab; flex: none; }
 .flow-grip:hover { background: var(--mantine-color-gray-1); color: var(--mantine-color-gray-7); }
@@ -149,3 +152,8 @@ option { min-height: 0; padding: 6px 8px; line-height: 1.4; border-radius: var(-
 option:hover, option:focus-visible { background: var(--mantine-color-gray-1); outline: none; }
 option:checked { background: var(--mantine-color-blue-6); color: var(--mantine-color-white); }
 option:disabled { color: var(--mantine-color-gray-5); background: none; }
+/* A left-to-right field (a selector, an address) on a right-to-left page: Mantine puts the field's
+   icons by the page's direction but pads the text by the field's own, so the padding goes back to
+   the icons' sides. */
+[dir=rtl] input[dir=ltr].mantine-Input-input { padding-left: var(--input-padding-inline-end);
+                                               padding-right: var(--input-padding-inline-start); }

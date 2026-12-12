@@ -22,7 +22,7 @@ import HelpPage from "./HelpPage.tsx"
 import AboutPage from "./AboutPage.tsx"
 import {listFlows, deleteUrl, writesDone} from "../lib/records.ts"
 import {RECORDS_ACTION_KEY} from "../lib/keys.ts"
-import {plural} from "../lib/text.ts"
+import {rich, t} from "../lib/i18n.ts"
 import {onSite} from "../lib/site.ts"
 import {ICON} from "../theme.ts"
 import {onStorageChange} from "../hooks/useChromeStorage.ts"
@@ -108,10 +108,9 @@ export default function RecordsPage() {
     }, [records?.data, held])
     // Same as the URL screen's Clear all: every flow saved under that URL, in every profile.
     const askDeleteUrl = (url: PageKey) => ask({
-        title: "Delete this URL?",
-        text: <>All {counts[url]} {plural(counts[url], "flow")} for <strong>{url}</strong> will be deleted from every profile.{lockedCounts[url] > 0 &&
-            <> {lockedCounts[url]} {plural(lockedCounts[url], "is", "are")} locked (encrypted on another profile): deleting {plural(lockedCounts[url], "it", "them")} here deletes {plural(lockedCounts[url], "it", "them")} on every profile and device that shares your flows, including ones that may still have the key.</>} Do you want to continue?</>,
-        label: "Delete", Icon: IconTrash,
+        title: t("records.deleteTitle"),
+        text: <>{rich("common.deleteAll", {count: counts[url], url})}{lockedCounts[url] > 0 && " " + t("common.lockedPart", {count: lockedCounts[url]})} {t("common.continue")}</>,
+        label: t("common.delete"), Icon: IconTrash,
         run: () => remove(fresh => deleteUrl(fresh, url), error => setRecords(r => ({...r, error}))),
     })
     // A row wrote (or is about to: a reorder is announced first): read again once it is saved.
@@ -135,22 +134,22 @@ export default function RecordsPage() {
                 {page === "about" && <AboutPage onBack={back} onHelp={() => act("help")}/>}
                 {page === "records" &&
                 <Stack gap="sm">
-                    <Text fw={700} size="lg">All records</Text>
+                    <Text fw={700} size="lg">{t("nav.records")}</Text>
                     {site &&
                         <Group>
                             <Button size="xs" variant="light" rightSection={<IconX size={ICON.sm}/>} onClick={() => setSite(null)}
-                                    title="Show every site" aria-label={`Remove the filter: ${new URL(site).host}`}>
-                                Site: {new URL(site).host}
+                                    title={t("records.showAll")} aria-label={t("records.removeFilter", {site: new URL(site).host})}>
+                                {t("records.site", {site: new URL(site).host})}
                             </Button>
                         </Group>}
                     {records?.error &&
                         <StatusLine kind="error">
-                            Couldn't read the saved records. Reload the page to try again. ({records.error})
+                            {t("records.readError", {reason: records.error})}
                         </StatusLine>}
                     {records?.data && !allUrls.length &&
-                        <EmptyState title="No records yet">Click the Auto Flow icon on a page and add steps to build its flow.</EmptyState>}
+                        <EmptyState title={t("records.empty")}>{t("records.emptyHint")}</EmptyState>}
                     {records?.data && allUrls.length > 0 && !urls.length &&
-                        <EmptyState title="No records on this site">Remove the site filter to see every record.</EmptyState>}
+                        <EmptyState title={t("records.emptySite")}>{t("records.emptySiteHint")}</EmptyState>}
                     {urls.map(url =>
                         <UrlRow key={rowKey(url)} url={url} count={counts[url]} locked={lockedCounts[url]} open={url === openUrl}
                                 onOpen={() => expand(url === openUrl ? "" : url)} onDelete={() => askDeleteUrl(url)}>

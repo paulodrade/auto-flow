@@ -3,13 +3,14 @@ import type {ReactNode} from "react"
 import {ActionIcon, Group, Paper, Stack, Title} from "@mantine/core"
 import {IconArrowLeft} from "@tabler/icons-react"
 import {ACTION_SIZE} from "../theme.ts"
+import {t} from "../lib/i18n.ts"
 
 /** A page's title with the way back to All records before it. */
 export function PageTitle({title, onBack}: {title: string, onBack: () => void}) {
     return (
         <Group gap={8} wrap="nowrap">
-            <ActionIcon size={ACTION_SIZE.lg} onClick={onBack} aria-label="Back to all records" title="Back to all records">
-                <IconArrowLeft size={22}/>{/* bigger than ICON.lg: it stands next to a heading */}
+            <ActionIcon size={ACTION_SIZE.lg} onClick={onBack} aria-label={t("nav.back")} title={t("nav.back")}>
+                <IconArrowLeft size={22} className="back-arrow"/>{/* bigger than ICON.lg: it stands next to a heading */}
             </ActionIcon>
             <Title order={2} size="h3">{title}</Title>
         </Group>

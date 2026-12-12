@@ -414,7 +414,8 @@ function resolveKeys(records, sources) {
         const found = sources.map(s => s?.[id]).filter(/** @returns {v is Verifier} */ v => isObject(v))
         if (!found.length) continue // its key is lost: the flow stays locked (and can be deleted)
         if (found.some(v => v.salt !== found[0].salt || v.iterations !== found[0].iterations))
-            throw new Error("Two different keys have the same id; nothing was saved")
+            // The native host loads this file without i18n.js: English there.
+            throw new Error(globalThis.autoFlowI18n?.t("shared.keysConflict") ?? "Two different keys have the same id; nothing was saved")
         keys[id] = {salt: found[0].salt, iterations: found[0].iterations, check: found[0].check}
     }
     return keys

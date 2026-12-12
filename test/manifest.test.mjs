@@ -61,9 +61,11 @@ test("every file the manifest and the scripts load exists", () => {
 // Each page script reads globals its helpers set, so every way it gets into a page (the content
 // scripts, Play on a tab without them, Target, Record) must load those helpers before it.
 const NEEDS = {
-    "src/script.js": ["src/records-data.js", "src/overlay.js", "src/selector.js"], // defaultSettings, the bar, count
-    "src/recorder.js": ["src/store.js", "src/overlay.js", "src/selector.js"],      // editSteps, the bar, selectorFor
-    "src/picker.js": ["src/store.js", "src/overlay.js", "src/selector.js"],        // editSteps, the toast, selectorFor
+    "src/overlay.js": ["src/i18n.js"],                                             // autoFlowI18n
+    "src/messages.js": ["src/i18n.js"],                                            // autoFlowI18n.add
+    "src/script.js": ["src/records-data.js", "src/messages.js", "src/overlay.js", "src/selector.js"], // defaultSettings, texts, the bar, count
+    "src/recorder.js": ["src/store.js", "src/messages.js", "src/overlay.js", "src/selector.js"],      // editSteps, texts, the bar, selectorFor
+    "src/picker.js": ["src/store.js", "src/messages.js", "src/overlay.js", "src/selector.js"],        // editSteps, texts, the toast, selectorFor
 }
 test("the page scripts always come after the helpers they use", () => {
     const lists = [autorunFiles()]
@@ -73,7 +75,7 @@ test("the page scripts always come after the helpers they use", () => {
     }
     const using = script => lists.filter(list => list.includes(script))
     assert.equal(using("src/script.js").length, 3, "found the auto-run content script, Play and autoFlowPlay")
-    assert.deepEqual(autorunFiles(), ["src/match.js", "src/records-data.js", "src/store.js", "src/overlay.js", "src/selector.js", "src/script.js", "src/autorun.js"])
+    assert.deepEqual(autorunFiles(), ["src/match.js", "src/records-data.js", "src/store.js", "src/i18n.js", "src/messages.js", "src/overlay.js", "src/selector.js", "src/script.js", "src/autorun.js"])
     assert.equal(using("src/recorder.js").length, 1, "found Record")
     assert.equal(using("src/picker.js").length, 1, "found Target")
     for (const [script, helpers] of Object.entries(NEEDS))
@@ -97,6 +99,6 @@ test("the package holds what the extension loads and nothing else", {skip: !proc
     const built = fs.readdirSync(path.join(root, "ui"), {recursive: true})
         .map(f => path.join("ui", f)).filter(f => fs.statSync(path.join(root, f)).isFile())
     assert.deepEqual(built.filter(f => !listed.includes(f)), [], "the whole built UI")
-    const allowed = /^(manifest\.json|ui\/.+|images\/icon-(16|48|128)\.png|src\/[^/]+\.js)$/
+    const allowed = /^(manifest\.json|ui\/.+|images\/icon-(16|48|128)\.png|src\/[^/]+\.js|_locales\/\w+\/messages\.json)$/
     assert.deepEqual(listed.filter(f => !allowed.test(f)), [], "no sources, tests or docs")
 })

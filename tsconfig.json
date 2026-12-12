@@ -14,7 +14,8 @@
     // Node runs the tests straight from the .ts helpers (type stripping), so no TS-only runtime syntax.
     "erasableSyntaxOnly": true,
     "jsx": "react-jsx",
-    "types": ["chrome", "node"],
+    "types": ["chrome", "node", "vite/client"],
+    "resolveJsonModule": true,
     "skipLibCheck": true
   },
   "include": ["src/**/*", "types/**/*", "native/*.mjs", "test/*.mjs"]

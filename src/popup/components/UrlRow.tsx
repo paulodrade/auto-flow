@@ -5,7 +5,7 @@ import {ActionIcon, Box, Collapse, Group, Paper, Text} from "@mantine/core"
 import {IconChevronRight, IconTrash} from "@tabler/icons-react"
 import SiteTitle from "./SiteTitle.tsx"
 import {ICON, SPACE} from "../theme.ts"
-import {plural} from "../lib/text.ts"
+import {t} from "../lib/i18n.ts"
 
 interface UrlRowProps {
     url: PageKey
@@ -43,10 +43,10 @@ export default function UrlRow({url, label, count, locked = 0, onOpen, onDelete,
                 <Box flex={1} miw={0}><SiteTitle url={url} label={label}/></Box>
                 <Group gap={8} wrap="nowrap">
                     <Text size="sm" c="dimmed" className="nowrap">
-                        {locked > 0 ? `${locked} of ${count} ${plural(count, "flow")} locked` : `${count} ${plural(count, "flow")}`}
+                        {locked > 0 ? t("urlRow.locked", {locked, count}) : t("common.flows", {count})}
                     </Text>
                     {onDelete &&
-                        <ActionIcon color="danger" aria-label="Delete URL" title="Delete URL" onClick={onDelete}>
+                        <ActionIcon color="danger" aria-label={t("urlRow.delete")} title={t("urlRow.delete")} onClick={onDelete}>
                             <IconTrash size={ICON.md}/>
                         </ActionIcon>}
                     <IconChevronRight size={ICON.lg} className={"chevron" + (open ? " open" : "")}/>

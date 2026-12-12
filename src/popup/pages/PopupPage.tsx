@@ -10,7 +10,7 @@ import UrlRow from "../components/UrlRow.tsx"
 import UrlModal from "../components/UrlModal.tsx"
 import {listFlows, pageKey} from "../lib/records.ts"
 import {otherPages} from "../lib/site.ts"
-import {plural} from "../lib/text.ts"
+import {rich, t} from "../lib/i18n.ts"
 import {useRecords} from "../hooks/useRecords.ts"
 import {FIX_STEP_KEY} from "../lib/keys.ts"
 import {TAB_ID, stopPlaying} from "../lib/tab.ts"
@@ -100,28 +100,24 @@ export default function PopupPage() {
             {tabUrl
                 ? <UrlFlows key={pageKey(tabUrl)} url={pageKey(tabUrl)} tabUrl={tabUrl} fix={fix}
                             playing={playing} onStop={() => stopPlaying(TAB_ID)} initialData={records.data}
-                            emptyText={othersCount > 0 ? `${othersCount} ${plural(othersCount, "flow")} on other pages of this site below.` : undefined}
+                            emptyText={othersCount > 0 ? t("popup.onOtherPages", {count: othersCount}) : undefined}
                             below={site && others.length > 0 &&
                                 <Stack gap="xs">
                                     <Text size="xs" c="dimmed" fw={700} tt="uppercase">
-                                        Other pages on <Text span inherit tt="none">{site.host}</Text>
+                                        {rich("popup.otherPages", {host: <Text span inherit tt="none" dir="ltr">{site.host}</Text>})}
                                     </Text>
                                     {others.slice(0, MAX_OTHER_PAGES).map(({url, count}) =>
                                         <UrlRow key={url} url={url} label={url.slice(site.origin.length) || "/"} count={count}
                                                 onOpen={() => { if (!playing) setOpenUrl(url) }}/>)}
                                     {others.length > MAX_OTHER_PAGES &&
                                         <Anchor component="button" size="sm" onClick={() => openRecords({site: site.origin})}>
-                                            See all on this site
+                                            {t("popup.seeAll")}
                                         </Anchor>}
                                 </Stack>}/>
                 : <Box className="flows">
                     {tab.url || IS_POPUP
-                        ? <EmptyState title="Not a web page">
-                            Open a web page to see and build its flows, or use <strong>Manage all records</strong> in the menu.
-                        </EmptyState>
-                        : <EmptyState title="No access to this page">
-                            Click the Auto Flow icon in the toolbar to use it on this page. It only works on web pages.
-                        </EmptyState>}
+                        ? <EmptyState title={t("popup.notWeb")}>{rich("popup.notWebHint")}</EmptyState>
+                        : <EmptyState title={t("popup.noAccess")}>{t("popup.noAccessHint")}</EmptyState>}
                 </Box>}
             <UrlModal url={openUrl} data={records.data} onClose={wrote => {
                 setOpenUrl(null)

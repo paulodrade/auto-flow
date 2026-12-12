@@ -83,6 +83,9 @@ of clicks and typed values.
   "Open Auto Flow in" in Settings switches to a popup. On another site the panel asks for a new click on the icon.
 - **Pause all**: "Pause all auto-runs" in Auto Flow's ⋮ menu or the extension page's top bar stops every flow from running on page load, on every
   site, in this Chrome profile. Play still works. Resume from the same place or the yellow notice.
+- **Languages**: English, 简体中文, हिन्दी, Español, Français, العربية, বাংলা, Português (Brasil), Русский and
+  اردو (Arabic and Urdu right to left). Installing Auto Flow picks the browser's language when it is one of
+  these (English otherwise); "Language" in Settings changes it, for the extension's pages and its bar on web pages.
 - **Settings**: defaults for new steps' delay (100 ms), max attempts per site (3) and step timeout
   (10 s). A site can override max attempts.
 - **Encrypted Export / Import**: Export saves every flow to one `.json` file encrypted with AES-GCM
@@ -246,6 +249,9 @@ src/
   records-data.js      Pure record transforms (flows, migration, add-only merge, auto-run sites); shared with the host
   vault.js             Fill value encryption: per-profile keys and their verifiers, per-value AES-GCM, locks, adopting a key, the write guard
   store.js             Storage wrapper: native host when available, chrome.storage.sync otherwise
+  i18n.js              Text lookup for every part: plurals, {params}, fallback to English
+  i18n/                One dictionary per language (<code>.json); the pages bundle them
+  messages.js          Generated from i18n/ (npm run build): the on-page texts for the worker and content scripts
   overlay.js           On-page toast, bar, buttons and step rows shared by the player, recorder and picker
   selector.js          Counts a selector's matches and builds a unique CSS selector for an element
   script.js            The runner: plays steps (manual runs show the step list under the bar)
@@ -258,6 +264,9 @@ src/
     components/        Shared UI; flows/ holds the flows screen (UrlFlows, FlowCard, StepRow…)
     hooks/             useFlowEditor (editing and autosave), useDragReorder, storage and records hooks
     lib/               Records, settings, tab actions, storage keys, pure helpers, crypto (export format), vault (key state)
+_locales/              Chrome's own strings per language: the description and the toolbar title
+scripts/
+  gen-i18n.mjs         Writes src/messages.js from src/i18n/
 native/
   host.mjs             Native messaging host (shared rules file)
   host.sh              Launcher Chrome runs on Linux/macOS (Windows gets a generated host.bat)
@@ -273,7 +282,7 @@ ui/                    Build output (git-ignored)
 
 | Command | What it does |
 | --- | --- |
-| `npm run build` | Builds the side panel/popup/options UI into `ui/` |
+| `npm run build` | Generates `src/messages.js` from `src/i18n/`, then builds the side panel/popup/options UI into `ui/` |
 | `npm run watch` | Same, rebuilding on change |
 | `npm test` | Every test in `test/` plus the native host self-test |
 | `npm run package` | Builds and writes `auto-flow.zip` for the Chrome Web Store, then checks its contents (stop `npm run watch` first: Vite allows one build at a time) |
@@ -284,6 +293,24 @@ ui/                    Build output (git-ignored)
 node --test "test/*.test.mjs"   # records, storage compatibility, worker, manifest paths, export encryption, vault
 node native/test-host.mjs       # runs the host against a throwaway HOME (never touches ~/.config/auto-flow)
 ```
+
+### Adding a language
+
+Each language is one file in `src/i18n/`, named with its code (`de.json`, `pt-PT.json`…), plus Chrome's
+`_locales` folder for the store listing. Nothing else lists the languages: Settings, the pages and the
+on-page bar find the files on their own.
+
+1. Copy `src/i18n/en.json` to `src/i18n/<code>.json` and set its `_meta`: the language's own name and
+   its direction, e.g. `"_meta": {"name": "Deutsch", "dir": "ltr"}` (`"rtl"` for right-to-left scripts).
+2. Translate every value. Keep `{params}`, tags like `<b>`, `<code>` and `<br/>`, and the ASCII quotes
+   around `"{selector}"`. A value that changes with a number is an object with one entry per plural form
+   the language uses (`one`, `few`, `many`, `other`…, as `Intl.PluralRules` names them).
+3. Copy `_locales/en/` to `_locales/<code with _>/` (`pt_PT`) and translate `appDescription`; the name
+   stays "Auto Flow".
+4. Run `npm run build` (it regenerates `src/messages.js`), then `npm test`: it fails on a missing or
+   extra key, different params or markup, a missing plural form, or a missing `_locales` folder.
+
+A language that matches the browser's (by exact code, then its base language) is picked on install.
 
 ### Reloading
 

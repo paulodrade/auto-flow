@@ -229,7 +229,7 @@ function loadStore(host, sync, {syncFails = false, local = {}} = {}) {
     ctx.globalThis = ctx
     vm.createContext(ctx)
     ctx.URL = URL
-    for (const file of ["store.js", "match.js", "records-data.js", "vault.js"]) vm.runInContext(src(file), ctx) // every write goes through sealForWrite
+    for (const file of ["i18n.js", "messages.js", "store.js", "match.js", "records-data.js", "vault.js"]) vm.runInContext(src(file), ctx) // every write goes through sealForWrite
     loadStore.chrome = ctx.chrome // to grant the permission later
     loadStore.ctx = ctx
     return ctx.store

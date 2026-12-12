@@ -59,9 +59,9 @@ interface FlowTarget { url: PageKey; id: FlowId; name: string; created: number; 
 /** One change to a flow's steps (editSteps in records-data.js). */
 interface StepEdit { clear?: boolean; step?: Step; mergeFill?: boolean; at?: number; was?: string }
 /** window.__autoFlowPickTarget: the row being picked; index -1 for a new or unfinished row. */
-interface PickTarget extends Step { flow: FlowTarget; index: number }
+interface PickTarget extends Step { flow: FlowTarget; index: number; language?: string }
 /** window.__autoFlowRecordTarget. firstDelay: the first recorded step's delay; clear: start the flow over. */
-interface RecordTarget { flow: FlowTarget; firstDelay: number; clear?: boolean }
+interface RecordTarget { flow: FlowTarget; firstDelay: number; clear?: boolean; language?: string }
 /** What an editor's Save writes (applyEditor in records-data.js). */
 interface EditorValues {
     name: string; steps: Step[]; enabled: boolean; created: number
@@ -73,6 +73,7 @@ interface Settings {
     defaultDelay: number // ms, a new step's delay
     maxAttempts: number  // runs in a row in one tab, unless the site sets its own
     stepTimeout: number  // seconds a step waits for its element
+    language?: string    // the UI's language, a src/i18n/<code>.json; set by the worker on install or update
 }
 
 /** The Play that started a manual run: "all", or "<url>\n<flowId>" for one flow; or the tool at work there, "record" or "pick". */

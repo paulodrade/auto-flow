@@ -1,7 +1,8 @@
 // The on-page overlay shared by the player (script.js), the recorder and the picker: the toast,
 // the bar with Stop / pause / close, icon buttons, the step rows' clock and markup, and one palette.
 // Content script, and injected on demand before those files (the side panel's Play, Record and Target).
-// Everything is built node by node: pages with Trusted Types reject innerHTML.
+// Everything is built node by node: pages with Trusted Types reject innerHTML. Its texts come from
+// i18n.js (loaded before it, with messages.js), in the language the caller set (autoFlowI18n.use).
 // Set on globalThis rather than declared, like store.js: injecting this file again into a page that
 // already has it must not redeclare anything. A tab opened before the extension reloaded can still
 // hold an older script.js with its own globalThis.autoFlowBar; nothing here touches that name.
@@ -32,8 +33,13 @@ globalThis.autoFlowOverlay = globalThis.autoFlowOverlay || (() => {
     /** Whether the system asks for less motion: the step list then jumps instead of sliding. */
     const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 
-    /** plural(1, "step") is "step", plural(2, "step") is "steps". */
-    const plural = (n, word) => n === 1 ? word : word + "s"
+    const t = (key, params) => globalThis.autoFlowI18n.t(key, params)
+    // The language's direction and code on the overlay's own root elements, never on the page's.
+    function localize(el) {
+        el.dir = globalThis.autoFlowI18n.dir()
+        el.lang = globalThis.autoFlowI18n.lang
+        return el
+    }
 
     /** mm:ss.mmm, e.g. 01:02.813 */
     function clock(ms) {
@@ -45,7 +51,7 @@ globalThis.autoFlowOverlay = globalThis.autoFlowOverlay || (() => {
     /** A message in a pill at the top of the page; gone after ms, or kept until the caller removes it.
      * Long words (a selector) break anywhere rather than overflow; the rest wraps between words. */
     function toast(text, ms) {
-        const el = document.createElement("div")
+        const el = localize(document.createElement("div"))
         el.style.cssText = PILL + ";padding:8px 14px;max-width:90vw;overflow-wrap:anywhere"
         el.setAttribute("role", "status") // read by screen readers when it shows or changes
         el.textContent = text
@@ -118,7 +124,7 @@ globalThis.autoFlowOverlay = globalThis.autoFlowOverlay || (() => {
         textEl.style.cssText = "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;max-width:420px"
         textEl.textContent = text
         const time = document.createElement("span")
-        time.style.cssText = "min-width:64px;text-align:right"
+        time.style.cssText = "min-width:64px;text-align:end"
         time.textContent = clock(ms)
         line.append(...(markEl ? [markEl] : []), textEl, time)
         return {line, mark: markEl, text: textEl, time}
@@ -129,8 +135,8 @@ globalThis.autoFlowOverlay = globalThis.autoFlowOverlay || (() => {
     // drops the buttons and leaves the bar with its text and a close button.
     // onPause (optional, the player only) adds an icon button right of Stop: pause, and play to resume.
     function bar(text, onStop, onPause) {
-        const box = document.createElement("div")
-        box.style.cssText = PILL + ";display:flex;flex-direction:column;gap:8px;padding:8px 8px 8px 14px"
+        const box = localize(document.createElement("div"))
+        box.style.cssText = PILL + ";display:flex;flex-direction:column;gap:8px;padding:8px;padding-inline-start:14px"
         // The text on the left, the buttons pushed to the right.
         const top = document.createElement("div")
         top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:12px"
@@ -138,7 +144,7 @@ globalThis.autoFlowOverlay = globalThis.autoFlowOverlay || (() => {
         label.setAttribute("role", "status") // the run's progress, read by screen readers as it changes
         const actions = document.createElement("div")
         actions.style.cssText = "display:flex;align-items:center;gap:12px"
-        const stopButton = textButton("Stop", `background:${COLORS.stop};color:${COLORS.text};padding:4px 12px`, () => onStop())
+        const stopButton = textButton(t("onpage.stop"), `background:${COLORS.stop};color:${COLORS.text};padding:4px 12px`, () => onStop())
         actions.append(stopButton)
         top.append(label, actions)
         let pauseButton = null
@@ -150,13 +156,11 @@ globalThis.autoFlowOverlay = globalThis.autoFlowOverlay || (() => {
             pauseButton.disabled = locked
             pauseButton.style.opacity = locked ? ".5" : "1"
             pauseButton.style.cursor = locked ? "default" : "pointer"
-            setIcon(pauseButton, paused ? "play" : "pause", paused ? "Resume" : "Pause")
-            setTip(paused
-                ? "Auto Flow is paused — Stop (or Esc) to use the page."
-                : "Auto Flow is playing — clicks on the page are blocked. Stop (or Esc) to use the page.")
+            setIcon(pauseButton, paused ? "play" : "pause", t(paused ? "onpage.resume" : "onpage.pause"))
+            setTip(t(paused ? "onpage.tipPaused" : "onpage.tipPlaying"))
         }
         if (onPause) {
-            pauseButton = iconButton("pause", "Pause", onPause)
+            pauseButton = iconButton("pause", t("onpage.pause"), onPause)
             actions.append(pauseButton)
         }
         box.append(top)
@@ -171,7 +175,7 @@ globalThis.autoFlowOverlay = globalThis.autoFlowOverlay || (() => {
             }
             // Says why the page doesn't respond: a dark tip that follows the mouse while it is
             // over the layer (a title would show late and in the browser's own style).
-            tip = document.createElement("div")
+            tip = localize(document.createElement("div"))
             tip.style.cssText = `position:fixed;display:none;pointer-events:none;max-width:320px;background:${COLORS.bg};color:${COLORS.text};` +
                 "font:12px/1.4 system-ui,sans-serif;padding:6px 10px;border-radius:4px;box-shadow:0 4px 12px rgba(0,0,0,.3)"
             shield.append(tip)
@@ -219,10 +223,10 @@ globalThis.autoFlowOverlay = globalThis.autoFlowOverlay || (() => {
                     box.remove()
                 }
                 onStop = remove // Esc closes it too
-                actions.append(iconButton("close", "Close", remove))
+                actions.append(iconButton("close", t("onpage.close"), remove))
             },
         }
     }
 
-    return {COLORS, LIST, reducedMotion, plural, clock, toast, svgIcon, iconButton, textButton, stepRow, bar}
+    return {COLORS, LIST, reducedMotion, t, clock, toast, svgIcon, iconButton, textButton, stepRow, bar}
 })()

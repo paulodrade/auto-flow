@@ -15,7 +15,7 @@ import {useConfirm} from "../ConfirmDialog.tsx"
 import {store, urlMatches, listFlows, deleteFlow, deleteUrl, reorderFlows, applyEditor, moveUrl, originOf, updateRecords, writesDone} from "../../lib/records.ts"
 import {closePopup, playOnTab} from "../../lib/tab.ts"
 import {isLockedFlow, openRecords, openRunSteps, readKeyring, useVault} from "../../lib/vault.ts"
-import {plural} from "../../lib/text.ts"
+import {rich, t} from "../../lib/i18n.ts"
 import {readOpenFlows, updateOpenFlows} from "../../lib/openFlows.ts"
 import {useAutoSave} from "../../hooks/useChromeStorage.ts"
 import {useRecords} from "../../hooks/useRecords.ts"
@@ -28,7 +28,7 @@ import {ICON, SPACE} from "../../theme.ts"
 // A flow that exists only on screen until it is saved: right away with auto save, else by its Save,
 // Save all, Record / Target (which save first) or a reorder. Auto-run starts off: turning it on asks
 // for access to the site.
-const newDraft = (url: PageKey, n: number): Flow => ({url, id: crypto.randomUUID(), name: `Flow ${n}`, steps: [], disabled: true, created: Date.now()})
+const newDraft = (url: PageKey, n: number): Flow => ({url, id: crypto.randomUUID(), name: t("flow.defaultName", {n}), steps: [], disabled: true, created: Date.now()})
 const keyOf = (f: {url: PageKey, id: FlowId}) => `${f.url}\n${f.id}`
 /** What a card edits of its flow. */
 const contentOf = (f: Flow) => JSON.stringify([f.name, !!f.disabled, f.steps])
@@ -170,7 +170,7 @@ export default function UrlFlows({url, tabUrl = null, fix = null, extra = null, 
             try {
                 let ids: Record<FlowId, FlowId> = {}
                 const written = await updateRecords(fresh => {
-                    if (listFlows(fresh).some(f => f.url === from && isLockedFlow(f, held))) throw new Error("one of its flows is locked")
+                    if (listFlows(fresh).some(f => f.url === from && isLockedFlow(f, held))) throw new Error(t("flows.lockedOne"))
                     const moved = moveUrl(fresh, from, to)
                     ids = moved.ids
                     return moved.patch
@@ -189,7 +189,7 @@ export default function UrlFlows({url, tabUrl = null, fix = null, extra = null, 
                 onMoved?.(from, to, data)
                 onSaved(data)
             } catch (err) {
-                setError("Couldn't change the address: " + (err as Error).message)
+                setError(t("flows.cantMove", {reason: (err as Error).message}))
                 return false
             }
         }
@@ -200,7 +200,7 @@ export default function UrlFlows({url, tabUrl = null, fix = null, extra = null, 
     // Drag-and-drop of whole flows; only the card's grip starts it. The new order shows in the same
     // frame as the drop (no reload in between, which flashed the old order), the cards slide into it,
     // and it is saved in the background. Cards don't remount, so open/closed state and unsaved edits stay.
-    const drag = useDragReorder({items: shown, keyOf, box: flowsBox, noun: "Flow", onMove: order => {
+    const drag = useDragReorder({items: shown, keyOf, box: flowsBox, moved: "flow.moved", onMove: order => {
         wrote()
         // New flows get saved (empty) too, so they can hold their place.
         const reorder = (records: Records) => {
@@ -213,17 +213,16 @@ export default function UrlFlows({url, tabUrl = null, fix = null, extra = null, 
         setRecords(r => ({...r, data: reorder(r!.data!)}))
         setDrafts([])
         updateRecords(reorder).catch(err => {
-            setError("Couldn't save the new order: " + err.message)
+            setError(t("flows.cantReorder", {reason: err.message}))
             load()
         })
     }})
 
     const lockedHere = own.filter(f => isLockedFlow(f, held)).length
     const askClearUrl = () => ask({
-        title: "Clear all flows?",
-        text: <>All {own.length} {plural(own.length, "flow")} for <strong>{address}</strong> will be deleted from every profile.{lockedHere > 0 &&
-            <> {lockedHere} {plural(lockedHere, "is", "are")} locked (encrypted on another profile): deleting {plural(lockedHere, "it", "them")} here deletes {plural(lockedHere, "it", "them")} on every profile and device that shares your flows, including ones that may still have the key.</>} Do you want to continue?</>,
-        label: "Clear all", Icon: IconEraser, run: () => remove(fresh => deleteUrl(fresh, address), setError).then(wrote),
+        title: t("flows.clearTitle"),
+        text: <>{rich("common.deleteAll", {count: own.length, url: address})}{lockedHere > 0 && " " + t("common.lockedPart", {count: lockedHere})} {t("common.continue")}</>,
+        label: t("common.clearAll"), Icon: IconEraser, run: () => remove(fresh => deleteUrl(fresh, address), setError).then(wrote),
     })
 
     // Same as a page load: the saved, enabled flows that match the page, in creation order.
@@ -232,13 +231,11 @@ export default function UrlFlows({url, tabUrl = null, fix = null, extra = null, 
         try {
             await writesDone()
             const steps = await openRunSteps(await store.get(), tabUrl!) // locked flows left out, values decrypted
-            if (!steps.length) return setError(anyLocked
-                ? "No flow to play: the locked flows run once you enter their key."
-                : "No flow with Auto-run on and saved steps to play on this page.")
-            if (await playOnTab(steps, "all") === "busy") return setError("Auto Flow is already recording or playing on this page.")
+            if (!steps.length) return setError(t(anyLocked ? "flows.noneLocked" : "flows.none"))
+            if (await playOnTab(steps, "all") === "busy") return setError(t("flow.busy"))
             closePopup()
         } catch (err) {
-            setError("Can't play on this page: " + (err as Error).message)
+            setError(t("flow.cantPlay", {reason: (err as Error).message}))
         }
     }
 
@@ -247,10 +244,8 @@ export default function UrlFlows({url, tabUrl = null, fix = null, extra = null, 
         <div className="url-flows">
             {playing &&
                 <Notice className="playing-notice" color="blue" actionColor="red"
-                        actionLabel="Stop" actionIcon={IconPlayerStopFilled} onAction={onStop!}>
-                    {playing === "record" ? "Recording on this page: click and type there. Stop here or from the bar on the page."
-                        : playing === "pick" ? "Click the element on the page to pick it."
-                        : "A flow is playing on this page. Stop it to edit, here or from the bar on the page."}
+                        actionLabel={t("common.stop")} actionIcon={IconPlayerStopFilled} onAction={onStop!}>
+                    {t(playing === "record" ? "flows.recording" : playing === "pick" ? "flows.picking" : "flows.playing")}
                 </Notice>}
             {/* display: contents, so the bar, the cards and the footer stay the column's own items. */}
             <fieldset className="lock" disabled={!!playing}>
@@ -260,10 +255,10 @@ export default function UrlFlows({url, tabUrl = null, fix = null, extra = null, 
             <Stack ref={flowsBox} className="flows" gap="sm">
                 {records?.error &&
                     <StatusLine kind="error">
-                        Couldn't read the saved records, so editing is off. Reopen to try again. ({records.error})
+                        {t("flows.readError", {reason: records.error})}
                     </StatusLine>}
                 {data && !shown.length &&
-                    <EmptyState title="No flows for this page">{emptyText ?? <>Click <strong>Add flow</strong> to create one.</>}</EmptyState>}
+                    <EmptyState title={t("flows.empty")}>{emptyText ?? rich("flows.emptyHint")}</EmptyState>}
                 {/* The flows run one after another, top to bottom: an arrow between each two. */}
                 {data && shown.map((flow, i) => {
                     const {card} = placeOf(flow)
@@ -297,10 +292,10 @@ export default function UrlFlows({url, tabUrl = null, fix = null, extra = null, 
             {/* Auto save off: Save all, for every card with changes (new flows included). */}
             {autoSave === false && unsavedCount > 0 &&
                 <Group className="url-footer" justify="space-between" wrap="nowrap" gap="md">
-                    <Text size="sm" c="dimmed">{unsavedCount} unsaved {plural(unsavedCount, "flow")}</Text>
+                    <Text size="sm" c="dimmed">{t("flows.unsaved", {count: unsavedCount})}</Text>
                     <Button leftSection={<IconDeviceFloppy size={ICON.md}/>} disabled={!shown.length}
                             onClick={() => setSaveAll(n => n + 1)}>
-                        Save all
+                        {t("flows.saveAll")}
                     </Button>
                 </Group>}
             </fieldset>

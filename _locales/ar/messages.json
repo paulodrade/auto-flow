@@ -1,0 +1,11 @@
+{
+  "appName": {
+    "message": "Auto Flow"
+  },
+  "appDescription": {
+    "message": "يشغّل تلقائيًا خطوات النقر والتعبئة المحفوظة في الصفحات التي تزورها كثيرًا."
+  },
+  "actionTitle": {
+    "message": "Auto Flow"
+  }
+}

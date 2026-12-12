@@ -1,15 +1,16 @@
 {
   "manifest_version": 3,
 
-  "name": "Auto Flow",
-  "description": "Runs saved click and fill steps automatically on the pages you visit often.",
-  "version": "1.5.99",
+  "name": "__MSG_appName__",
+  "description": "__MSG_appDescription__",
+  "default_locale": "en",
+  "version": "1.6.0",
   "minimum_chrome_version": "116",
 
   "options_page": "ui/options.html",
 
   "action": {
-    "default_title": "Auto Flow"
+    "default_title": "__MSG_actionTitle__"
   },
 
   "icons": {

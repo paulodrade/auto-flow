@@ -22,14 +22,16 @@ function area(data) {
 // granted: the host permissions this profile has (exact patterns; "*://*/*" covers every site).
 // openIn: the setting; openPanel: sidePanel.open's stub; panels: the tabs with a side panel open.
 // tabs: the open tabs (url only where this profile has access); run: the page's autoFlowRun stub.
-function loadWorker({openPopup = async () => {}, openPanel = async () => {}, panels = [], openIn, granted = [], tabs = [], run} = {}) {
+// uiLanguage: the browser's UI language; settings: what Settings already holds.
+function loadWorker({openPopup = async () => {}, openPanel = async () => {}, panels = [], openIn, granted = [], tabs = [], run, uiLanguage = "en-US", settings} = {}) {
     const listeners = {}
     const on = name => ({
         addListener: fn => (listeners[name] ||= []).push(fn),
         removeListener: fn => { listeners[name] = listeners[name].filter(f => f !== fn) },
     })
     const sync = {}, local = openIn ? {openIn} : {}, session = {}
-    const popups = [], popupSet = [], panelCalls = [], sent = [], registered = [], removed = [], badges = []
+    if (settings) local.settings = settings
+    const popups = [], popupSet = [], panelCalls = [], sent = [], registered = [], removed = [], badges = [], menus = []
     // Every runtime.onX event the worker listens to, without listing them here.
     const runtime = new Proxy({id: "self-id", sendMessage: async message => {
         sent.push(message)
@@ -39,7 +41,8 @@ function loadWorker({openPopup = async () => {}, openPanel = async () => {}, pan
     })
     const chrome = {
         runtime,
-        contextMenus: {removeAll: done => done(), create() {}, onClicked: on("menu")},
+        contextMenus: {removeAll: done => done(), create: item => { menus.push(item.title) }, onClicked: on("menu")},
+        i18n: {getUILanguage: () => uiLanguage},
         action: {
             openPopup: async opts => { popups.push(opts); return openPopup(opts) },
             setPopup: async ({popup}) => { popupSet.push(popup) },
@@ -102,7 +105,7 @@ function loadWorker({openPopup = async () => {}, openPanel = async () => {}, pan
         ctx.leave = ends[0].disconnect
         return ends[0]
     }
-    return {send, sync, local, session, popups, popupSet, panelCalls, sent, ctx, listeners, registered, removed, granted, fire, badges}
+    return {send, sync, local, session, popups, popupSet, panelCalls, sent, ctx, listeners, registered, removed, granted, fire, badges, menus}
 }
 
 test("content scripts read and write records through the worker", async () => {
@@ -303,6 +306,23 @@ test("install makes this profile's key silently, even with flows synced in under
     assert.equal(JSON.stringify(w.sync).includes(w.local.vaultKey.code), false, "nothing written to the records")
 })
 
+test("install, and the first update without one, set the language from the browser's; a chosen one stays", async () => {
+    for (const [ui, want] of [["pt-BR", "pt-BR"], ["pt-PT", "pt-BR"], ["zh-TW", "zh-CN"], ["ar-EG", "ar"], ["de-DE", "en"]]) {
+        const w = loadWorker({uiLanguage: ui})
+        await w.fire("onInstalled", {reason: "install"})
+        assert.equal(w.local.settings?.language, want, ui)
+        assert.equal(w.ctx.autoFlowI18n.lang, want)
+    }
+    const updated = loadWorker({uiLanguage: "ru", settings: {openIn: "popup"}})
+    await updated.fire("onInstalled", {reason: "update", previousVersion: "1.5.99"})
+    assert.deepEqual(plain(updated.local.settings), {openIn: "popup", language: "ru"}, "other settings kept")
+    assert.equal(updated.menus.at(-1), updated.ctx.autoFlowI18n.t("shared.manageRecords"))
+    assert.notEqual(updated.menus.at(-1), "Manage all records", "the menu is in the new language")
+    const chosen = loadWorker({uiLanguage: "fr", settings: {language: "es"}})
+    await chosen.fire("onInstalled", {reason: "update"})
+    assert.equal(chosen.local.settings.language, "es")
+})
+
 test("an update makes a key only when the records use none; otherwise the profile waits to adopt one", async () => {
     const waiting = loadWorker()
     waiting.sync.keys = {OTHERKEY: {salt: "OTHERKEYsalt", iterations: 1000, check: "x"}}
@@ -337,7 +357,7 @@ test("auto-run scripts follow the records and the granted sites", async () => {
     w.sync.flows = {"https://a.com/p": {f: flow()}, "https://b.com/p": {g: flow()}, "https://c.com/p": {h: flow(true)}}
     await w.fire("onInstalled", {reason: "install"})
     assert.deepEqual(plain(w.registered), [{id: "autorun", matches: ["https://a.com/*"], persistAcrossSessions: true,
-        js: ["src/match.js", "src/records-data.js", "src/store.js", "src/overlay.js", "src/selector.js", "src/script.js", "src/autorun.js"]}])
+        js: ["src/match.js", "src/records-data.js", "src/store.js", "src/i18n.js", "src/messages.js", "src/overlay.js", "src/selector.js", "src/script.js", "src/autorun.js"]}])
     assert.deepEqual(plain(w.local.autorunSites), ["https://a.com/*", "https://b.com/*", "https://c.com/*"], "every site with flows")
     // b.com allowed (the notice's button): registered too.
     w.granted.push("https://b.com/*")

@@ -7,6 +7,7 @@ import {isSealed} from "../../lib/vault.ts"
 import {highlightOnTab} from "../../lib/tab.ts"
 import {useNarrow} from "../../hooks/useNarrow.ts"
 import {CARD_ACTION, ICON, SPACE} from "../../theme.ts"
+import {t} from "../../lib/i18n.ts"
 
 interface StepRowProps {
     row: Row
@@ -41,7 +42,7 @@ export default function StepRow({row, dragProps, gripProps, arrowProps, canPick,
         {(gripProps || arrowProps) &&
             <div className="step-rail">
                 {gripProps &&
-                    <div className="drag" title="Drag to reorder" {...gripProps} aria-label="Move step (Alt+Arrow Up or Down)">
+                    <div className="drag" title={t("step.dragTip")} {...gripProps} aria-label={t("step.move")}>
                         <IconGripVertical size={ICON.lg}/>
                     </div>}
                 {arrowProps && <IconArrowDown size={ICON.lg} className="step-arrow" {...arrowProps}/>}
@@ -52,12 +53,12 @@ export default function StepRow({row, dragProps, gripProps, arrowProps, canPick,
         <Group gap={gap} p={8} flex={1} miw={0} align="flex-start">
             <Group gap={gap} flex="1 1 250px" miw={0} align="flex-start" wrap="nowrap">
             {/* A native option can't hold the lock icon or open the key dialog: its text and the select's tooltip say why. */}
-            <NativeSelect label="Action" w={90} value={row.action}
-                          title={!canFill && !fill ? "This profile has no key: enter one to fill values" : undefined}
-                          data={[{value: "click", label: "Click"}, {value: "fill", label: !canFill && !fill ? "Fill (locked)" : "Fill", disabled: !canFill && !fill}]}
+            <NativeSelect label={t("step.action")} miw={90} value={row.action}
+                          title={!canFill && !fill ? t("step.fillLockedTip") : undefined}
+                          data={[{value: "click", label: t("step.click")}, {value: "fill", label: t(!canFill && !fill ? "step.fillLocked" : "step.fill"), disabled: !canFill && !fill}]}
                           onChange={e => onChange({action: e.currentTarget.value as StepAction}, true)}/>
-            <TextInput data-field="selector" label="CSS selector" flex={1} miw={0}
-                       placeholder="e.g. #submit-button" spellCheck={false}
+            <TextInput data-field="selector" label={t("step.selector")} flex={1} miw={0} dir="ltr"
+                       placeholder={t("step.selectorPlaceholder")} spellCheck={false}
                        value={row.selector} error={row.invalid.selector || false}
                        onChange={e => onChange({selector: e.currentTarget.value})}
                        onBlur={onSelectorBlur}
@@ -65,26 +66,26 @@ export default function StepRow({row, dragProps, gripProps, arrowProps, canPick,
                        leftSection={canPick &&
                            // md (28): fits inside the input.
                            <ActionIcon color="gray" size="md"
-                                       title="Pick the element by clicking it on the page" aria-label="Pick element"
+                                       title={t("step.pickTip")} aria-label={t("step.pick")}
                                        onMouseEnter={() => highlightOnTab(row.selector)} onMouseLeave={() => highlightOnTab(null)}
                                        onClick={onPick}>
                                <IconFocus2 size={ICON.lg}/>
                            </ActionIcon>}/>
             </Group>
-            <Group gap={gap} flex={fill ? "1 1 250px" : "none"} miw={0} ml="auto" align="flex-start" wrap="nowrap">
+            <Group gap={gap} flex={fill ? "1 1 250px" : "none"} miw={0} ms="auto" align="flex-start" wrap="nowrap">
             {fill &&
-                <TextInput data-field="value" label="Value" flex={1} miw={0}
-                            placeholder={sealed ? "Locked" : "Text to type in"} spellCheck={false} autoComplete="off"
+                <TextInput data-field="value" label={t("step.value")} flex={1} miw={0}
+                            placeholder={t(sealed ? "step.locked" : "step.valuePlaceholder")} spellCheck={false} autoComplete="off"
                             value={sealed ? "" : row.value} error={row.invalid.value || false}
                             onChange={e => onChange({value: e.currentTarget.value})}
                             onBlur={onBlur}/>}
             <Group gap={gap} align="flex-end" wrap="nowrap">
-            <NumberInput label="Delay (ms)" w={narrow ? 84 : 110} min={0} step={100} placeholder="0"
+            <NumberInput label={t("step.delay")} w={narrow ? 84 : 110} min={0} step={100} placeholder="0"
                          value={row.delay} hideControls
-                         title="Milliseconds to wait after the previous action (the first one counts from page load)"
+                         title={t("step.delayTip")}
                          onChange={value => onChange({delay: value})}
                          onBlur={onBlur}/>
-            <ActionIcon {...CARD_ACTION} variant="subtle" color="danger" title="Remove step" aria-label="Remove step"
+            <ActionIcon {...CARD_ACTION} variant="subtle" color="danger" title={t("step.remove")} aria-label={t("step.remove")}
                         tabIndex={-1} onClick={onRemove}>
                 <IconTrash size={ICON.lg}/>
             </ActionIcon>

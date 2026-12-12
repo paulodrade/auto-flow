@@ -9,14 +9,13 @@
     chrome.runtime.sendMessage({type: "play-started", which: "pick"}).catch(() => {})
 
     const target = window.__autoFlowPickTarget
-    const {COLORS} = globalThis.autoFlowOverlay
+    globalThis.autoFlowI18n.use(target.language) // the panel's language, for the toast
+    const {COLORS, t} = globalThis.autoFlowOverlay
     const box = document.createElement("div")
     box.style.cssText = "position:fixed;z-index:2147483647;pointer-events:none;" +
         `border:2px solid ${COLORS.accent};background:${COLORS.accentBg};border-radius:3px;display:none`
     document.documentElement.append(box)
-    const toast = globalThis.autoFlowOverlay.toast(target.action === "fill"
-        ? "Auto Flow: click the field to auto-fill (Esc cancels)"
-        : "Auto Flow: click the element to auto-click (Esc cancels)")
+    const toast = globalThis.autoFlowOverlay.toast(t(target.action === "fill" ? "onpage.pickFill" : "onpage.pickClick"))
 
     // Clicks usually land on an icon or span inside the real control.
     function clickable(el) {
@@ -46,7 +45,7 @@
         if (e.target === toast) return
         const selector = selectorFor(clickable(eventTarget(e)))
         stop()
-        if (!unique(selector)) return flash("Auto Flow: couldn't build a unique selector for that element, nothing saved")
+        if (!unique(selector)) return flash(t("onpage.noUnique"))
         save(selector)
     }
 
@@ -58,7 +57,7 @@
 
     function cancel() {
         stop()
-        flash("Auto Flow: picking cancelled")
+        flash(t("onpage.pickCancelled"))
     }
 
     async function save(selector) {
@@ -68,9 +67,9 @@
         // changed since. The service worker applies it (editSteps in records-data.js).
         try {
             await store.editSteps(target.flow, {step, at: target.index, was: target.selector})
-            flash("Auto Flow saved: " + selector)
+            flash(t("onpage.pickSaved", {selector}))
         } catch (err) {
-            flash("Auto Flow: couldn't save the step: " + err.message)
+            flash(t("onpage.pickFailed", {reason: err.message}))
         }
     }
 

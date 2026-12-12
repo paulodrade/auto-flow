@@ -5,6 +5,7 @@
 import "../../vault.js"
 import {useSyncExternalStore} from "react"
 import {store} from "./records.ts"
+import {t} from "./i18n.ts"
 
 export const {
     parseKey, formatKey, isSealed, hasPlainValues, sealRecords, openRecords, isLockedFlow, openRunSteps, readKeyring,
@@ -137,7 +138,7 @@ export const adoptSharedKey = (input: string) => whileWriting(async () => {
     await holdKey(await matchKey(file.keys, input, current?.id))
     await store.get() // the first merge, now with the file's key
     const local = await chrome.storage.local.get<LocalStorage>(["sharingError", "migratedToShared"])
-    if (!local.migratedToShared) throw new Error(local.sharingError || "The local app didn't answer")
+    if (!local.migratedToShared) throw new Error(local.sharingError || t("vault.noAnswer"))
 })
 
 /** Forgets this profile's keys: its values can't be read, edited or run until a key is entered again. */

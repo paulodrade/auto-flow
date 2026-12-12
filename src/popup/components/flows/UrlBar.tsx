@@ -5,7 +5,7 @@ import {IconEraser, IconPlayerPlayFilled, IconPlus} from "@tabler/icons-react"
 import AddressField from "./AddressField.tsx"
 import {OpenInTab} from "../SiteTitle.tsx"
 import {useNarrow} from "../../hooks/useNarrow.ts"
-import {plural} from "../../lib/text.ts"
+import {t} from "../../lib/i18n.ts"
 import {ICON} from "../../theme.ts"
 
 interface UrlBarProps {
@@ -39,7 +39,7 @@ export default function UrlBar({address, addressLocked, onAddressChange, tabUrl,
         <Group className="url-bar" justify="space-between" wrap={narrow ? "wrap" : "nowrap"} gap={narrow ? 8 : "md"}>
             <Stack gap={2} flex={narrow ? "1 1 100%" : 1} miw={0}>
                 <Text size="xs" c="dimmed" fw={700} tt="uppercase">
-                    {tabUrl ? "This page" : "Page"} · {count} {plural(count, "flow")}
+                    {t(tabUrl ? "bar.thisPage" : "bar.page", {count})}
                 </Text>
                 {/* In the side panel that page is the open tab: no link to open it again. */}
                 <Group gap={6} wrap="nowrap" align="flex-start">
@@ -47,20 +47,20 @@ export default function UrlBar({address, addressLocked, onAddressChange, tabUrl,
                     {!tabUrl && <OpenInTab url={address}/>}
                 </Group>
             </Stack>
-            <Group gap={8} wrap="nowrap" flex={narrow ? 1 : undefined} justify="flex-end">
+            <Group gap={8} wrap="wrap" flex={narrow ? 1 : undefined} justify="flex-end">
                 {/* Clear all and Play All Flows only show when there is a flow to act on. */}
                 {ownCount > 0 &&
                     <Button size={size} variant="subtle" color="danger" leftSection={<IconEraser size={ICON.md}/>} onClick={onClearAll}>
-                        Clear all
+                        {t("common.clearAll")}
                     </Button>}
                 {tabUrl && count > 1 &&
                     <Button size={size} variant="outline" onClick={onPlayAll}
                             leftSection={playingAll ? <Loader size={ICON.md} color="currentColor"/> : <IconPlayerPlayFilled size={ICON.md}/>}
-                            title="Run the saved flows of this page that have Auto-run on, in order">
-                        {playingAll ? "Playing…" : "Play All Flows"}
+                            title={t("bar.playAllTip")}>
+                        {t(playingAll ? "common.playing" : "bar.playAll")}
                     </Button>}
                 <Button size={size} leftSection={<IconPlus size={ICON.md}/>} disabled={!canAdd} onClick={onAdd}>
-                    Add flow
+                    {t("bar.addFlow")}
                 </Button>
                 {extra}
             </Group>

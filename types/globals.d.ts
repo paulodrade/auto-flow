@@ -31,13 +31,23 @@ interface AutoFlowBar {
 }
 
 declare var store: AutoFlowStore
+/** i18n.js: the translations' lookup (dictionaries added by messages.js or the pages' lib/i18n.ts). */
+declare var autoFlowI18n: {
+    add(code: string, dict: Record<string, unknown>): void
+    use(code: string | undefined): void
+    languages(): { code: string; name: string; dir: "ltr" | "rtl" }[]
+    dir(): "ltr" | "rtl"
+    t(key: string, params?: Record<string, unknown>): string
+    pick(uiLanguage: string | undefined, available: string[]): string
+    readonly lang: string
+}
 declare var autoFlowSelector: { count(selector: string): number; unique(selector: string): boolean; query(selector: string): Element | null; selectorFor(el: Element): string }
 /** overlay.js: the on-page toast, bar and step rows shared by the player, the recorder and the picker. */
 declare var autoFlowOverlay: {
     COLORS: Record<string, string>
     LIST: { row: number; visible: number; font: string }
     reducedMotion(): boolean
-    plural(n: number, word: string): string
+    t(key: string, params?: Record<string, unknown>): string
     clock(ms: number): string
     toast(text: string, ms?: number): HTMLElement
     svgIcon(name: "pause" | "play" | "close"): SVGSVGElement

@@ -4,6 +4,7 @@ import {playingKey} from "./keys.ts"
 import {settings} from "./settings.ts"
 import {isSealed} from "./vault.ts"
 import {IS_POPUP} from "../theme.ts"
+import {t} from "./i18n.ts"
 
 /** The tab this side panel belongs to (openPanel in service_worker.js puts it in the URL), or the one
  * under the popup (read by loadTab, before anything renders); 0 on the records page. */
@@ -21,13 +22,13 @@ export async function playOnTab(steps: RunStep[], which: PlayWhich): Promise<"st
     // A value still encrypted means a locked flow: it never runs (the page's runner also drops any
     // value still encrypted, see autoFlowRun in script.js).
     if (steps.some(s => s.action === "fill" && isSealed(s.value)))
-        throw new Error("Locked: enter the key of the profile this flow was encrypted on to run it")
+        throw new Error(t("tab.locked"))
     const tabId = TAB_ID
     // A tab opened before the extension (re)loaded has no content script; script.js
     // only defines the runner (it skips itself when already there), so injecting it is safe.
     // Its helpers first (each is safe to inject again): records-data.js (defaultSettings),
     // overlay.js (the bar) and selector.js (count).
-    await chrome.scripting.executeScript({target: {tabId}, files: ["src/records-data.js", "src/overlay.js", "src/selector.js", "src/script.js"]})
+    await chrome.scripting.executeScript({target: {tabId}, files: ["src/records-data.js", "src/i18n.js", "src/messages.js", "src/overlay.js", "src/selector.js", "src/script.js"]})
     const [{result}] = await chrome.scripting.executeScript({
         target: {tabId},
         // settings: content scripts can't read chrome.storage.local (see service_worker.js).
@@ -48,7 +49,7 @@ let highlighting: Promise<unknown> = Promise.resolve()
 export function highlightOnTab(selector: string | null) {
     highlighting = highlighting.then(async () => {
         const tabId = TAB_ID
-        if (selector) await chrome.scripting.executeScript({target: {tabId}, files: ["src/overlay.js", "src/selector.js"]})
+        if (selector) await chrome.scripting.executeScript({target: {tabId}, files: ["src/i18n.js", "src/overlay.js", "src/selector.js"]})
         await chrome.scripting.executeScript({target: {tabId}, func: (selector: string | null, popupWidth: number, popupHeight: number) => {
             const ID = "__autoFlowHighlight"
             const remove = () => document.getElementById(ID)?.remove()
@@ -90,8 +91,8 @@ export async function stopPlaying(tabId: number) {
 
 // The page tools: the window global each one reads its target from, and its scripts in load order.
 const TOOLS = {
-    pick: {global: "__autoFlowPickTarget", files: ["src/store.js", "src/records-data.js", "src/overlay.js", "src/selector.js", "src/picker.js"]},
-    record: {global: "__autoFlowRecordTarget", files: ["src/store.js", "src/records-data.js", "src/overlay.js", "src/selector.js", "src/recorder.js"]},
+    pick: {global: "__autoFlowPickTarget", files: ["src/store.js", "src/records-data.js", "src/i18n.js", "src/messages.js", "src/overlay.js", "src/selector.js", "src/picker.js"]},
+    record: {global: "__autoFlowRecordTarget", files: ["src/store.js", "src/records-data.js", "src/i18n.js", "src/messages.js", "src/overlay.js", "src/selector.js", "src/recorder.js"]},
 } as const
 interface ToolTargets { pick: PickTarget; record: RecordTarget }
 

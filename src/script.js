@@ -5,7 +5,7 @@
 // pages opened before the extension loaded, without redeclaring anything.
 // Loaded after records-data.js (defaultSettings), overlay.js (the bar and step rows) and selector.js.
 if (!globalThis.autoFlowRun) {
-    const {bar: openBar, toast, clock, stepRow, textButton, plural, reducedMotion, COLORS, LIST} = globalThis.autoFlowOverlay
+    const {bar: openBar, toast, clock, stepRow, textButton, t, reducedMotion, COLORS, LIST} = globalThis.autoFlowOverlay
     // A disabled element swallows click() without dispatching an event at all.
     // aria-busy means the page is already working on it.
     function isClickable(element) {
@@ -95,7 +95,7 @@ if (!globalThis.autoFlowRun) {
             // The line, then under it why it waits, or its error with the fix button (indented).
             const row = document.createElement("div")
             row.style.cssText = "display:flex;flex-direction:column;gap:4px"
-            const {line, mark, time} = stepRow(`${i + 1}. ${action === "fill" ? "Fill" : "Click"} ${selector}`, Number(steps[i].delay) || 0, "")
+            const {line, mark, time} = stepRow(t(action === "fill" ? "onpage.stepFill" : "onpage.stepClick", {n: i + 1, selector}), Number(steps[i].delay) || 0, "")
             time.style.opacity = ".5"
             const detail = document.createElement("div")
             detail.style.cssText = "display:none;padding-left:16px;max-width:500px;white-space:normal;" +
@@ -142,7 +142,7 @@ if (!globalThis.autoFlowRun) {
                 // Re-checked a few times a second, not every frame (it queries the page).
                 if (now - reasonAt > 200) {
                     reasonAt = now
-                    row.detail.textContent = "Waiting: " + waitReason(selector)
+                    row.detail.textContent = t("onpage.waiting", {reason: waitReason(selector)})
                 }
             } else {
                 row.time.textContent = clock(delayOf(current) - (now - startedAt))
@@ -173,7 +173,7 @@ if (!globalThis.autoFlowRun) {
                 reasonAt = 0
                 rows[i].time.style.color = COLORS.wait
                 rows[i].detail.style.color = COLORS.wait
-                setDetail(i, document.createTextNode("Waiting: " + waitReason(sel)))
+                setDetail(i, document.createTextNode(t("onpage.waiting", {reason: waitReason(sel)})))
                 cancelAnimationFrame(frame)
                 if (!pausedAt) tick()
                 else pausedAt = performance.now()
@@ -195,7 +195,7 @@ if (!globalThis.autoFlowRun) {
                     "padding:6px 6px 6px 10px;border-radius:4px;font-size:13px"
                 const text = document.createElement("span")
                 text.style.cssText = "flex:1;min-width:0"
-                // The quoted selector in bold, the rest as plain text.
+                // The quoted selector in bold, the rest as plain text (every language keeps the ASCII quotes).
                 message.split(/("[^]*")/).forEach((part, k) => {
                     if (!part) return
                     if (k % 2) {
@@ -205,7 +205,7 @@ if (!globalThis.autoFlowRun) {
                     } else text.append(part)
                 })
                 box.append(text)
-                if (onFix) box.append(textButton("Open flow to fix",
+                if (onFix) box.append(textButton(t("onpage.openFix"),
                     `background:${COLORS.text};color:${COLORS.errorBg};padding:3px 10px;white-space:nowrap`, onFix, true))
                 rows[i].detail.style.color = ""
                 setDetail(i, box)
@@ -241,18 +241,18 @@ if (!globalThis.autoFlowRun) {
 
     function whyMissing(selector) {
         const n = count(selector)
-        if (n < 0) return `"${selector}" is not a valid CSS selector`
-        if (n > 1) return `"${selector}" matches ${n} elements, it must match only one`
-        if (n === 1) return `"${selector}" is on the page but disabled or busy`
-        return `no element matches "${selector}"`
+        if (n < 0) return t("onpage.invalid", {selector})
+        if (n > 1) return t("onpage.many", {selector, count: n})
+        if (n === 1) return t("onpage.disabled", {selector})
+        return t("onpage.none", {selector})
     }
 
     // The short form shown live under a step that waits.
     function waitReason(selector) {
         const n = count(selector)
-        if (n > 1) return `matches ${n} elements…`
-        if (n === 1) return "disabled or busy…"
-        return "no element matches…"
+        if (n > 1) return t("onpage.waitMany", {count: n})
+        if (n === 1) return t("onpage.waitDisabled")
+        return t("onpage.waitNone")
     }
 
     // "Open flow to fix": the service worker stores the fix request (the side panel reads it when it
@@ -277,6 +277,7 @@ if (!globalThis.autoFlowRun) {
         // The Settings page's values over the defaults (defaultSettings in records-data.js, loaded
         // before this file); a site's own max attempts wins. A step whose element never shows up
         // is skipped after stepTimeout seconds.
+        globalThis.autoFlowI18n.use(settings?.language) // the bar's language
         const defaults = defaultSettings()
         maxAttempts = maxAttempts || settings?.maxAttempts || defaults.maxAttempts
         const stepTimeout = (settings?.stepTimeout || defaults.stepTimeout) * 1000
@@ -288,8 +289,8 @@ if (!globalThis.autoFlowRun) {
         // Pause holds the run between steps and freezes the delay countdown; Resume goes on from there.
         let paused = false, pauseChanged = () => {}
         const nextPauseChange = () => new Promise(resolve => { pauseChanged = resolve })
-        let status = ""
-        const show = () => bar.set(paused ? status.replace("▶ Auto Flow playing", "⏸ Auto Flow paused") : status)
+        let at = 0 // the step the bar shows
+        const show = () => bar.set(t(paused ? "onpage.paused" : "onpage.playing", {n: at + 1, total: steps.length}))
         const bar = !manual ? null : openBar("", stopRun, () => {
             paused = !paused
             bar.setPaused(paused)
@@ -325,7 +326,7 @@ if (!globalThis.autoFlowRun) {
                 if (manual) {
                     await untilResumed()
                     if (stopped) break
-                    status = `▶ Auto Flow playing: step ${i + 1} of ${steps.length} (Esc stops)`
+                    at = i
                     show()
                 }
                 list?.start(i)
@@ -351,14 +352,14 @@ if (!globalThis.autoFlowRun) {
                     }
                     let fix
                     const fixing = new Promise(resolve => { fix = resolve })
-                    list.fail(i, `Step ${i + 1}: ${message}`, source && fix)
-                    bar.set(`⏸ Auto Flow paused: step ${i + 1} of ${steps.length} failed`)
+                    list.fail(i, t("onpage.stepFailed", {n: i + 1, reason: message}), source && fix)
+                    bar.set(t("onpage.pausedFailed", {n: i + 1, total: steps.length}))
                     bar.setPaused(true, true)
-                    bar.setTip(`Step ${i + 1} failed — open the flow to fix it, or Stop.`)
+                    bar.setTip(t("onpage.failedTip", {n: i + 1}))
                     await Promise.race([fixing, stopping])
                     if (stopped) break
                     const index = source.index + 1
-                    ending = await openFix(source, message) ? "" : `Click the Auto Flow icon to fix step ${index}`
+                    ending = await openFix(source, message) ? "" : t("onpage.clickIcon", {n: index})
                     break
                 }
                 if (!element) {
@@ -370,7 +371,7 @@ if (!globalThis.autoFlowRun) {
                     const runs = Number(sessionStorage.getItem(RUNS_KEY)) || 0
                     if (runs >= maxAttempts) {
                         console.warn(`Auto Flow: stopped after ${runs} attempts in this tab`)
-                        toast(`Auto Flow stopped after ${runs} attempts. Reload in a new tab to try again.`, 5000)
+                        toast(t("onpage.stoppedAfter", {count: runs}), 5000)
                         return
                     }
                     sessionStorage.setItem(RUNS_KEY, runs + 1)
@@ -398,7 +399,7 @@ if (!globalThis.autoFlowRun) {
                 // result (onStep): the bar goes at once.
                 if (stopped || ending === "" || onStep) bar.close()
                 else if (ending) bar.done(ending)
-                else bar.done(`Auto Flow: played ${steps.length} ${plural(steps.length, "step")}`)
+                else bar.done(t("onpage.played", {count: steps.length}))
             }
         }
         return failed || (stopped ? "stopped" : ending !== null ? "fix" : "done")

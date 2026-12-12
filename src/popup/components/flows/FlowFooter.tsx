@@ -3,6 +3,7 @@ import {Button, Group, Loader} from "@mantine/core"
 import {IconDeviceFloppy, IconEraser, IconPlayerPlayFilled, IconTrash} from "@tabler/icons-react"
 import {useNarrow} from "../../hooks/useNarrow.ts"
 import {ICON} from "../../theme.ts"
+import {t} from "../../lib/i18n.ts"
 
 interface FlowFooterProps {
     steps: number
@@ -22,22 +23,22 @@ export default function FlowFooter({steps, showSave, canPlay, playing, onDelete,
     const size = narrow ? "xs" : "sm"
     return (
         <Group className="flow-footer" gap={narrow ? 8 : "md"} wrap={narrow ? "wrap" : "nowrap"}>
-            <Button mr="auto" size={size} variant="subtle" color="danger" leftSection={<IconTrash size={ICON.md}/>}
-                    onClick={onDelete}>Delete flow</Button>
+            <Button me="auto" size={size} variant="subtle" color="danger" leftSection={<IconTrash size={ICON.md}/>}
+                    onClick={onDelete}>{t("common.deleteFlow")}</Button>
             {/* Clear all and Play only show when the flow has steps. */}
             {steps > 0 &&
             <Button size={size} variant="subtle" color="danger" onClick={onClearAll} leftSection={<IconEraser size={ICON.md}/>}>
-                Clear all
+                {t("common.clearAll")}
             </Button>}
             {/* Save needs a step to save; a new, empty flow is saved by Add step + Save. */}
             {showSave
                 ? <Button size={size} leftSection={<IconDeviceFloppy size={ICON.md}/>} disabled={!steps} onClick={onSave}
-                          title={steps ? undefined : "Add a step to save this flow"}>
-                    Save
+                          title={steps ? undefined : t("flow.addToSave")}>
+                    {t("common.save")}
                 </Button>
                 : canPlay && <Button size={size} onClick={onPlay}
                                      leftSection={playing ? <Loader size={ICON.md} color="currentColor"/> : <IconPlayerPlayFilled size={ICON.md}/>}>
-                    {playing ? "Playing…" : "Play"}
+                    {t(playing ? "common.playing" : "common.play")}
                 </Button>}
         </Group>
     )

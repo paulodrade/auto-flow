@@ -3,6 +3,7 @@ import {useEffect, useRef} from "react"
 import {ActionIcon, Box, Group, Text} from "@mantine/core"
 import {IconExternalLink} from "@tabler/icons-react"
 import {ICON} from "../theme.ts"
+import {t} from "../lib/i18n.ts"
 
 // CSS can only put the "…" at the end of a text. This keeps as much of the URL as
 // fits, split evenly between its start and its end, with the "…" in the middle.
@@ -40,7 +41,7 @@ export default function SiteTitle({url, label = url}: SiteTitleProps) {
     return (
         <Group gap={6} wrap="nowrap">
             <Box flex="0 1 auto" miw={0}>
-                <Text ref={ref} className="site-title" fw={700} title={url}>{label}</Text>
+                <Text ref={ref} className="site-title" fw={700} title={url} dir="ltr">{label}</Text>
             </Box>
             <OpenInTab url={url}/>
         </Group>
@@ -50,7 +51,7 @@ export default function SiteTitle({url, label = url}: SiteTitleProps) {
 /** The button that opens url in a new tab; nothing for a wildcard. */
 export function OpenInTab({url}: {url: string}) {
     return /^https?:\/\/[^*]+$/.test(url) &&
-        <ActionIcon size="sm" title="Open in a new tab" aria-label="Open in a new tab"
+        <ActionIcon size="sm" title={t("site.openInTab")} aria-label={t("site.openInTab")}
                     onClick={() => chrome.tabs.create({url})}>
             <IconExternalLink size={ICON.md}/>
         </ActionIcon>

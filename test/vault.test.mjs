@@ -23,7 +23,7 @@ function profile() {
         remove: async keys => { for (const k of [].concat(keys)) delete local[k] },
     }}}
     const ctx = vm.createContext({URL, crypto, TextEncoder, TextDecoder, btoa, atob, chrome})
-    for (const file of ["match.js", "records-data.js", "vault.js"]) vm.runInContext(src(file), ctx)
+    for (const file of ["i18n.js", "messages.js", "match.js", "records-data.js", "vault.js"]) vm.runInContext(src(file), ctx)
     // The key the service worker makes on install, minus the slow KDF.
     ctx.makeKey = async () => {
         const entry = await ctx.createKey(ctx.generateKey(), FAST)

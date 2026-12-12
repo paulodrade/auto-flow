@@ -1,7 +1,7 @@
 // The extension page's entry (ui/options.html): the side panel and the records page.
-import {StrictMode} from "react"
+import {StrictMode, useEffect, useState} from "react"
 import {createRoot} from "react-dom/client"
-import {MantineProvider} from "@mantine/core"
+import {DirectionProvider, MantineProvider} from "@mantine/core"
 // Mantine's base styles, then only the styles of the components the UI uses (the full styles.css
 // is about 200 KB). A component used without its file renders unstyled: add its file here (and
 // the files of the components it is built from, e.g. Modal needs ModalBase, Overlay and CloseButton).
@@ -43,7 +43,9 @@ import "@mantine/core/styles/Title.css"
 import "./options.css"
 import App from "./App.tsx"
 import {IS_PANEL, IS_POPUP, theme, cssVariablesResolver} from "./theme.ts"
-import {loadSettings} from "./lib/settings.ts"
+import {loadSettings, settings} from "./lib/settings.ts"
+import {applyLanguage, languageOf} from "./lib/language.ts"
+import {onStorageChange} from "./hooks/useChromeStorage.ts"
 import {loadTab} from "./lib/tab.ts"
 import {store} from "./lib/records.ts"
 import {sharedFileChanged} from "./lib/vault.ts"
@@ -56,11 +58,27 @@ if (IS_POPUP) document.body.classList.add("popup")
 // Another profile's save to the shared file, heard while this page is open (store.js watch).
 store.watch?.(sharedFileChanged)
 
-// Settings and the tab first: the editors read them synchronously.
-Promise.all([loadSettings(), loadTab()]).then(() => createRoot(document.getElementById("root")!).render(
+// A new language in Settings, here or in another page: the page draws itself again in it (remounted, so
+// every text is read again; a card's pending auto save runs as it unmounts).
+function Root() {
+    const [language, setLanguage] = useState(() => globalThis.autoFlowI18n.lang)
+    useEffect(() => onStorageChange("local", "settings", value => {
+        const next = languageOf((value ?? {}) as Partial<Settings>)
+        settings.language = next
+        if (next !== globalThis.autoFlowI18n.lang) applyLanguage(next).then(() => setLanguage(next))
+    }), [])
+    return (
+        <DirectionProvider key={language} initialDirection={globalThis.autoFlowI18n.dir()} detectDirection={false}>
+            <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} forceColorScheme="light">
+                <App isPanel={IS_PANEL || IS_POPUP}/>
+            </MantineProvider>
+        </DirectionProvider>
+    )
+}
+
+// Settings (and the language they choose) and the tab first: the editors read them synchronously.
+Promise.all([loadSettings().then(() => applyLanguage(languageOf(settings))), loadTab()]).then(() => createRoot(document.getElementById("root")!).render(
     <StrictMode>
-        <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} forceColorScheme="light">
-            <App isPanel={IS_PANEL || IS_POPUP}/>
-        </MantineProvider>
+        <Root/>
     </StrictMode>,
 ))

@@ -8,7 +8,7 @@ export const DEFAULT_SETTINGS: Settings = defaultSettings()
 export const settings: Settings = {...DEFAULT_SETTINGS}
 export const loadSettings = () => chrome.storage.local.get("settings")
     .then(r => { Object.assign(settings, r.settings) }, () => {})
-export async function saveSettings(values: Settings) {
+export async function saveSettings(values: Partial<Settings>) {
     Object.assign(settings, values)
     await chrome.storage.local.set({settings: {...settings}})
 }

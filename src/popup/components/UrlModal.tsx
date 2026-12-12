@@ -5,6 +5,7 @@ import {IconX} from "@tabler/icons-react"
 import UrlFlows from "./flows/UrlFlows.tsx"
 import {useNarrow} from "../hooks/useNarrow.ts"
 import {ICON} from "../theme.ts"
+import {t} from "../lib/i18n.ts"
 
 interface UrlModalProps {
     /** The URL to show; null keeps the modal closed. */
@@ -29,7 +30,7 @@ export default function UrlModal({url, data, onClose}: UrlModalProps) {
                classNames={{content: "url-modal", body: "url-modal-body"}}>
             {url &&
                 <UrlFlows url={url} initialData={data} onWrite={() => { wrote.current = true }} extra={
-                    <ActionIcon color="gray" title="Close" aria-label="Close" onClick={close}>
+                    <ActionIcon color="gray" title={t("common.close")} aria-label={t("common.close")} onClick={close}>
                         <IconX size={ICON.lg}/>
                     </ActionIcon>}/>}
         </Modal>

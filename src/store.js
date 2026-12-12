@@ -78,7 +78,7 @@ globalThis.store = globalThis.store || (() => {
         } catch (err) {
             const granted = typeof chrome.runtime.sendNativeMessage === "function"
             if (strict === "vault" && granted || strict && await sharingOn())
-                throw new Error("Shared storage unavailable: " + (/** @type {Error} */ (err)?.message || err))
+                throw new Error(globalThis.autoFlowI18n.t("shared.storageUnavailableReason", {reason: (/** @type {Error} */ (err)?.message || err)}))
             console.warn("Auto Flow: shared storage unavailable, using this profile's storage", err)
             return {data: upgradeKeys(await chrome.storage.sync.get()), shared: false}
         }
@@ -97,7 +97,7 @@ globalThis.store = globalThis.store || (() => {
         /** @param {boolean} [forKey] */
         const read = async forKey => {
             const r = await readFrom(forKey ? "vault" : "write")
-            if (shared !== undefined && shared !== r.shared) throw new Error("Shared storage changed during the save; try again")
+            if (shared !== undefined && shared !== r.shared) throw new Error(globalThis.autoFlowI18n.t("shared.storageChanged"))
             shared = r.shared
             return r.data
         }
@@ -150,7 +150,7 @@ globalThis.store = globalThis.store || (() => {
     /** @param {RecordsPatch} obj @param {boolean | undefined} shared */
     async function writeTo(obj, shared) {
         if (shared === false) {
-            if (await sharingOn()) throw new Error("Shared storage unavailable")
+            if (await sharingOn()) throw new Error(globalThis.autoFlowI18n.t("shared.storageUnavailable"))
             return chrome.storage.sync.set(obj)
         }
         try {
@@ -161,7 +161,7 @@ globalThis.store = globalThis.store || (() => {
             // comes from the host again and the edit would look saved, then vanish. The caller
             // reports the error. The host refusing the write (a key conflict) is never retried here.
             // Without sharing, this profile's storage is the normal place.
-            if (shared || await sharingOn()) throw new Error("Shared storage unavailable: " + (/** @type {Error} */ (err)?.message || err))
+            if (shared || await sharingOn()) throw new Error(globalThis.autoFlowI18n.t("shared.storageUnavailableReason", {reason: (/** @type {Error} */ (err)?.message || err)}))
             console.warn("Auto Flow: shared storage unavailable, using this profile's storage", err)
             await chrome.storage.sync.set(obj)
         }

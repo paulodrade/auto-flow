@@ -21,12 +21,12 @@ function loadPlayer(elements) {
         autoFlowSelector: {query: s => elements[s] || null, count: s => elements[s] ? 1 : 0},
         autoFlowOverlay: {
             bar: () => bar, stepRow: () => ({line: node(), mark: node(), time: node()}), textButton: node,
-            clock: String, plural: (n, word) => word, reducedMotion: () => true, COLORS: {}, LIST: {visible: 4},
+            clock: String, t: (key, params) => ctx.autoFlowI18n.t(key, params), reducedMotion: () => true, COLORS: {}, LIST: {visible: 4},
         },
     }
     ctx.globalThis = ctx
     vm.createContext(ctx)
-    for (const file of ["records-data.js", "script.js"]) vm.runInContext(src(file), ctx)
+    for (const file of ["i18n.js", "messages.js", "records-data.js", "script.js"]) vm.runInContext(src(file), ctx)
     return {ctx, bar}
 }
 const button = () => ({isConnected: true, getAttribute: () => null, clicks: 0, click() { this.clicks++ }})

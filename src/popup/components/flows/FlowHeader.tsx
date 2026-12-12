@@ -4,7 +4,7 @@ import {ActionIcon, Box, Group, NumberInput, Stack, Switch, Text, TextInput, Too
 import {IconChevronRight, IconLock, IconPlayerPlayFilled, IconPlayerRecordFilled, IconTrash} from "@tabler/icons-react"
 import SiteTitle from "../SiteTitle.tsx"
 import LockedButton from "../LockedButton.tsx"
-import {plural} from "../../lib/text.ts"
+import {t} from "../../lib/i18n.ts"
 import {settings} from "../../lib/settings.ts"
 import {sitePattern} from "../../lib/records.ts"
 import {PENDING_AUTORUN_KEY} from "../../lib/keys.ts"
@@ -49,7 +49,7 @@ export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, s
     function setAutorun(on: boolean) {
         setEnabled(on)
         touch(true)
-        if (!editor.autoSave) warn(`Auto-run ${on ? "on" : "off"}. Click Save to apply.`)
+        if (!editor.autoSave) warn(t(on ? "flow.autorunOnSave" : "flow.autorunOffSave"))
     }
     // Turning Auto-run on asks Chrome for access to this flow's site first, straight from the click
     // (a user gesture): denied, the switch stays off. The request left in session storage lets the
@@ -57,44 +57,42 @@ export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, s
     function switchAutorun(on: boolean) {
         if (!on) return setAutorun(false)
         const pattern = sitePattern(url)
-        if (!pattern) return warn("Auto-run can't be turned on for this address: its * doesn't name a site.")
+        if (!pattern) return warn(t("flow.autorunNoSite"))
         const asked = chrome.permissions.request({origins: [pattern]})
         chrome.storage.session.set({[PENDING_AUTORUN_KEY]: {url, id: editor.flowTarget().id, pattern, at: Date.now()}})
-        asked.then(granted => granted ? setAutorun(true) : warn("Auto-run stays off: access to this site wasn't allowed."),
-            err => warn("Auto-run stays off: " + (err as Error).message))
+        asked.then(granted => granted ? setAutorun(true) : warn(t("flow.autorunDenied")),
+            err => warn(t("flow.autorunFailed", {reason: (err as Error).message})))
             .finally(() => chrome.storage.session.remove(PENDING_AUTORUN_KEY))
     }
     const steps = rows.length
     const narrow = useNarrow() // the actions go on a line of their own
     const actions = {gap: narrow ? 8 : "md", wrap: "nowrap", flex: narrow ? "1 1 100%" : undefined, justify: "flex-end"} as const
-    const deleteLocked = <LockedButton label="Delete flow" Icon={IconTrash} color="danger" variant="subtle" onClick={onDelete}
+    const deleteLocked = <LockedButton label={t("common.deleteFlow")} Icon={IconTrash} color="danger" variant="subtle" onClick={onDelete}
                                        size={CARD_ACTION.size} iconSize={ICON.lg}/>
-    const stepCount = <Text size="sm" c="dimmed" className="nowrap" flex={narrow ? 1 : undefined}>{steps} {plural(steps, "step")}</Text>
+    const stepCount = <Text size="sm" c="dimmed" className="nowrap" flex={narrow ? 1 : undefined}>{t("common.steps", {count: steps})}</Text>
     return (
         <Group className="flow-header" justify="space-between" wrap={narrow ? "wrap" : "nowrap"} gap={narrow ? 8 : 40} onClick={onHeaderClick}>
             <Group gap={8} wrap="nowrap" align="center" flex={narrow ? "1 1 100%" : 1} miw={0}>
                     {grip}
                     {locked &&
-                        <Tooltip {...MULTILINE_TOOLTIP} label="Locked: encrypted on another profile. Enter that profile's key to edit or run it.">
-                            <Box display="flex" c="orange.7" aria-label="Locked: encrypted on another profile" role="img"><IconLock size={ICON.lg}/></Box>
+                        <Tooltip {...MULTILINE_TOOLTIP} label={t("flow.lockedTip")}>
+                            <Box display="flex" c="orange.7" aria-label={t("flow.lockedLabel")} role="img"><IconLock size={ICON.lg}/></Box>
                         </Tooltip>}
                     {/* The header itself toggles on click; this is the same for the keyboard and screen readers. */}
                     <UnstyledButton className="flow-toggle" aria-expanded={open} aria-controls={bodyId}
-                                    aria-label={open ? "Collapse flow" : "Expand flow"} onClick={onToggle}>
+                                    aria-label={t(open ? "flow.collapse" : "flow.expand")} onClick={onToggle}>
                         <IconChevronRight size={ICON.lg} className={"chevron" + (open ? " open" : "")}/>
                     </UnstyledButton>
                     {/* No visible label: the tooltip says what it does, like the icon buttons. */}
-                    <Tooltip {...MULTILINE_TOOLTIP} label={enabled
-                        ? "Auto-run on: this flow runs by itself when the page opens."
-                        : "Auto-run off: this flow only runs with Play. Turning it on asks for access to this site."}>
+                    <Tooltip {...MULTILINE_TOOLTIP} label={t(enabled ? "flow.autorunOnTip" : "flow.autorunOffTip")}>
                         <Box display="flex">
-                            <Switch checked={enabled} aria-label="Auto-run" onChange={e => switchAutorun(e.currentTarget.checked)}/>
+                            <Switch checked={enabled} aria-label={t("flow.autorun")} onChange={e => switchAutorun(e.currentTarget.checked)}/>
                         </Box>
                     </Tooltip>
                     <Stack gap={2} flex={1} miw={0}>
                         <Group gap={8} wrap="nowrap">
-                            <TextInput size="xs" w={narrow ? undefined : 220} flex={narrow ? 1 : undefined} value={name} aria-label="Flow name" wrapperProps={{"data-no-toggle": true}}
-                                       placeholder="Flow name" spellCheck={false}
+                            <TextInput size="xs" w={narrow ? undefined : 220} flex={narrow ? 1 : undefined} value={name} aria-label={t("flow.name")} wrapperProps={{"data-no-toggle": true}}
+                                       placeholder={t("flow.name")} spellCheck={false}
                                        onChange={e => {
                                            setName(e.currentTarget.value)
                                            touch()
@@ -111,16 +109,16 @@ export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, s
                 ? <Group {...actions}>
                     {stepCount}
                     {canPlay &&
-                        <Tooltip label={playing ? "Playing…" : "Play this flow"}>
-                            <ActionIcon {...CARD_ACTION} aria-label={playing ? "Playing…" : "Play this flow"}
+                        <Tooltip label={t(playing ? "common.playing" : "flow.playThis")}>
+                            <ActionIcon {...CARD_ACTION} aria-label={t(playing ? "common.playing" : "flow.playThis")}
                                         loading={playing} onClick={onPlay}>
                                 <IconPlayerPlayFilled size={ICON.lg}/>
                             </ActionIcon>
                         </Tooltip>}
                     {locked
                         ? deleteLocked
-                        : <Tooltip label="Delete flow">
-                            <ActionIcon {...CARD_ACTION} variant="subtle" color="danger" aria-label="Delete flow" onClick={onDelete}>
+                        : <Tooltip label={t("common.deleteFlow")}>
+                            <ActionIcon {...CARD_ACTION} variant="subtle" color="danger" aria-label={t("common.deleteFlow")} onClick={onDelete}>
                                 <IconTrash size={ICON.lg}/>
                             </ActionIcon>
                         </Tooltip>}
@@ -128,9 +126,9 @@ export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, s
                 : <Group {...actions}>
                 {stepCount}
                 {origin &&
-                    <Group gap={8} wrap="nowrap" title="How many times in a row the flow may run in one tab before it stops (e.g. a page that keeps reloading after the flow submits it)">
-                        <Text component="label" size="sm" c="dimmed" className="nowrap">Max attempts</Text>
-                        <NumberInput w={narrow ? 56 : 70} min={1} step={1} value={attempts} aria-label="Max attempts" wrapperProps={{"data-no-toggle": true}}
+                    <Group gap={8} wrap="nowrap" title={t("flow.attemptsTip")}>
+                        <Text component="label" size="sm" c="dimmed" className="nowrap">{t("flow.maxAttempts")}</Text>
+                        <NumberInput w={narrow ? 56 : 70} min={1} step={1} value={attempts} aria-label={t("flow.maxAttempts")} wrapperProps={{"data-no-toggle": true}}
                                      hideControls
                                      onChange={value => {
                                          setAttempts(value)
@@ -145,13 +143,13 @@ export default function FlowHeader({editor, url, open, bodyId, onToggle, grip, s
                                      }}/>
                     </Group>}
                 {canRecord &&
-                    <Tooltip label="Record steps">
-                        <ActionIcon {...CARD_ACTION} color="record" aria-label="Record steps" onClick={onRecord}>
+                    <Tooltip label={t("flow.record")}>
+                        <ActionIcon {...CARD_ACTION} color="record" aria-label={t("flow.record")} onClick={onRecord}>
                             <IconPlayerRecordFilled size={ICON.lg}/>
                         </ActionIcon>
                     </Tooltip>}
                 {recordLocked &&
-                    <LockedButton label="This profile has no key: enter one to record (recordings save fill values)"
+                    <LockedButton label={t("flow.recordLocked")}
                                   size={CARD_ACTION.size} iconSize={ICON.lg}/>}
                 {locked && deleteLocked}
             </Group>}

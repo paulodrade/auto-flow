@@ -7,7 +7,7 @@ import {ICON} from "../theme.ts"
 import {importRecords, isRecords, listFlows, updateRecords} from "../lib/records.ts"
 import {decryptExport, MAX_IMPORT_BYTES} from "../lib/crypto.ts"
 import {afterValuesSaved, hasPlainValues} from "../lib/vault.ts"
-import {plural} from "../lib/text.ts"
+import {t} from "../lib/i18n.ts"
 
 interface ImportDialogProps {
     opened: boolean
@@ -19,7 +19,7 @@ interface ImportDialogProps {
 
 export default function ImportDialog({opened, onClose, onImported}: ImportDialogProps) {
     return (
-        <Modal opened={opened} onClose={onClose} title="Import records" centered>
+        <Modal opened={opened} onClose={onClose} title={t("import.title")} centered>
             <ImportForm onClose={onClose} onImported={onImported}/>
         </Modal>
     )
@@ -36,11 +36,11 @@ function ImportForm({onClose, onImported}: Omit<ImportDialogProps, "opened">) {
         setBusy(true)
         setError(null)
         try {
-            if (file!.size > MAX_IMPORT_BYTES) throw new Error("The file is too large")
+            if (file!.size > MAX_IMPORT_BYTES) throw new Error(t("import.tooLarge"))
             let envelope
-            try { envelope = JSON.parse(await file!.text()) } catch { throw new Error("Not an Auto Flow export") }
+            try { envelope = JSON.parse(await file!.text()) } catch { throw new Error(t("import.notExport")) }
             const imported = await decryptExport(envelope, passphrase)
-            if (!isRecords(imported)) throw new Error("The file holds no Auto Flow records")
+            if (!isRecords(imported)) throw new Error(t("import.noRecords"))
             // The file's values are stored encrypted with this profile's key (the write does it, see
             // sealForWrite). A profile without a key while the records use others is refused.
             let added = 0
@@ -51,23 +51,22 @@ function ImportForm({onClose, onImported}: Omit<ImportDialogProps, "opened">) {
             })
             if (hasPlainValues(imported)) afterValuesSaved()
             const kept = listFlows(imported).length - added
-            onImported(`Imported ${added} new ${plural(added, "flow")}`
-                + (kept ? `; ${kept} already existed and ${plural(kept, "was", "were")} kept.` : "."))
+            onImported(t("import.added", {count: added}) + (kept ? " " + t("import.kept", {count: kept}) : ""))
         } catch (err) {
-            setError(`${(err as Error).message}. Nothing was changed.`)
+            setError(t("import.failed", {reason: (err as Error).message}))
             setBusy(false)
         }
     }
 
     return (
         <Stack gap="md">
-            <FileInput label="Export file" placeholder="Choose a .json file" accept=".json,application/json" clearable
+            <FileInput label={t("import.file")} placeholder={t("import.choose")} accept=".json,application/json" clearable
                        value={file} onChange={f => { setFile(f); setError(null) }}/>
-            <PasswordInput label="Passphrase" value={passphrase} onChange={e => { setPassphrase(e.currentTarget.value); setError(null) }}/>
+            <PasswordInput label={t("common.passphrase")} value={passphrase} onChange={e => { setPassphrase(e.currentTarget.value); setError(null) }}/>
             {error && <Text c="red" size="sm">{error}</Text>}
             <Group justify="flex-end">
-                <Button variant="default" onClick={onClose}>Cancel</Button>
-                <Button leftSection={<IconUpload size={ICON.md}/>} loading={busy} disabled={!file || !passphrase} onClick={run}>Import</Button>
+                <Button variant="default" onClick={onClose}>{t("common.cancel")}</Button>
+                <Button leftSection={<IconUpload size={ICON.md}/>} loading={busy} disabled={!file || !passphrase} onClick={run}>{t("import.button")}</Button>
             </Group>
         </Stack>
     )

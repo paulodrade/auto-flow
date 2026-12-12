@@ -4,6 +4,7 @@ import type {ReactElement, ReactNode} from "react"
 import type {TablerIcon} from "@tabler/icons-react"
 import {Button, Group, Modal, Stack, Text} from "@mantine/core"
 import {ICON} from "../theme.ts"
+import {t} from "../lib/i18n.ts"
 
 export interface Confirm {
     title: string
@@ -30,7 +31,7 @@ export default function ConfirmDialog({confirm, onClose}: ConfirmDialogProps) {
                 <Stack gap="lg">
                     <Text size="sm" style={{overflowWrap: "anywhere"}}>{confirm.text}</Text>
                     <Group justify="flex-end">
-                        <Button variant="default" onClick={onClose}>Cancel</Button>
+                        <Button variant="default" onClick={onClose}>{t("common.cancel")}</Button>
                         <Button color="danger" leftSection={<confirm.Icon size={ICON.md}/>}
                                 onClick={() => { onClose(); confirm.run() }}>{confirm.label}</Button>
                     </Group>

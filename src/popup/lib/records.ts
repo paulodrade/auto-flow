@@ -4,6 +4,7 @@
 import "../../match.js"
 import "../../store.js"
 import "../../records-data.js"
+import {t} from "./i18n.ts"
 
 export const {
     store, pageKey, urlMatches, normalize, listFlows, autorunSteps, deleteFlow, deleteUrl, reorderFlows,
@@ -44,7 +45,7 @@ export async function deleteRecords(change: (fresh: Records) => RecordsPatch, re
         await updateRecords(change)
         return true
     } catch (err) {
-        report("Couldn't delete, nothing was changed: " + (err as Error).message)
+        report(t("records.cantDelete", {reason: (err as Error).message}))
         return false
     }
 }

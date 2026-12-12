@@ -11,6 +11,8 @@ export default defineConfig({
     build: {
         outDir: "../../ui",
         emptyOutDir: true,
+        // One bundle read from the extension's folder, never downloaded: its size costs nothing at load.
+        chunkSizeWarningLimit: 1024,
         modulePreload: {polyfill: false}, // would be an inline script, which the extension CSP blocks
         rollupOptions: {input: path.resolve(import.meta.dirname, "src/popup/options.html")},
     },

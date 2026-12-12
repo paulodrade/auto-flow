@@ -1,0 +1,11 @@
+{
+  "appName": {
+    "message": "Auto Flow"
+  },
+  "appDescription": {
+    "message": "Автоматически выполняет сохранённые шаги нажатия и ввода на часто посещаемых страницах."
+  },
+  "actionTitle": {
+    "message": "Auto Flow"
+  }
+}

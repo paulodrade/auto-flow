@@ -55,9 +55,9 @@ const OLD_KEYS = "oldKeys"
 const KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 const KEY_LENGTH = 8
 const PASSPHRASE_MIN = 8
-const NEEDS_KEY = "The shared flows use another key. Enter it to share this profile's flows."
-const NO_KEY = "This profile has no key: enter another profile's key, or create one in Settings, to save values"
-const LOCKED_CHANGE = "Locked flows can't be changed here: they were encrypted on another profile (they can only be deleted)"
+// Messages in the language in use (i18n.js, loaded before this file wherever it runs).
+/** @param {string} key @param {Record<string, unknown>} [params] */
+const vaultText = (key, params) => globalThis.autoFlowI18n.t(key, params)
 
 // A new random key: KEY_LENGTH symbols of KEY_ALPHABET. Rejection sampling keeps every symbol equally
 // likely for any alphabet size (with 32 symbols no byte is ever rejected).
@@ -149,13 +149,13 @@ async function unlockVerifier(verifier, input) {
                 return {id: keyIdOf(verifier.salt), salt: verifier.salt, iterations: verifier.iterations, check: verifier.check, key: toB64(raw), code: secret, ...(kind ? {kind} : {})}
         } catch {}
     }
-    throw new Error("That key doesn't match")
+    throw new Error(vaultText("shared.keyMismatch"))
 }
 
 // A key made from a passphrase of the user's own, as typed (see the top). Throws when it is too short.
 /** @param {string} passphrase @param {number} [iterations] */
 async function createPassphraseKey(passphrase, iterations) {
-    if (passphrase.length < PASSPHRASE_MIN) throw new Error(`The passphrase needs at least ${PASSPHRASE_MIN} characters`)
+    if (passphrase.length < PASSPHRASE_MIN) throw new Error(vaultText("shared.passphraseShort", {count: PASSPHRASE_MIN}))
     return {...await createKey(passphrase, iterations), kind: /** @type {const} */ ("passphrase")}
 }
 
@@ -168,7 +168,7 @@ async function matchKey(verifiers, input, except) {
             return await unlockVerifier(verifier, input)
         } catch {}
     }
-    throw new Error("That key doesn't match")
+    throw new Error(vaultText("shared.keyMismatch"))
 }
 
 // This profile's keys: current, its own (null: none), and keys, every key it can open values with
@@ -277,7 +277,7 @@ async function openRecords(data, keys, strict = false) {
         try {
             if (key) return await openValue(key, value)
         } catch {}
-        if (strict) throw new Error("Some values can't be decrypted with this profile's keys")
+        if (strict) throw new Error(vaultText("shared.cantDecrypt"))
         return value
     })
     return {...data, ...opened}
@@ -331,12 +331,12 @@ async function sealForWrite(patch, readRecords) {
     const plain = hasPlainValues(patch)
     const current = upgradeKeys(await readRecords(plain))
     const ring = await readKeyring()
-    if (!keepsLockedFlows(current, patch, ring.keys)) throw new Error(LOCKED_CHANGE)
+    if (!keepsLockedFlows(current, patch, ring.keys)) throw new Error(vaultText("shared.lockedChange"))
     let own = ring.current
     let out = patch
     if (plain) {
         own = own || await ensureOwnKey(() => readRecords(true))
-        if (!own) throw new Error(NO_KEY)
+        if (!own) throw new Error(vaultText("shared.noKey"))
         out = {...patch, ...await sealRecords(patch, own.id, await aesKey(fromB64(own.key)))}
     }
     const keys = resolveKeys({...current, ...out}, [current.keys, patch.keys, own ? {[own.id]: await verifierOf(own)} : null])
@@ -349,7 +349,7 @@ async function sealForWrite(patch, readRecords) {
 
 // What this profile sends the shared file the first time it shares (store.js readFrom): its own
 // records (own, upgraded), sealed with its own key. When the file's values already use keys and this
-// profile's key isn't one of them, it throws NEEDS_KEY (needsKey: true): Settings asks for the
+// profile's key isn't one of them, it throws shared.needsKey's message (needsKey: true): Settings asks for the
 // file's key, which this profile then adopts, so the file stays on one key. If the file uses no key
 // yet, this profile's becomes the file's. Values this profile can open are sealed again with its key;
 // values it can't open (another profile's, synced in) go as they are, with their verifiers.
@@ -357,7 +357,7 @@ async function sealForWrite(patch, readRecords) {
 async function recordsToShare(own, file) {
     const {current, keys} = await readKeyring()
     const fileIds = referencedKeyIds(file)
-    if (fileIds.size && !(current && fileIds.has(current.id))) throw Object.assign(new Error(NEEDS_KEY), {needsKey: true})
+    if (fileIds.size && !(current && fileIds.has(current.id))) throw Object.assign(new Error(vaultText("shared.needsKey")), {needsKey: true})
     const {vault, keys: verifiers, ...rest} = own
     const data = current ? {...rest, ...await resealRecords(rest, current.id, keys)} : rest
     const resolved = resolveKeys(data, [verifiers, current ? {[current.id]: await verifierOf(current)} : null])
@@ -412,8 +412,8 @@ function promptsForKey(signature, dismissed) {
 // The toolbar icon's badge and tooltip for a lock state (the service worker sets them).
 /** @param {Pick<LockState, "lockedFlows" | "needsKey">} lock @returns {{text: string, title: string}} */
 function lockBadge(lock) {
-    if (lock.lockedFlows > 0) return {text: "!", title: "Auto Flow: some flows are locked. Open to enter the key or passphrase."}
-    if (lock.needsKey) return {text: "!", title: "Auto Flow: this profile needs a key. Open to enter the key or passphrase."}
+    if (lock.lockedFlows > 0) return {text: "!", title: vaultText("shared.badgeLocked")}
+    if (lock.needsKey) return {text: "!", title: vaultText("shared.badgeNeedsKey")}
     return {text: "", title: "Auto Flow"}
 }
 

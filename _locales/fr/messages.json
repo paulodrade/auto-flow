@@ -1,0 +1,11 @@
+{
+  "appName": {
+    "message": "Auto Flow"
+  },
+  "appDescription": {
+    "message": "Exécute automatiquement des étapes de clic et de saisie enregistrées sur les pages que vous visitez souvent."
+  },
+  "actionTitle": {
+    "message": "Auto Flow"
+  }
+}

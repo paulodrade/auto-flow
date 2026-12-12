@@ -4,6 +4,7 @@ import {useEffect, useRef, useState} from "react"
 import {TextInput, Tooltip} from "@mantine/core"
 import {parseAddress} from "../../lib/address.ts"
 import {MULTILINE_TOOLTIP} from "../../theme.ts"
+import {t} from "../../lib/i18n.ts"
 
 interface AddressFieldProps {
     address: PageKey
@@ -38,10 +39,8 @@ export default function AddressField({address, tabUrl, locked, onChange}: Addres
         saving.current = false
     }
     return (
-        <Tooltip {...MULTILINE_TOOLTIP} events={{hover: true, focus: true, touch: false}} label={locked
-            ? "This address can't be changed here: one of its flows is locked (encrypted on another profile)."
-            : "The pages these flows run on. * matches anything, e.g. https://*.example.com/*. Changing it moves all the flows of this address."}>
-            <TextInput size="xs" flex={1} miw={0} aria-label="Address" value={text} error={error} readOnly={locked}
+        <Tooltip {...MULTILINE_TOOLTIP} events={{hover: true, focus: true, touch: false}} label={t(locked ? "address.lockedTip" : "address.tip")}>
+            <TextInput size="xs" flex={1} miw={0} aria-label={t("address.label")} value={text} error={error && t(error)} dir="ltr" readOnly={locked}
                        spellCheck={false} autoComplete="off"
                        // Escape restores the address; the modal and the side panel must not take it as "close".
                        data-mantine-stop-propagation={edited || undefined}
